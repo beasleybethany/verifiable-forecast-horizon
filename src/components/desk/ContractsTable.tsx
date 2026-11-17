@@ -1,5 +1,5 @@
 import { ASSETS, type AssetId } from "@/lib/desk/assets";
-import type { ForecastResult } from "@/lib/desk/forecast";
+import { signalLabel, type ForecastResult } from "@/lib/desk/forecast";
 import type { MarketView } from "@/lib/desk/types";
 import { fmtCents, fmtClock, fmtPct, windowPhase } from "@/lib/desk/format";
 import { cn } from "@/lib/utils";
@@ -44,7 +44,7 @@ export function ContractsTable({ markets, forecasts, now, onSelect, selected }: 
                     <span className={m.mappingVerified ? "text-up" : "text-dn"}>{m.mappingVerified ? "Verified" : "Unverified"}</span>
                     <span className="ml-1 text-muted-foreground">{m.rulesSha256.slice(0, 8)}</span>
                   </td>
-                  <td className="text-muted-foreground">{f?.signal && f.signal !== "NO BET" ? <span className={f.signal === "BUY YES" ? "text-up" : "text-dn"}>{f.signal}</span> : windowPhase(m.windowStart, m.windowEnd, now)}</td>
+                  <td className="text-muted-foreground">{f?.signal.startsWith("ENTER") ? <span className={f.signal === "ENTER YES" ? "text-up" : "text-dn"}>{signalLabel(f.signal, m.yesDirection)}</span> : windowPhase(m.windowStart, m.windowEnd, now)}</td>
                 </tr>
               );
             })}

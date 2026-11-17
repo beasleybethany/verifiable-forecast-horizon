@@ -1,5 +1,5 @@
 import type { AssetId } from "./assets";
-import type { Direction } from "./forecast";
+import type { Direction, Guards } from "./forecast";
 import type { KalshiAuthStatus } from "./auth-status";
 
 export interface MarketView {
@@ -34,6 +34,7 @@ export interface DeskState {
   kalshiAuth: KalshiAuthStatus;
   signedRequests: boolean;
   markets: MarketView[];
+  guards: Record<string, Guards>;
   errors: string[];
   latencyMs: number;
   checkpointsWritten: number;

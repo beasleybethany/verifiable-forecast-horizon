@@ -1,5 +1,5 @@
 import type { AssetConfig } from "@/lib/desk/assets";
-import type { ForecastResult } from "@/lib/desk/forecast";
+import { signalLabel, type ForecastResult } from "@/lib/desk/forecast";
 import type { MarketView } from "@/lib/desk/types";
 import type { SpotView } from "@/hooks/useSpotFeeds";
 import { fmtCents, fmtClock, fmtPct, fmtUsd, windowPhase } from "@/lib/desk/format";
@@ -53,7 +53,7 @@ export function TelemetryGrid({ asset, spot, market, now }: { asset: AssetConfig
 
 export function DecisionBanner({ f, preview, onPreview }: { f: ForecastResult; preview: boolean; onPreview: (v: boolean) => void }) {
   const pYes = f.pYes;
-  const tone = f.signal === "BUY YES" ? "text-up" : f.signal === "BUY NO" ? "text-dn" : "text-foreground";
+  const tone = f.signal === "ENTER YES" ? "text-up" : f.signal === "ENTER NO" ? "text-dn" : f.signal === "NO EDGE" ? "text-wa" : "text-foreground";
   return (
     <div className="desk-card lg:col-span-2">
       <div className="flex items-start justify-between gap-3">
@@ -63,7 +63,7 @@ export function DecisionBanner({ f, preview, onPreview }: { f: ForecastResult; p
           Research Preview Mode
         </label>
       </div>
-      <div className={cn("desk-num mt-2 text-3xl font-bold tracking-tight sm:text-4xl", tone)}>{f.signal}</div>
+      <div className={cn("desk-num mt-2 text-3xl font-bold tracking-tight sm:text-4xl", tone)}>{signalLabel(f.signal, f.side == null ? null : f.pYes != null && f.pUp != null && Math.abs(f.pYes - f.pUp) < 1e-9 ? "UP" : "DOWN")}</div>
       <p className="mt-1 text-sm text-muted-foreground">{f.reason}</p>
       <div className="desk-num mt-4 flex justify-between text-sm">
         <span className="text-up">P(YES) {pYes == null ? "—" : `${(pYes * 100).toFixed(1)}%`}</span>
@@ -81,7 +81,8 @@ export function DecisionBanner({ f, preview, onPreview }: { f: ForecastResult; p
         <span className={cn("rounded border px-1.5 py-0.5", f.quality === "HIGH" ? "border-up/50 text-up" : f.quality === "MEDIUM" ? "border-wa/50 text-wa" : "border-border text-muted-foreground")}>
           Data quality {f.quality}
         </span>
-        <span className="rounded border border-border px-1.5 py-0.5 text-muted-foreground">Model {f.modelVersion}</span>
+        <span className="rounded border border-border px-1.5 py-0.5 text-muted-foreground">Model {f.modelVersion} · {f.modelValidated ? "validated" : "not validated"}</span>
+        <span className="desk-num rounded border border-border px-1.5 py-0.5 text-muted-foreground">Baseline Φ(z) {f.pUpBaseline == null ? "—" : `${(f.pUpBaseline * 100).toFixed(1)}%`}</span>
         {preview && <span className="rounded border border-wa/50 px-1.5 py-0.5 text-wa">Preview: target-window gate off</span>}
       </div>
     </div>
@@ -100,7 +101,7 @@ export function MarketSizingCard(props: {
   const bank = Number(bankroll);
   const cost = f.side === "YES" ? f.yesCost : f.side === "NO" ? f.noCost : null;
   // Quarter-Kelly, capped at 5% of bankroll — paper sizing only.
-  const kelly = f.signal !== "NO BET" && f.netEdge != null && cost != null && cost < 1 ? Math.min(0.05, (0.25 * f.netEdge) / (1 - cost)) : 0;
+  const kelly = f.signal.startsWith("ENTER") && f.netEdge != null && cost != null && cost < 1 ? Math.min(0.05, (0.25 * f.netEdge) / (1 - cost)) : 0;
   const contracts = cost && bank > 0 ? Math.floor((bank * kelly) / cost) : 0;
   return (
     <div className="desk-card">

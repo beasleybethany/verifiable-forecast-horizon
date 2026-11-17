@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ASSETS, getAsset, type AssetId } from "@/lib/desk/assets";
-import { DEFAULT_CONFIG, forecast, realizedSigma, type ForecastResult, type PriceInput } from "@/lib/desk/forecast";
+import { DEFAULT_CONFIG, NO_GUARDS, forecast, type ForecastResult, type LiveInput } from "@/lib/desk/forecast";
 import type { Candle, MarketView } from "@/lib/desk/types";
 import { getCandles } from "@/lib/desk.functions";
 import { supabase } from "@/integrations/supabase/client";
@@ -30,12 +30,11 @@ export const Route = createFileRoute("/")({
 });
 
 const CRYPTO = ASSETS.filter((a) => a.kind === "crypto");
-const EMPTY_PRICES: PriceInput = { healthy: false, median: null, feedsLive: 0, spreadPct: null, sigmaPerSqrtSec: null, sigmaSamples: 0, ema9: null, ema21: null, settleAvg60: null };
+const EMPTY_LIVE: LiveInput = { healthy: false, median: null, feedsLive: 0, spreadPct: null, bars: [] };
 
-function toPrices(spot: SpotView | undefined, candles: Candle[] | undefined): PriceInput {
-  if (!spot) return EMPTY_PRICES;
-  const { sigma, samples } = realizedSigma((candles ?? []).map((c) => c.c), 60);
-  return { healthy: spot.healthy, median: spot.median, feedsLive: spot.feedsLive, spreadPct: spot.spreadPct, sigmaPerSqrtSec: sigma, sigmaSamples: samples, ema9: spot.ema9, ema21: spot.ema21, settleAvg60: spot.settleAvg60 };
+function toLive(spot: SpotView | undefined, closed: Candle[] | undefined): LiveInput {
+  if (!spot) return EMPTY_LIVE;
+  return { healthy: spot.healthy, median: spot.median, feedsLive: spot.feedsLive, spreadPct: spot.spreadPct, bars: closed ?? [] };
 }
 
 function beep(up: boolean) {
@@ -89,7 +88,14 @@ function Desk() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, candleData);
 
+  const closedByAsset = useMemo(() => {
+    const out: Partial<Record<AssetId, Candle[]>> = {};
+    CRYPTO.forEach((a, i) => { const d = candleData[i]; if (d?.closed.length) out[a.id] = d.closed; });
+    return out;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, candleData);
   const { views: spots, feeds } = useSpotFeeds(candlesByAsset);
+  const guards = stream.state?.guards ?? {};
   const now = stream.now;
   const manualYes = (() => { const n = Number(manual); return manual !== "" && n >= 1 && n <= 99 ? n / 100 : null; })();
 
@@ -99,20 +105,21 @@ function Desk() {
       out[m.asset] = forecast({
         market: m,
         config: { ...DEFAULT_CONFIG, previewMode: preview, manualYesPrice: m.asset === asset ? manualYes : null },
-        prices: toPrices(spots[m.asset], candlesByAsset[m.asset]),
+        live: toLive(spots[m.asset], closedByAsset[m.asset]),
+        guards: guards[m.asset] ?? NO_GUARDS,
         now,
       });
     }
     return out;
-  }, [markets, spots, candlesByAsset, now, preview, manualYes, asset]);
+  }, [markets, spots, closedByAsset, guards, now, preview, manualYes, asset]);
 
   const cfg = getAsset(asset);
   const market = markets.find((m) => m.asset === asset);
-  const f = forecasts[asset] ?? forecast({ market: null, config: DEFAULT_CONFIG, prices: EMPTY_PRICES, now });
+  const f = forecasts[asset] ?? forecast({ market: null, config: DEFAULT_CONFIG, live: EMPTY_LIVE, guards: NO_GUARDS, now });
 
-  const prevSignal = useRef<string>("NO BET");
+  const prevSignal = useRef<string>("NO SIGNAL");
   useEffect(() => {
-    if (sound && f.signal !== "NO BET" && prevSignal.current !== f.signal) beep(f.signal === "BUY YES");
+    if (sound && f.signal.startsWith("ENTER") && prevSignal.current !== f.signal) beep(f.signal === "ENTER YES");
     prevSignal.current = f.signal;
   }, [f.signal, sound]);
 
