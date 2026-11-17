@@ -9,3 +9,4 @@
 - [ ] Tables: models, validation_runs, model_events, error_logs, drift_alerts, education_posts, research_reviews, candles, kalshi_windows, worker_runs, data_quality
 - [ ] Audit tab, Education tab, Reviews tab UIs
 - [ ] Tests for new rules
+- [ ] "Enable Lock-Screen Alerts" button: browser notification permission + playAlertChime/playAlertTone; useSignalNotifier fires a notification + tone on new ENTER signals (and paper trade changes)

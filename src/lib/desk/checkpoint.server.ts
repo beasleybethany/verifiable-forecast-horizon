@@ -1,0 +1,75 @@
+// Records checkpoint predictions server-side at 3,5,6,7,9,11,12,13 minutes with full evidence.
+import { getAsset } from "./assets";
+import { DEFAULT_CONFIG, MARKS, dueMark, forecast, type Guards } from "./forecast";
+import type { MarketView } from "./types";
+import { serverEvidence, type Evidence } from "../spot.server";
+import { pool } from "./pool";
+import { iso, type Admin, type Check } from "./server/admin";
+
+const done = new Set<string>(); // isolate-local optimization only; the unique constraint is the source of truth
+
+export async function recordCheckpoints(admin: Admin, views: MarketView[], now: number, guards: Record<string, Guards>): Promise<{ written: number; checks: Check[]; quality: number }> {
+  const checks: Check[] = [];
+  for (const v of views) {
+    checks.push({ fingerprint: `contract_parse:${v.asset}`, ok: v.mappingVerified, category: "contract_parse", severity: "high", asset: v.asset, blocks: true,
+      message: `${v.ticker}: ${v.verificationNote}`, evidence: { ticker: v.ticker, rules_sha256: v.rulesSha256, note: v.verificationNote } });
+  }
+  const live = views.filter((v) => v.mappingVerified && getAsset(v.asset).kind === "crypto");
+  const dueOf = (v: MarketView) => MARKS.map((minute) => ({ minute, d: dueMark(v.windowStart, minute, now) })).filter((x) => x.d && !done.has(`${v.ticker}:${x.minute}`));
+  let candidates = live.filter((v) => dueOf(v).length);
+  if (!candidates.length) return { written: 0, checks, quality: 0 };
+  const { data: existing } = await admin.from("records").select("ticker, minute").in("ticker", candidates.map((v) => v.ticker)).eq("kind", "prediction");
+  for (const r of existing ?? []) done.add(`${r.ticker}:${r.minute}`);
+  candidates = candidates.filter((v) => dueOf(v).length);
+  if (!candidates.length) return { written: 0, checks, quality: 0 };
+
+  const needEvidence = candidates.filter((v) => dueOf(v).some((x) => !x.d!.missed));
+  const ev = new Map<string, Evidence>();
+  const res = await pool(needEvidence, 2, (v) => serverEvidence(getAsset(v.asset), now));
+  res.forEach((r, i) => { if (r.status === "fulfilled") ev.set(needEvidence[i]!.asset, r.value); });
+
+  const rows: Record<string, unknown>[] = [];
+  const dq: Record<string, unknown>[] = [];
+  for (const v of candidates) {
+    const e = ev.get(v.asset);
+    if (e) {
+      dq.push({ asset: v.asset, at: iso(now), providers: e.quotes.map((q) => ({ ...q, devPct: e.live.median ? ((q.price - e.live.median) / e.live.median) * 100 : null })).concat(e.failed.map((s) => ({ source: s, price: null, latencyMs: null, devPct: null })) as never), disagreement_pct: e.disagreementPct, missing_candles_60: e.filled, score: e.score });
+      for (const s of ["coinbase", "kraken", "bitstamp"]) {
+        checks.push({ fingerprint: `provider:${s}:${v.asset}`, ok: !e.failed.includes(s), category: "provider_drop", severity: "low", asset: v.asset, message: `${s} REST quote failed for ${v.asset}`, repair: "Retried automatically at the next checkpoint", evidence: { at: iso(now), quotes: e.quotes.length } });
+      }
+    }
+    for (const { minute, d } of dueOf(v)) {
+      const base = {
+        ticker: v.ticker, asset: v.asset, kind: "prediction", minute,
+        window_start: iso(v.windowStart), window_end: iso(v.windowEnd), scheduled_at: iso(d!.scheduledAt), captured_at: iso(now),
+        yes_ask: v.yesAsk, no_ask: v.noAsk, reference: v.reference, rules_sha256: v.rulesSha256,
+      };
+      const g = guards[v.asset];
+      if (d!.missed || !e || !g) {
+        rows.push({ ...base, missed: true, signal: "NO SIGNAL", gate: "missed", model_version: g?.model?.version ?? "none", quality: "LOW",
+          reason: d!.missed ? "Checkpoint missed: no capture within 5s grace" : "Spot evidence unavailable at checkpoint" });
+        continue;
+      }
+      const f = forecast({ market: v, config: DEFAULT_CONFIG, live: e.live, guards: g, now });
+      const enter = f.signal.startsWith("ENTER");
+      rows.push({
+        ...base, missed: false, probability: f.pYes, edge: f.netEdge, signal: f.signal, reason: f.reason, gate: f.gate, quality: f.quality,
+        direction: f.pUp == null ? null : f.pUp >= 0.5 ? "UP" : "DOWN",
+        side: enter ? f.side : null,
+        entry_price: enter ? (f.side === "YES" ? f.yesCost : f.noCost) : null,
+        fees: enter ? (f.side === "YES" ? f.yesFee : f.noFee) : null,
+        spot: e.live.median, p_up_calibrated: f.pUpCalibrated, p_up_baseline: f.pUpBaseline,
+        model_id: f.modelId, model_version: f.modelVersion, model_validated: f.modelValidated,
+        features: f.features ? { ...f.features, contrib: f.contrib } : null,
+        regime_vol: f.regimeVol, regime_liq: f.regimeLiq, would_side: f.side, would_edge: f.netEdge,
+        inputs: { sources: e.quotes, secondsLeft: f.secondsLeft, pUp: f.pUp, bars: e.live.bars.length, lastBarT: e.live.bars.at(-1)?.t ?? null, feeSource: f.feeSource },
+      });
+    }
+  }
+  if (!rows.length) return { written: 0, checks, quality: dq.length };
+  const { error } = await admin.from("records").upsert(rows as never, { onConflict: "ticker,minute,kind", ignoreDuplicates: true });
+  if (error) throw new Error(`records insert: ${error.message}`);
+  for (const r of rows) done.add(`${r["ticker"]}:${r["minute"]}`);
+  if (dq.length) await admin.from("data_quality").insert(dq as never);
+  return { written: rows.length, checks, quality: dq.length };
+}

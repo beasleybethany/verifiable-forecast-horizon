@@ -99,3 +99,21 @@ export function buildFeatures(args: { bars: Bar[]; price: number; strike: number
   const x = [z, mom3 / sigma, mom5 / sigma, (rsi - 50) / 50, emaGap / sigma, volratio, rem].map((v) => clip(v, -50, 50));
   return { ok: true, f: { sigma, mom3, mom5, rsi, emaGap, volratio, vol30, rem, z, baseP, x } };
 }
+
+/** Fills short gaps (≤ maxGap missing minutes) with flat zero-volume bars; longer gaps are left so features reject them. */
+export function fillGaps(bars: Bar[], maxGap = 3): { bars: Bar[]; filled: number } {
+  const out: Bar[] = [];
+  let filled = 0;
+  for (const b of bars) {
+    const prev = out[out.length - 1];
+    if (prev) {
+      const missing = Math.round((b.t - prev.t) / 60_000) - 1;
+      if (missing > 0 && missing <= maxGap) {
+        for (let k = 1; k <= missing; k++) out.push({ t: prev.t + k * 60_000, o: prev.c, h: prev.c, l: prev.c, c: prev.c, v: 0 });
+        filled += missing;
+      }
+    }
+    out.push(b);
+  }
+  return { bars: out, filled };
+}
