@@ -1,23 +1,161 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { useQueries, useQuery } from "@tanstack/react-query";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { ASSETS, getAsset, type AssetId } from "@/lib/desk/assets";
+import { DEFAULT_CONFIG, forecast, realizedSigma, type ForecastResult, type PriceInput } from "@/lib/desk/forecast";
+import type { Candle, MarketView } from "@/lib/desk/types";
+import { getCandles } from "@/lib/desk.functions";
+import { supabase } from "@/integrations/supabase/client";
+import { useBackendStream } from "@/hooks/useBackendStream";
+import { useSpotFeeds, type SpotView } from "@/hooks/useSpotFeeds";
+import { DeskHeader } from "@/components/desk/DeskHeader";
+import { DecisionBanner, IndicatorsCard, MarketSizingCard, TelemetryGrid } from "@/components/desk/Panels";
+import { CandleChart } from "@/components/desk/CandleChart";
+import { ContractsTable } from "@/components/desk/ContractsTable";
+import { TrackRecord } from "@/components/desk/TrackRecord";
+import { FooterPanels } from "@/components/desk/FooterPanels";
 
-// The home route ships no og:image, so serve-time hosting can inject the
-// project's social preview (explicit og:image or latest screenshot).
 export const Route = createFileRoute("/")({
-  component: Index,
+  head: () => ({
+    meta: [
+      { title: "Kalshi Edge Research Desk — live 15-minute signals" },
+      { name: "description", content: "Read-only research desk for Kalshi 15-minute crypto and commodity markets: live signed Kalshi quotes, exchange composite prices, model probabilities and a verifiable prediction log." },
+      { property: "og:title", content: "Kalshi Edge Research Desk" },
+      { property: "og:description", content: "Live Kalshi 15-minute market evidence, model probabilities, net edge after fees and a track record graded on official settlement." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary_large_image" },
+    ],
+  }),
+  component: Desk,
 });
 
-// IMPORTANT: Replace this placeholder. See ./README.md for routing conventions.
-function Index() {
+const CRYPTO = ASSETS.filter((a) => a.kind === "crypto");
+const EMPTY_PRICES: PriceInput = { healthy: false, median: null, feedsLive: 0, spreadPct: null, sigmaPerSqrtSec: null, sigmaSamples: 0, ema9: null, ema21: null, settleAvg60: null };
+
+function toPrices(spot: SpotView | undefined, candles: Candle[] | undefined): PriceInput {
+  if (!spot) return EMPTY_PRICES;
+  const { sigma, samples } = realizedSigma((candles ?? []).map((c) => c.c), 60);
+  return { healthy: spot.healthy, median: spot.median, feedsLive: spot.feedsLive, spreadPct: spot.spreadPct, sigmaPerSqrtSec: sigma, sigmaSamples: samples, ema9: spot.ema9, ema21: spot.ema21, settleAvg60: spot.settleAvg60 };
+}
+
+function beep(up: boolean) {
+  try {
+    const ctx = new AudioContext();
+    const o = ctx.createOscillator();
+    const g = ctx.createGain();
+    o.frequency.value = up ? 880 : 440;
+    g.gain.setValueAtTime(0.08, ctx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.35);
+    o.connect(g).connect(ctx.destination);
+    o.start();
+    o.stop(ctx.currentTime + 0.36);
+  } catch { /* audio unavailable */ }
+}
+
+function Desk() {
+  const [asset, setAsset] = useState<AssetId>("BTC");
+  const [sound, setSound] = useState(false);
+  const [preview, setPreview] = useState(false);
+  const [manual, setManual] = useState("");
+  const [bankroll, setBankroll] = useState("100");
+  const [onlyAsset, setOnlyAsset] = useState(false);
+  const [clearedAt, setClearedAt] = useState<number | null>(null);
+
+  useEffect(() => {
+    const saved = localStorage.getItem("desk.asset");
+    if (saved && ASSETS.some((a) => a.id === saved)) setAsset(saved as AssetId);
+    const c = Number(localStorage.getItem("desk.clearedAt"));
+    if (c > 0) setClearedAt(c);
+    setSound(localStorage.getItem("desk.sound") === "1");
+  }, []);
+  const chooseAsset = (a: AssetId) => { setAsset(a); setManual(""); localStorage.setItem("desk.asset", a); };
+
+  const stream = useBackendStream();
+  const markets: MarketView[] = stream.state?.markets ?? [];
+
+  const candleQs = useQueries({
+    queries: CRYPTO.map((a) => ({
+      queryKey: ["candles", a.id],
+      queryFn: () => getCandles({ data: { asset: a.id } }),
+      refetchInterval: 30000,
+      staleTime: 20000,
+    })),
+  });
+  const candleData = candleQs.map((q) => q.data);
+  const candlesByAsset = useMemo(() => {
+    const out: Partial<Record<AssetId, Candle[]>> = {};
+    CRYPTO.forEach((a, i) => { const d = candleData[i]; if (d?.candles.length) out[a.id] = d.candles; });
+    return out;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, candleData);
+
+  const { views: spots, feeds } = useSpotFeeds(candlesByAsset);
+  const now = stream.now;
+  const manualYes = (() => { const n = Number(manual); return manual !== "" && n >= 1 && n <= 99 ? n / 100 : null; })();
+
+  const forecasts = useMemo(() => {
+    const out: Partial<Record<AssetId, ForecastResult>> = {};
+    for (const m of markets) {
+      out[m.asset] = forecast({
+        market: m,
+        config: { ...DEFAULT_CONFIG, previewMode: preview, manualYesPrice: m.asset === asset ? manualYes : null },
+        prices: toPrices(spots[m.asset], candlesByAsset[m.asset]),
+        now,
+      });
+    }
+    return out;
+  }, [markets, spots, candlesByAsset, now, preview, manualYes, asset]);
+
+  const cfg = getAsset(asset);
+  const market = markets.find((m) => m.asset === asset);
+  const f = forecasts[asset] ?? forecast({ market: null, config: DEFAULT_CONFIG, prices: EMPTY_PRICES, now });
+
+  const prevSignal = useRef<string>("NO BET");
+  useEffect(() => {
+    if (sound && f.signal !== "NO BET" && prevSignal.current !== f.signal) beep(f.signal === "BUY YES");
+    prevSignal.current = f.signal;
+  }, [f.signal, sound]);
+
+  const records = useQuery({
+    queryKey: ["records"],
+    queryFn: async () => {
+      const { data, error } = await supabase.from("records").select("*").order("captured_at", { ascending: false }).limit(500);
+      if (error) throw error;
+      return data;
+    },
+    refetchInterval: 10000,
+  });
+  const diagnostics = useQuery({
+    queryKey: ["diagnostics"],
+    queryFn: async () => {
+      const [inc, aud] = await Promise.all([
+        supabase.from("incidents").select("*").order("occurred_at", { ascending: false }).limit(20),
+        supabase.from("oracle_audit").select("id, ticker, received_at, result, rules_sha256, source_url").order("received_at", { ascending: false }).limit(10),
+      ]);
+      return { incidents: inc.data ?? [], audits: aud.data ?? [] };
+    },
+    refetchInterval: 30000,
+  });
+
+  const chartCandles = asset in candlesByAsset ? candlesByAsset[asset] ?? [] : [];
+  const chartNote = cfg.kind === "commodity" ? `No spot price feed connected for ${cfg.label}. Kalshi quotes stay live; settlement uses ${cfg.settlementIndex}.` : null;
+
   return (
-    <div
-      className="flex min-h-screen items-center justify-center"
-      style={{ backgroundColor: "#fcfbf8" }}
-    >
-      <img
-        data-lovable-blank-page-placeholder="REMOVE_THIS"
-        src="https://cdn.gpteng.co/blank-app-v1.svg"
-        alt="Your app will live here!"
-      />
-    </div>
+    <main className="mx-auto w-full max-w-7xl space-y-3 px-3 py-4 sm:px-5">
+      <DeskHeader asset={asset} onAsset={chooseAsset} status={stream.status} auth={stream.state?.kalshiAuth ?? null} sound={sound}
+        onSound={() => setSound((v) => { localStorage.setItem("desk.sound", v ? "0" : "1"); return !v; })} />
+      <TelemetryGrid asset={cfg} spot={spots[asset]} market={market} now={now} />
+      <section className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-4">
+        <DecisionBanner f={f} preview={preview} onPreview={setPreview} />
+        <MarketSizingCard market={market} f={f} manual={manual} onManual={setManual} bankroll={bankroll} onBankroll={setBankroll} />
+        <IndicatorsCard asset={cfg} spot={spots[asset]} market={market} f={f} />
+      </section>
+      <CandleChart candles={chartCandles} reference={market?.reference ?? null} live={spots[asset]?.median ?? null} decimals={cfg.decimals} note={chartNote} />
+      <ContractsTable markets={markets} forecasts={forecasts} now={now} onSelect={chooseAsset} selected={asset} />
+      <TrackRecord rows={records.data ?? []} asset={asset} onlyAsset={onlyAsset} onOnlyAsset={setOnlyAsset} clearedAt={clearedAt}
+        onClear={() => { const t = Date.now(); setClearedAt(t); localStorage.setItem("desk.clearedAt", String(t)); }} />
+      <FooterPanels state={stream.state} spot={spots[asset]} feeds={feeds} clockOffset={stream.clockOffset} retry={stream.retry} lastError={stream.lastError}
+        incidents={diagnostics.data?.incidents ?? []} audits={diagnostics.data?.audits ?? []} />
+    </main>
   );
 }

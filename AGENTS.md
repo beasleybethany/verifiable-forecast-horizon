@@ -28,3 +28,9 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Architecture rules
+- Probability/EV logic lives only in `src/lib/desk/forecast.ts` (pure, no I/O); browser view and server checkpoint recorder both call it so recorded predictions match what the desk shows.
+- Kalshi calls go through `src/lib/kalshi.server.ts`, which signs with the account key (Ed25519 or RSA-PSS auto-detected) and falls back to public reads if the key is rejected; never return account data to the browser.
+- Checkpoint records and settlements are written only server-side (service role) inside `getDeskState`; tables are public-read, no client writes, so the log stays verifiable.
+- Live crypto spot comes from public exchange websockets in the browser (`useSpotFeeds`); commodities have no spot feed until a provider is connected.

@@ -14,7 +14,159 @@ export type Database = {
   }
   public: {
     Tables: {
-      [_ in never]: never
+      incidents: {
+        Row: {
+          id: number
+          message: string
+          occurred_at: string
+          source: string
+        }
+        Insert: {
+          id?: never
+          message: string
+          occurred_at?: string
+          source: string
+        }
+        Update: {
+          id?: never
+          message?: string
+          occurred_at?: string
+          source?: string
+        }
+        Relationships: []
+      }
+      oracle_audit: {
+        Row: {
+          id: number
+          received_at: string
+          response: Json
+          result: string | null
+          rules_sha256: string | null
+          source_url: string
+          ticker: string
+        }
+        Insert: {
+          id?: never
+          received_at?: string
+          response: Json
+          result?: string | null
+          rules_sha256?: string | null
+          source_url: string
+          ticker: string
+        }
+        Update: {
+          id?: never
+          received_at?: string
+          response?: Json
+          result?: string | null
+          rules_sha256?: string | null
+          source_url?: string
+          ticker?: string
+        }
+        Relationships: []
+      }
+      records: {
+        Row: {
+          asset: string
+          captured_at: string
+          direction: string | null
+          edge: number | null
+          entry_price: number | null
+          fees: number | null
+          id: string
+          inputs: Json | null
+          kind: string
+          minute: number
+          missed: boolean
+          model_version: string
+          net_pnl: number | null
+          no_ask: number | null
+          official_direction: string | null
+          official_result: string
+          probability: number | null
+          quality: string | null
+          quantity: number
+          reason: string | null
+          reference: number | null
+          rules_sha256: string | null
+          scheduled_at: string
+          settled_at: string | null
+          side: string | null
+          signal: string
+          spot: number | null
+          ticker: string
+          window_end: string
+          window_start: string
+          yes_ask: number | null
+        }
+        Insert: {
+          asset: string
+          captured_at?: string
+          direction?: string | null
+          edge?: number | null
+          entry_price?: number | null
+          fees?: number | null
+          id?: string
+          inputs?: Json | null
+          kind?: string
+          minute: number
+          missed?: boolean
+          model_version: string
+          net_pnl?: number | null
+          no_ask?: number | null
+          official_direction?: string | null
+          official_result?: string
+          probability?: number | null
+          quality?: string | null
+          quantity?: number
+          reason?: string | null
+          reference?: number | null
+          rules_sha256?: string | null
+          scheduled_at: string
+          settled_at?: string | null
+          side?: string | null
+          signal?: string
+          spot?: number | null
+          ticker: string
+          window_end: string
+          window_start: string
+          yes_ask?: number | null
+        }
+        Update: {
+          asset?: string
+          captured_at?: string
+          direction?: string | null
+          edge?: number | null
+          entry_price?: number | null
+          fees?: number | null
+          id?: string
+          inputs?: Json | null
+          kind?: string
+          minute?: number
+          missed?: boolean
+          model_version?: string
+          net_pnl?: number | null
+          no_ask?: number | null
+          official_direction?: string | null
+          official_result?: string
+          probability?: number | null
+          quality?: string | null
+          quantity?: number
+          reason?: string | null
+          reference?: number | null
+          rules_sha256?: string | null
+          scheduled_at?: string
+          settled_at?: string | null
+          side?: string | null
+          signal?: string
+          spot?: number | null
+          ticker?: string
+          window_end?: string
+          window_start?: string
+          yes_ask?: number | null
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never

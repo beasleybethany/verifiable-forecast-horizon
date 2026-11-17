@@ -1,0 +1,165 @@
+import type { AssetConfig } from "@/lib/desk/assets";
+import type { ForecastResult } from "@/lib/desk/forecast";
+import type { MarketView } from "@/lib/desk/types";
+import type { SpotView } from "@/hooks/useSpotFeeds";
+import { fmtCents, fmtClock, fmtPct, fmtUsd, windowPhase } from "@/lib/desk/format";
+import { cn } from "@/lib/utils";
+
+export function TelemetryGrid({ asset, spot, market, now }: { asset: AssetConfig; spot: SpotView | undefined; market: MarketView | undefined; now: number }) {
+  const d = asset.decimals;
+  const price = spot?.median ?? null;
+  const phase = market ? windowPhase(market.windowStart, market.windowEnd, now) : null;
+  const delta = price != null && market?.reference != null ? price - market.reference : null;
+  const deltaPct = delta != null && market?.reference ? (delta / market.reference) * 100 : null;
+  return (
+    <section className="grid grid-cols-1 gap-3 sm:grid-cols-3" aria-label="Telemetry">
+      <div className="desk-card">
+        <div className="desk-label">Composite price</div>
+        <div className="desk-num mt-1 text-2xl font-semibold">{asset.kind === "commodity" ? "—" : fmtUsd(price, d)}</div>
+        <div className="mt-1 text-xs text-muted-foreground">
+          {asset.kind === "commodity"
+            ? `No spot feed connected · settles on ${asset.settlementIndex}`
+            : `${spot?.feedsLive ?? 0}/${spot?.feedsTotal ?? 3} feeds live · spread ${fmtPct(spot?.spreadPct ?? null, 3)}`}
+        </div>
+      </div>
+      <div className="desk-card">
+        <div className="desk-label">Window countdown</div>
+        <div className="desk-num mt-1 text-2xl font-semibold">{market ? fmtClock(market.windowEnd - now) : "--:--"}</div>
+        <div className="mt-1">
+          {phase ? (
+            <span
+              className={cn(
+                "inline-block rounded border px-1.5 py-0.5 text-[11px]",
+                phase.startsWith("Target") ? "border-wa/50 bg-wa-soft text-wa" : phase.startsWith("Settlement") ? "border-dn/50 bg-dn-soft text-dn" : "border-border text-muted-foreground",
+              )}
+            >
+              {phase}
+            </span>
+          ) : (
+            <span className="text-xs text-muted-foreground">Waiting for official window</span>
+          )}
+        </div>
+      </div>
+      <div className="desk-card">
+        <div className="desk-label">Reference &amp; delta</div>
+        <div className="desk-num mt-1 text-2xl font-semibold">{fmtUsd(market?.reference ?? null, d)}</div>
+        <div className={cn("desk-num mt-1 text-xs", delta == null ? "text-muted-foreground" : delta >= 0 ? "text-up" : "text-dn")}>
+          {delta == null ? "Distance unavailable" : `${delta >= 0 ? "+" : "−"}${fmtUsd(Math.abs(delta), d)} · ${fmtPct(deltaPct, 3, true)}`}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+export function DecisionBanner({ f, preview, onPreview }: { f: ForecastResult; preview: boolean; onPreview: (v: boolean) => void }) {
+  const pYes = f.pYes;
+  const tone = f.signal === "BUY YES" ? "text-up" : f.signal === "BUY NO" ? "text-dn" : "text-foreground";
+  return (
+    <div className="desk-card lg:col-span-2">
+      <div className="flex items-start justify-between gap-3">
+        <div className="desk-label">Decision</div>
+        <label className="flex cursor-pointer items-center gap-2 text-xs text-muted-foreground">
+          <input type="checkbox" className="accent-wa" checked={preview} onChange={(e) => onPreview(e.target.checked)} />
+          Research Preview Mode
+        </label>
+      </div>
+      <div className={cn("desk-num mt-2 text-3xl font-bold tracking-tight sm:text-4xl", tone)}>{f.signal}</div>
+      <p className="mt-1 text-sm text-muted-foreground">{f.reason}</p>
+      <div className="desk-num mt-4 flex justify-between text-sm">
+        <span className="text-up">P(YES) {pYes == null ? "—" : `${(pYes * 100).toFixed(1)}%`}</span>
+        <span className="text-dn">P(NO) {pYes == null ? "—" : `${((1 - pYes) * 100).toFixed(1)}%`}</span>
+      </div>
+      <div className="mt-1.5 flex h-2 overflow-hidden rounded-full bg-secondary" aria-hidden>
+        {pYes != null && (
+          <>
+            <div className="h-full bg-up transition-all" style={{ width: `${pYes * 100}%` }} />
+            <div className="h-full flex-1 bg-dn" />
+          </>
+        )}
+      </div>
+      <div className="mt-3 flex flex-wrap gap-2 text-[11px]">
+        <span className={cn("rounded border px-1.5 py-0.5", f.quality === "HIGH" ? "border-up/50 text-up" : f.quality === "MEDIUM" ? "border-wa/50 text-wa" : "border-border text-muted-foreground")}>
+          Data quality {f.quality}
+        </span>
+        <span className="rounded border border-border px-1.5 py-0.5 text-muted-foreground">Model {f.modelVersion}</span>
+        {preview && <span className="rounded border border-wa/50 px-1.5 py-0.5 text-wa">Preview: target-window gate off</span>}
+      </div>
+    </div>
+  );
+}
+
+export function MarketSizingCard(props: {
+  market: MarketView | undefined;
+  f: ForecastResult;
+  manual: string;
+  onManual: (v: string) => void;
+  bankroll: string;
+  onBankroll: (v: string) => void;
+}) {
+  const { market, f, manual, onManual, bankroll, onBankroll } = props;
+  const bank = Number(bankroll);
+  const cost = f.side === "YES" ? f.yesCost : f.side === "NO" ? f.noCost : null;
+  // Quarter-Kelly, capped at 5% of bankroll — paper sizing only.
+  const kelly = f.signal !== "NO BET" && f.netEdge != null && cost != null && cost < 1 ? Math.min(0.05, (0.25 * f.netEdge) / (1 - cost)) : 0;
+  const contracts = cost && bank > 0 ? Math.floor((bank * kelly) / cost) : 0;
+  return (
+    <div className="desk-card">
+      <div className="desk-label">Market &amp; sizing</div>
+      <div className="desk-num mt-2 grid grid-cols-2 gap-2 text-sm">
+        <div><div className="text-[11px] text-muted-foreground">YES ask</div><div className="text-up">{fmtCents(market?.yesAsk)}</div></div>
+        <div><div className="text-[11px] text-muted-foreground">NO ask</div><div className="text-dn">{fmtCents(market?.noAsk)}</div></div>
+      </div>
+      <label className="mt-3 block text-[11px] text-muted-foreground">
+        Manual YES price (cents)
+        <input
+          type="number" min={1} max={99} inputMode="numeric" placeholder="auto" value={manual}
+          onChange={(e) => onManual(e.target.value)}
+          className="desk-num mt-1 w-full rounded-md border border-input bg-background px-2 py-1.5 text-sm text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+        />
+      </label>
+      <label className="mt-2 block text-[11px] text-muted-foreground">
+        Bankroll ($)
+        <input
+          type="number" min={1} inputMode="decimal" value={bankroll}
+          onChange={(e) => onBankroll(e.target.value)}
+          className="desk-num mt-1 w-full rounded-md border border-input bg-background px-2 py-1.5 text-sm text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+        />
+      </label>
+      <div className="mt-3 border-t border-border pt-2 text-[11px] text-muted-foreground">Estimated net edge after costs</div>
+      <div className={cn("desk-num text-lg font-semibold", f.netEdge == null ? "" : f.netEdge >= 0.05 ? "text-up" : f.netEdge < 0 ? "text-dn" : "text-wa")}>
+        {f.netEdge == null ? "—" : `${fmtPct(f.netEdge * 100, 1, true)} ${f.side ?? ""}`}
+      </div>
+      <div className="desk-num text-[11px] text-muted-foreground">
+        fee {fmtCents(f.side === "NO" ? f.noFee : f.yesFee)} · buffer {fmtCents(f.extraCost)}
+        {contracts > 0 && ` · paper size ${contracts} @ ${fmtCents(cost)}`}
+      </div>
+    </div>
+  );
+}
+
+export function IndicatorsCard({ asset, spot, market, f }: { asset: AssetConfig; spot: SpotView | undefined; market: MarketView | undefined; f: ForecastResult }) {
+  const d = asset.decimals;
+  const trend = spot?.ema9 != null && spot?.ema21 != null ? (spot.ema9 >= spot.ema21 ? "up" : "down") : null;
+  const imb = spot?.flow.imbalance ?? null;
+  const mid = market?.yesBid != null && market?.yesAsk != null ? (market.yesBid + market.yesAsk) / 2 : null;
+  return (
+    <div className="desk-card">
+      <div className="desk-label">Indicators &amp; microstructure</div>
+      <ul className="desk-num mt-2 space-y-2 text-xs">
+        <li className="flex justify-between gap-2"><span className="text-muted-foreground">EMA 9</span><span>{fmtUsd(spot?.ema9 ?? null, d)}</span></li>
+        <li className="flex justify-between gap-2"><span className="text-muted-foreground">EMA 21</span><span>{fmtUsd(spot?.ema21 ?? null, d)}</span></li>
+        <li className="flex justify-between gap-2">
+          <span className="text-muted-foreground">Trend</span>
+          <span className={trend === "up" ? "text-up" : trend === "down" ? "text-dn" : ""}>{trend === "up" ? "EMA9 > EMA21" : trend === "down" ? "EMA9 < EMA21" : "—"}</span>
+        </li>
+        <li className="flex justify-between gap-2">
+          <span className="text-muted-foreground">Taker flow 60s</span>
+          <span className={imb == null ? "" : imb >= 0 ? "text-up" : "text-dn"}>{imb == null ? "—" : `${imb >= 0 ? "buy" : "sell"} ${fmtPct(Math.abs(imb) * 100, 0)}`}</span>
+        </li>
+        <li className="flex justify-between gap-2"><span className="text-muted-foreground">60s settle avg</span><span>{fmtUsd(spot?.settleAvg60 ?? null, d)}</span></li>
+        <li className="flex justify-between gap-2"><span className="text-muted-foreground">Market-implied P(YES)</span><span>{mid == null ? "—" : `${(mid * 100).toFixed(1)}%`}</span></li>
+        <li className="flex justify-between gap-2"><span className="text-muted-foreground">Model P(UP)</span><span>{f.pUp == null ? "—" : `${(f.pUp * 100).toFixed(1)}%`}</span></li>
+      </ul>
+    </div>
+  );
+}
