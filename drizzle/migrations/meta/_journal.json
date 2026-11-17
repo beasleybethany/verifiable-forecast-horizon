@@ -8,6 +8,13 @@
       "when": 1794924347415,
       "tag": "0000_migration",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1794925878687,
+      "tag": "0001_quant_desk_learning_engine",
+      "breakpoints": true
     }
   ]
 }

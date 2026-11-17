@@ -14,6 +14,213 @@ export type Database = {
   }
   public: {
     Tables: {
+      candles: {
+        Row: {
+          asset: string
+          c: number
+          h: number
+          l: number
+          o: number
+          source: string
+          t: string
+          v: number
+        }
+        Insert: {
+          asset: string
+          c: number
+          h: number
+          l: number
+          o: number
+          source?: string
+          t: string
+          v: number
+        }
+        Update: {
+          asset?: string
+          c?: number
+          h?: number
+          l?: number
+          o?: number
+          source?: string
+          t?: string
+          v?: number
+        }
+        Relationships: []
+      }
+      data_quality: {
+        Row: {
+          asset: string
+          at: string
+          disagreement_pct: number | null
+          id: number
+          missing_candles_60: number | null
+          providers: Json
+          score: number | null
+        }
+        Insert: {
+          asset: string
+          at?: string
+          disagreement_pct?: number | null
+          id?: never
+          missing_candles_60?: number | null
+          providers: Json
+          score?: number | null
+        }
+        Update: {
+          asset?: string
+          at?: string
+          disagreement_pct?: number | null
+          id?: never
+          missing_candles_60?: number | null
+          providers?: Json
+          score?: number | null
+        }
+        Relationships: []
+      }
+      drift_alerts: {
+        Row: {
+          active: boolean
+          asset: string
+          clear_evidence: Json | null
+          cleared_at: string | null
+          id: string
+          kind: string
+          message: string
+          metric: Json | null
+          model_id: string | null
+          raised_at: string
+          severity: string
+        }
+        Insert: {
+          active?: boolean
+          asset: string
+          clear_evidence?: Json | null
+          cleared_at?: string | null
+          id?: string
+          kind: string
+          message: string
+          metric?: Json | null
+          model_id?: string | null
+          raised_at?: string
+          severity?: string
+        }
+        Update: {
+          active?: boolean
+          asset?: string
+          clear_evidence?: Json | null
+          cleared_at?: string | null
+          id?: string
+          kind?: string
+          message?: string
+          metric?: Json | null
+          model_id?: string | null
+          raised_at?: string
+          severity?: string
+        }
+        Relationships: []
+      }
+      education_posts: {
+        Row: {
+          asset: string
+          created_at: string
+          details: Json | null
+          id: string
+          kind: string
+          model_version: string | null
+          outcome_class: string | null
+          plain: string
+          sample_note: string
+          technical: string
+          ticker: string
+          title: string
+          window_end: string
+        }
+        Insert: {
+          asset: string
+          created_at?: string
+          details?: Json | null
+          id?: string
+          kind: string
+          model_version?: string | null
+          outcome_class?: string | null
+          plain: string
+          sample_note: string
+          technical: string
+          ticker: string
+          title: string
+          window_end: string
+        }
+        Update: {
+          asset?: string
+          created_at?: string
+          details?: Json | null
+          id?: string
+          kind?: string
+          model_version?: string | null
+          outcome_class?: string | null
+          plain?: string
+          sample_note?: string
+          technical?: string
+          ticker?: string
+          title?: string
+          window_end?: string
+        }
+        Relationships: []
+      }
+      error_logs: {
+        Row: {
+          asset: string | null
+          blocks_signals: boolean
+          category: string
+          evidence: Json | null
+          fingerprint: string
+          first_seen: string
+          id: string
+          last_seen: string
+          message: string
+          occurrences: number
+          repair_action: string | null
+          resolved_at: string | null
+          severity: string
+          status: string
+          verification: Json | null
+        }
+        Insert: {
+          asset?: string | null
+          blocks_signals?: boolean
+          category: string
+          evidence?: Json | null
+          fingerprint: string
+          first_seen?: string
+          id?: string
+          last_seen?: string
+          message: string
+          occurrences?: number
+          repair_action?: string | null
+          resolved_at?: string | null
+          severity: string
+          status?: string
+          verification?: Json | null
+        }
+        Update: {
+          asset?: string | null
+          blocks_signals?: boolean
+          category?: string
+          evidence?: Json | null
+          fingerprint?: string
+          first_seen?: string
+          id?: string
+          last_seen?: string
+          message?: string
+          occurrences?: number
+          repair_action?: string | null
+          resolved_at?: string | null
+          severity?: string
+          status?: string
+          verification?: Json | null
+        }
+        Relationships: []
+      }
       incidents: {
         Row: {
           id: number
@@ -32,6 +239,132 @@ export type Database = {
           message?: string
           occurred_at?: string
           source?: string
+        }
+        Relationships: []
+      }
+      kalshi_windows: {
+        Row: {
+          asset: string
+          close_time: string
+          expiration_value: number | null
+          fetched_at: string
+          open_time: string
+          result: string | null
+          rules_sha256: string | null
+          series: string
+          strike: number | null
+          ticker: string
+          yes_direction: string | null
+        }
+        Insert: {
+          asset: string
+          close_time: string
+          expiration_value?: number | null
+          fetched_at?: string
+          open_time: string
+          result?: string | null
+          rules_sha256?: string | null
+          series: string
+          strike?: number | null
+          ticker: string
+          yes_direction?: string | null
+        }
+        Update: {
+          asset?: string
+          close_time?: string
+          expiration_value?: number | null
+          fetched_at?: string
+          open_time?: string
+          result?: string | null
+          rules_sha256?: string | null
+          series?: string
+          strike?: number | null
+          ticker?: string
+          yes_direction?: string | null
+        }
+        Relationships: []
+      }
+      model_events: {
+        Row: {
+          asset: string
+          at: string
+          event: string
+          evidence: Json | null
+          id: number
+          model_id: string | null
+          reason: string
+        }
+        Insert: {
+          asset: string
+          at?: string
+          event: string
+          evidence?: Json | null
+          id?: never
+          model_id?: string | null
+          reason: string
+        }
+        Update: {
+          asset?: string
+          at?: string
+          event?: string
+          evidence?: Json | null
+          id?: never
+          model_id?: string | null
+          reason?: string
+        }
+        Relationships: []
+      }
+      models: {
+        Row: {
+          asset: string
+          feature_version: string
+          id: string
+          metrics: Json
+          n_samples: number
+          notes: string | null
+          params: Json
+          promoted_at: string | null
+          status: string
+          status_changed_at: string
+          train_end: string | null
+          train_start: string | null
+          trained_at: string
+          validated: boolean
+          version: string
+        }
+        Insert: {
+          asset: string
+          feature_version: string
+          id?: string
+          metrics: Json
+          n_samples?: number
+          notes?: string | null
+          params: Json
+          promoted_at?: string | null
+          status: string
+          status_changed_at?: string
+          train_end?: string | null
+          train_start?: string | null
+          trained_at?: string
+          validated?: boolean
+          version: string
+        }
+        Update: {
+          asset?: string
+          feature_version?: string
+          id?: string
+          metrics?: Json
+          n_samples?: number
+          notes?: string | null
+          params?: Json
+          promoted_at?: string | null
+          status?: string
+          status_changed_at?: string
+          train_end?: string | null
+          train_start?: string | null
+          trained_at?: string
+          validated?: boolean
+          version?: string
         }
         Relationships: []
       }
@@ -72,22 +405,31 @@ export type Database = {
           direction: string | null
           edge: number | null
           entry_price: number | null
+          features: Json | null
           fees: number | null
+          gate: string | null
           id: string
           inputs: Json | null
           kind: string
           minute: number
           missed: boolean
+          model_id: string | null
+          model_validated: boolean
           model_version: string
           net_pnl: number | null
           no_ask: number | null
           official_direction: string | null
           official_result: string
+          outcome_class: string | null
+          p_up_baseline: number | null
+          p_up_calibrated: number | null
           probability: number | null
           quality: string | null
           quantity: number
           reason: string | null
           reference: number | null
+          regime_liq: string | null
+          regime_vol: string | null
           rules_sha256: string | null
           scheduled_at: string
           settled_at: string | null
@@ -97,6 +439,8 @@ export type Database = {
           ticker: string
           window_end: string
           window_start: string
+          would_edge: number | null
+          would_side: string | null
           yes_ask: number | null
         }
         Insert: {
@@ -105,22 +449,31 @@ export type Database = {
           direction?: string | null
           edge?: number | null
           entry_price?: number | null
+          features?: Json | null
           fees?: number | null
+          gate?: string | null
           id?: string
           inputs?: Json | null
           kind?: string
           minute: number
           missed?: boolean
+          model_id?: string | null
+          model_validated?: boolean
           model_version: string
           net_pnl?: number | null
           no_ask?: number | null
           official_direction?: string | null
           official_result?: string
+          outcome_class?: string | null
+          p_up_baseline?: number | null
+          p_up_calibrated?: number | null
           probability?: number | null
           quality?: string | null
           quantity?: number
           reason?: string | null
           reference?: number | null
+          regime_liq?: string | null
+          regime_vol?: string | null
           rules_sha256?: string | null
           scheduled_at: string
           settled_at?: string | null
@@ -130,6 +483,8 @@ export type Database = {
           ticker: string
           window_end: string
           window_start: string
+          would_edge?: number | null
+          would_side?: string | null
           yes_ask?: number | null
         }
         Update: {
@@ -138,22 +493,31 @@ export type Database = {
           direction?: string | null
           edge?: number | null
           entry_price?: number | null
+          features?: Json | null
           fees?: number | null
+          gate?: string | null
           id?: string
           inputs?: Json | null
           kind?: string
           minute?: number
           missed?: boolean
+          model_id?: string | null
+          model_validated?: boolean
           model_version?: string
           net_pnl?: number | null
           no_ask?: number | null
           official_direction?: string | null
           official_result?: string
+          outcome_class?: string | null
+          p_up_baseline?: number | null
+          p_up_calibrated?: number | null
           probability?: number | null
           quality?: string | null
           quantity?: number
           reason?: string | null
           reference?: number | null
+          regime_liq?: string | null
+          regime_vol?: string | null
           rules_sha256?: string | null
           scheduled_at?: string
           settled_at?: string | null
@@ -163,7 +527,150 @@ export type Database = {
           ticker?: string
           window_end?: string
           window_start?: string
+          would_edge?: number | null
+          would_side?: string | null
           yes_ask?: number | null
+        }
+        Relationships: []
+      }
+      research_reviews: {
+        Row: {
+          content: Json
+          generated_at: string
+          id: string
+          period: string
+          period_end: string
+          period_start: string
+          status: string
+          summary: string
+        }
+        Insert: {
+          content: Json
+          generated_at?: string
+          id?: string
+          period: string
+          period_end: string
+          period_start: string
+          status: string
+          summary: string
+        }
+        Update: {
+          content?: Json
+          generated_at?: string
+          id?: string
+          period?: string
+          period_end?: string
+          period_start?: string
+          status?: string
+          summary?: string
+        }
+        Relationships: []
+      }
+      validation_runs: {
+        Row: {
+          asset: string
+          baseline_brier: number | null
+          baseline_logloss: number | null
+          brier_improvement: number | null
+          calibration: Json | null
+          false_signal_baseline: number | null
+          false_signal_model: number | null
+          folds: Json
+          gate_reasons: string[]
+          id: string
+          model_brier: number | null
+          model_id: string
+          model_logloss: number | null
+          n_excluded: number
+          n_samples: number
+          passed: boolean
+          ran_at: string
+        }
+        Insert: {
+          asset: string
+          baseline_brier?: number | null
+          baseline_logloss?: number | null
+          brier_improvement?: number | null
+          calibration?: Json | null
+          false_signal_baseline?: number | null
+          false_signal_model?: number | null
+          folds: Json
+          gate_reasons?: string[]
+          id?: string
+          model_brier?: number | null
+          model_id: string
+          model_logloss?: number | null
+          n_excluded?: number
+          n_samples: number
+          passed: boolean
+          ran_at?: string
+        }
+        Update: {
+          asset?: string
+          baseline_brier?: number | null
+          baseline_logloss?: number | null
+          brier_improvement?: number | null
+          calibration?: Json | null
+          false_signal_baseline?: number | null
+          false_signal_model?: number | null
+          folds?: Json
+          gate_reasons?: string[]
+          id?: string
+          model_brier?: number | null
+          model_id?: string
+          model_logloss?: number | null
+          n_excluded?: number
+          n_samples?: number
+          passed?: boolean
+          ran_at?: string
+        }
+        Relationships: []
+      }
+      worker_leases: {
+        Row: {
+          locked_until: string
+          name: string
+        }
+        Insert: {
+          locked_until: string
+          name: string
+        }
+        Update: {
+          locked_until?: string
+          name?: string
+        }
+        Relationships: []
+      }
+      worker_runs: {
+        Row: {
+          error: string | null
+          finished_at: string | null
+          id: number
+          ok: boolean | null
+          started_at: string
+          steps: Json | null
+          task: string
+          trigger: string
+        }
+        Insert: {
+          error?: string | null
+          finished_at?: string | null
+          id?: never
+          ok?: boolean | null
+          started_at?: string
+          steps?: Json | null
+          task: string
+          trigger: string
+        }
+        Update: {
+          error?: string | null
+          finished_at?: string | null
+          id?: never
+          ok?: boolean | null
+          started_at?: string
+          steps?: Json | null
+          task?: string
+          trigger?: string
         }
         Relationships: []
       }
@@ -172,7 +679,14 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      [_ in never]: never
+      acquire_worker_lease: {
+        Args: { p_name: string; p_ttl_seconds: number }
+        Returns: boolean
+      }
+      apply_settlements: { Args: { p: Json }; Returns: number }
+      ingest_bounds: { Args: never; Returns: Json }
+      log_checks: { Args: { p: Json }; Returns: number }
+      review_stats: { Args: { p_end: string; p_start: string }; Returns: Json }
     }
     Enums: {
       [_ in never]: never
