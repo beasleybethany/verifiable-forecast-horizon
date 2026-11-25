@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_CONFIG, MARKS, dueMark, ev, forecast, kalshiTakerFee, verifyRules, type MarketInput, type PriceInput } from "./forecast";
+import { DEFAULT_CONFIG, MARKS, NO_GUARDS, dueMark, ev, forecast, kalshiTakerFee, verifyRules, type Guards, type LiveInput, type MarketInput } from "./forecast";
+import type { Bar } from "./features";
 
 const now = Date.UTC(2026, 10, 17, 14, 26, 0); // 4:00 left in a 14:15–14:30 window
 const market: MarketInput = {
@@ -7,44 +8,50 @@ const market: MarketInput = {
   windowStart: Date.UTC(2026, 10, 17, 14, 15),
   windowEnd: Date.UTC(2026, 10, 17, 14, 30),
   reference: 65000,
-  yesAsk: 0.5,
-  noAsk: 0.51,
+  yesAsk: 0.3,
+  noAsk: 0.71,
   yesDirection: "UP",
   mappingVerified: true,
-  settlementAvgSec: 60,
 };
-const prices: PriceInput = { healthy: true, median: 65150, feedsLive: 3, spreadPct: 0.01, sigmaPerSqrtSec: 0.00005, sigmaSamples: 59, ema9: 65100, ema21: 65100, settleAvg60: 65150 };
+const bars: Bar[] = Array.from({ length: 120 }, (_, i) => {
+  const c = 65000 * (1 + 0.0004 * Math.sin(i));
+  return { t: now - (120 - i) * 60000, o: c, h: c * 1.0002, l: c * 0.9998, c, v: 10 + (i % 5) };
+});
+const live: LiveInput = { healthy: true, median: 65000, feedsLive: 3, spreadPct: 0.01, bars };
+// Neutral validated model (all weights 0) so P(UP) = 0.5 and only the gates decide the call.
+const D = 32;
+const guards: Guards = {
+  ...NO_GUARDS, feeVerified: true, modelNote: "test",
+  model: { id: "m1", version: "test", status: "current_production", validated: true, brier: 0.24,
+    params: { featureVersion: "test", mean: Array(D).fill(0), std: Array(D).fill(1), w: Array(D).fill(0), b: 0, iso: { x: [], y: [] }, regime: { sigma: [0, 1], vol30: [0, 1] } } as never },
+};
+const run = (o: Partial<Parameters<typeof forecast>[0]> = {}) => forecast({ market, config: DEFAULT_CONFIG, live, guards, now, ...o });
 
 describe("forecast gates", () => {
-  it("issues BUY YES when net edge clears 5 points inside the 3–5 minute window", () => {
-    const f = forecast({ market, config: DEFAULT_CONFIG, prices, now });
+  it("enters YES when net edge clears 5 points inside the 3–5 minute window", () => {
+    const f = run();
     expect(f.inTargetWindow).toBe(true);
     expect(f.netEdge!).toBeGreaterThanOrEqual(0.05);
-    expect(f.signal).toBe("BUY YES");
+    expect(f.signal).toBe("ENTER YES");
   });
-
-  it("returns NO BET outside the 3–5 minute window unless preview mode is on", () => {
-    const early = Date.UTC(2026, 10, 17, 14, 20, 0); // 10:00 left
-    expect(forecast({ market, config: DEFAULT_CONFIG, prices, now: early }).signal).toBe("NO BET");
-    expect(forecast({ market, config: { ...DEFAULT_CONFIG, previewMode: true }, prices, now: early }).signal).not.toBe("NO BET");
+  it("gives no signal outside the 3–5 minute window unless preview mode is on", () => {
+    const early = Date.UTC(2026, 10, 17, 14, 20, 0);
+    expect(run({ now: early }).signal).toBe("NO SIGNAL");
+    expect(run({ now: early, config: { ...DEFAULT_CONFIG, previewMode: true } }).signal).toBe("ENTER YES");
   });
-
-  it("returns NO BET when net edge is below 5 points", () => {
-    const fair = forecast({ market, config: DEFAULT_CONFIG, prices, now }).pYes!;
-    const priced = { ...market, yesAsk: Math.round(fair * 100) / 100, noAsk: Math.round((1 - fair) * 100) / 100 + 0.01 };
-    const f = forecast({ market: priced, config: DEFAULT_CONFIG, prices, now });
+  it("reports NO EDGE when net edge is below 5 points", () => {
+    const f = run({ market: { ...market, yesAsk: 0.48, noAsk: 0.53 } });
     expect(f.netEdge!).toBeLessThan(0.05);
-    expect(f.signal).toBe("NO BET");
+    expect(f.signal).toBe("NO EDGE");
   });
-
-  it("returns NO BET when feeds are stale or the rules mapping is unverified", () => {
-    expect(forecast({ market, config: DEFAULT_CONFIG, prices: { ...prices, healthy: false }, now }).signal).toBe("NO BET");
-    expect(forecast({ market: { ...market, mappingVerified: false }, config: DEFAULT_CONFIG, prices, now }).signal).toBe("NO BET");
+  it("gives no signal without a validated model, with stale feeds, or unverified rules", () => {
+    expect(run({ guards: { ...guards, model: null } }).signal).toBe("NO SIGNAL");
+    expect(run({ live: { ...live, healthy: false } }).signal).toBe("NO SIGNAL");
+    expect(run({ market: { ...market, mappingVerified: false } }).signal).toBe("NO SIGNAL");
   });
-
   it("maps P(YES) through the verified YES direction instead of assuming YES = UP", () => {
-    const up = forecast({ market, config: DEFAULT_CONFIG, prices, now });
-    const down = forecast({ market: { ...market, yesDirection: "DOWN" }, config: DEFAULT_CONFIG, prices, now });
+    const up = run({ guards: { ...guards, model: null } });
+    const down = run({ guards: { ...guards, model: null }, market: { ...market, yesDirection: "DOWN" } });
     expect(down.pYes).toBeCloseTo(1 - up.pYes!, 10);
   });
 });
@@ -62,8 +69,8 @@ describe("costs", () => {
 });
 
 describe("checkpoints", () => {
-  it("captures at 3, 6, 9 and 12 minutes with a 5000ms grace", () => {
-    expect([...MARKS]).toEqual([3, 6, 9, 12]);
+  it("captures at 3, 5, 6, 7, 9, 11, 12 and 13 minutes with a 5000ms grace", () => {
+    expect([...MARKS]).toEqual([3, 5, 6, 7, 9, 11, 12, 13]);
     const start = market.windowStart;
     expect(dueMark(start, 3, start + 3 * 60000 - 1)).toBeNull();
     expect(dueMark(start, 3, start + 3 * 60000 + 5000)?.missed).toBe(false);
