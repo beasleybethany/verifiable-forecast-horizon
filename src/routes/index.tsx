@@ -12,6 +12,7 @@ import { DeskHeader } from "@/components/desk/DeskHeader";
 import { DecisionBanner, IndicatorsCard, MarketSizingCard, TelemetryGrid } from "@/components/desk/Panels";
 import { CandleChart } from "@/components/desk/CandleChart";
 import { ContractsTable } from "@/components/desk/ContractsTable";
+import { AssistantPanel } from "@/components/desk/AssistantPanel";
 import { TrackRecord } from "@/components/desk/TrackRecord";
 import { FooterPanels } from "@/components/desk/FooterPanels";
 
@@ -163,6 +164,7 @@ function Desk() {
         onClear={() => { const t = Date.now(); setClearedAt(t); localStorage.setItem("desk.clearedAt", String(t)); }} />
       <FooterPanels state={stream.state} spot={spots[asset]} feeds={feeds} clockOffset={stream.clockOffset} retry={stream.retry} lastError={stream.lastError}
         incidents={diagnostics.data?.incidents ?? []} audits={diagnostics.data?.audits ?? []} />
+      <AssistantPanel />
     </main>
   );
 }

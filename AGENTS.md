@@ -34,3 +34,4 @@ use the editor.
 - Kalshi calls go through `src/lib/kalshi.server.ts`, which signs with the account key (Ed25519 or RSA-PSS auto-detected) and falls back to public reads if the key is rejected; never return account data to the browser.
 - Checkpoint records and settlements are written only server-side (service role) inside `getDeskState`; tables are public-read, no client writes, so the log stays verifiable.
 - Live crypto spot comes from public exchange websockets in the browser (`useSpotFeeds`); commodities have no spot feed until a provider is connected.
+- Research assistant calls Groq only from `src/lib/assistant/groq.server.ts` with `GROQ_API_KEY`; it builds desk context server-side, sends ≤8 messages and ≤400 tokens, and never touches order endpoints — keeps the key private and the assistant read-only.
