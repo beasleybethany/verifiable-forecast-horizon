@@ -15,6 +15,13 @@
       "when": 1794925878687,
       "tag": "0001_quant_desk_learning_engine",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1795579798684,
+      "tag": "0002_lock_worker_runs",
+      "breakpoints": true
     }
   ]
 }
