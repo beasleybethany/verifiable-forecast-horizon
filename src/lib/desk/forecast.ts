@@ -136,6 +136,13 @@ export function signalLabel(signal: string, yesDirection: Direction | null): str
 }
 
 export const CRITICAL_FEED_MAX_AGE_SEC = 4;
+export const MAX_MARKET_QUOTE_AGE_MS = CRITICAL_FEED_MAX_AGE_SEC * 1000;
+
+export function hasFreshMarketQuote(fetchedAt: number, observedAt: number): boolean {
+  const ageMs = observedAt - fetchedAt;
+  return Number.isFinite(ageMs) && ageMs >= 0 && ageMs <= MAX_MARKET_QUOTE_AGE_MS;
+}
+
 function quality(live: LiveInput): Quality {
   if (live.feedList?.some((f) => f.critical && f.ageSec > CRITICAL_FEED_MAX_AGE_SEC)) return "LOW";
   if (live.feedsLive >= 3 && live.bars.length >= 61 && (live.spreadPct ?? 1) < 0.15) return "HIGH";
