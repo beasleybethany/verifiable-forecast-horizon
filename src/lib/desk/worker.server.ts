@@ -86,6 +86,9 @@ export async function runDeskWorker(trigger = "cron") {
       const cp = await recordCheckpoints(admin, loaded.views, Date.now(), guards);
       const marketChecks = errors.map((message) => ({ fingerprint: `market_load:${message.split(":")[0]}`, ok: false, category: "market_load", severity: "medium" as const, message, evidence: { at: iso(Date.now()) } }));
       await logChecks(admin, [...cp.checks, ...marketChecks]);
+      if (hasBlockingFailedChecks(cp.checks)) {
+        throw new Error("One or more Kalshi contract mappings failed verification; checkpoint stage is blocked and alert evaluation is disabled");
+      }
       return { markets: context.loaded.views.length, written: cp.written, qualityRecords: cp.quality, marketErrors: errors };
     });
 
