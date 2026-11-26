@@ -66,16 +66,15 @@ export async function runDeskWorker(trigger = "cron") {
 
   try {
     // Capture due marks first; slower backfill/audit work must never delay checkpoint writes.
-    let loaded: Awaited<ReturnType<typeof loadMarkets>> | null = null;
-    let guards: Awaited<ReturnType<typeof loadGuards>> = {};
+    const context: { loaded: Awaited<ReturnType<typeof loadMarkets>> | null; guards: Awaited<ReturnType<typeof loadGuards>> } = { loaded: null, guards: {} };
     await run("checkpoint", async () => {
       const errors: string[] = [];
-      loaded = await loadMarkets(Date.now(), errors);
+      context.loaded = await loadMarkets(Date.now(), errors);
       if (errors.length) throw new Error(errors.join("; "));
-      guards = await loadGuards(admin, 0);
-      const cp = await recordCheckpoints(admin, loaded.views, Date.now(), guards);
+      context.guards = await loadGuards(admin, 0);
+      const cp = await recordCheckpoints(admin, context.loaded.views, Date.now(), context.guards);
       await logChecks(admin, cp.checks);
-      return { markets: loaded.views.length, written: cp.written, qualityRecords: cp.quality };
+      return { markets: context.loaded.views.length, written: cp.written, qualityRecords: cp.quality };
     });
 
     await run("settle", async () => {
@@ -98,13 +97,13 @@ export async function runDeskWorker(trigger = "cron") {
     if (minute % TRAIN_EVERY_MINUTES === 0) {
       await run("train", () => runTrain(admin, Date.now()));
       // Refresh guards after a possible model promotion/rejection before dispatching alerts.
-      guards = await loadGuards(admin, 0);
+      context.guards = await loadGuards(admin, 0);
     }
 
-    if (loaded) {
+    if (context.loaded) {
       await run("telegram", async () => {
-        await maybeDispatchTelegramAlerts(admin, loaded!.views, guards, Date.now());
-        return { evaluatedMarkets: loaded!.views.length };
+        await maybeDispatchTelegramAlerts(admin, context.loaded!.views, context.guards, Date.now());
+        return { evaluatedMarkets: context.loaded!.views.length };
       });
     }
 
