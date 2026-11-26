@@ -11,9 +11,24 @@ function pUp(r: RecordRow): number | null {
 }
 
 export function summarize(rows: RecordRow[]) {
-  const scored = rows.filter((r) => !r.missed && r.direction && r.official_result !== "PENDING" && r.official_direction);
+  // The accuracy denominator is unique, resolved prediction checkpoints—not paper rows,
+  // missed captures, pending settlements, or duplicate records for the same mark.
+  const settled = rows.filter((r) =>
+    r.kind === "prediction" &&
+    !r.missed &&
+    (r.official_result === "YES" || r.official_result === "NO") &&
+    (r.direction === "UP" || r.direction === "DOWN") &&
+    (r.official_direction === "UP" || r.official_direction === "DOWN"),
+  );
+  const checkpoints = new Map<string, RecordRow>();
+  for (const row of settled) {
+    const key = `${row.ticker}:${row.minute}`;
+    const previous = checkpoints.get(key);
+    if (!previous || Date.parse(row.captured_at) > Date.parse(previous.captured_at)) checkpoints.set(key, row);
+  }
+  const scored = [...checkpoints.values()];
   const right = scored.filter((r) => r.direction === r.official_direction).length;
-  const windows = new Set(rows.filter((r) => r.official_result !== "PENDING").map((r) => r.ticker)).size;
+  const windows = new Set(settled.map((r) => r.ticker)).size;
   const paper = rows.reduce((s, r) => s + (r.net_pnl ?? 0), 0);
   const trades = rows.filter((r) => r.net_pnl != null).length;
   return { scored: scored.length, right, winRate: scored.length ? right / scored.length : null, windows, paper, trades };
@@ -55,7 +70,7 @@ export function TrackRecord({ rows, asset, onlyAsset, onOnlyAsset, onClear, clea
       <div className="desk-card">
         <div className="desk-label">Track record</div>
         <dl className="desk-num mt-2 space-y-2 text-sm">
-          <div className="flex justify-between"><dt className="text-muted-foreground">Win rate</dt><dd>{s.winRate == null ? "—" : `${(s.winRate * 100).toFixed(1)}%`} <span className="text-xs text-muted-foreground">({s.right}/{s.scored})</span></dd></div>
+          <div className="flex justify-between"><dt className="text-muted-foreground">Checkpoint accuracy</dt><dd>{s.winRate == null ? "—" : `${(s.winRate * 100).toFixed(1)}%`} <span className="text-xs text-muted-foreground">({s.right}/{s.scored} checkpoints)</span></dd></div>
           <div className="flex justify-between"><dt className="text-muted-foreground">Windows evaluated</dt><dd>{s.windows}</dd></div>
           <div className="flex justify-between"><dt className="text-muted-foreground">Paper trades</dt><dd>{s.trades}</dd></div>
           <div className="flex justify-between">
@@ -86,7 +101,7 @@ export function TrackRecord({ rows, asset, onlyAsset, onOnlyAsset, onClear, clea
             </thead>
             <tbody>
               {view.length === 0 && (
-                <tr><td colSpan={8} className="py-6 text-center text-muted-foreground">No checkpoints captured yet. Keep the desk open: the next one records at the 3, 6, 9 or 12 minute mark.</td></tr>
+                <tr><td colSpan={8} className="py-6 text-center text-muted-foreground">No checkpoints captured yet. The independent worker records due checkpoints automatically.</td></tr>
               )}
               {view.slice(0, 200).map((r) => {
                 const p = pUp(r);
