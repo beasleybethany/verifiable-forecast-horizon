@@ -1,0 +1,27 @@
+name: Actions Runner Diagnostic
+
+on:
+  push:
+    branches: ["feat/**"]
+    paths:
+      - ".github/workflows/actions-diagnostic.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - ".github/workflows/actions-diagnostic.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  runner-smoke-test:
+    name: Verify GitHub-hosted runner allocation
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Confirm workflow execution
+        run: |
+          echo "GitHub Actions runner allocated successfully."
+          echo "Event: ${{ github.event_name }}"
+          echo "Ref: ${{ github.ref }}"
