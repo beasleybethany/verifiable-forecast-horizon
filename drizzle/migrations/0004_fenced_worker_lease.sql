@@ -20,7 +20,7 @@ AS $$
     ON CONFLICT (name) DO UPDATE
       SET locked_until = EXCLUDED.locked_until,
           owner_token = EXCLUDED.owner_token
-      WHERE public.worker_leases.locked_until < now()
+      WHERE public.worker_leases.locked_until < pg_catalog.now()
     RETURNING owner_token
   )
   SELECT owner_token FROM acquired;
