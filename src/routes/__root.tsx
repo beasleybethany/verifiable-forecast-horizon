@@ -130,6 +130,34 @@ function RootShell({ children }: { children: ReactNode }) {
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
 
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const keys = ["utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content"];
+    const campaign = Object.fromEntries(keys.flatMap((key) => {
+      const value = params.get(key);
+      return value ? [[key, value.slice(0, 200)]] : [];
+    }));
+    if (Object.keys(campaign).length) {
+      const touch = {
+        ...campaign,
+        landing_path: window.location.pathname,
+        captured_at: new Date().toISOString(),
+        referrer_host: (() => {
+          try { return document.referrer ? new URL(document.referrer).hostname : ""; }
+          catch { return ""; }
+        })(),
+      };
+      try {
+        if (!sessionStorage.getItem("forecast.first_touch")) {
+          sessionStorage.setItem("forecast.first_touch", JSON.stringify(touch));
+        }
+        sessionStorage.setItem("forecast.last_touch", JSON.stringify(touch));
+      } catch {
+        // Attribution is optional; storage restrictions must never block the dashboard.
+      }
+    }
+  }, []);
+
   return (
     <QueryClientProvider client={queryClient}>
       {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
