@@ -13,6 +13,20 @@ jobs:
   test-and-build:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:15
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: forecast_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d forecast_ci"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
     env:
       VITE_SUPABASE_URL: https://ci-placeholder.supabase.co
       VITE_SUPABASE_PUBLISHABLE_KEY: ci-placeholder
@@ -29,6 +43,54 @@ jobs:
           bun-version: 1.3.5
       - name: Install locked dependencies
         run: bun install --frozen-lockfile
+      - name: Verify database migrations and lease fencing
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -h 127.0.0.1 -U postgres -d forecast_ci -v ON_ERROR_STOP=1 \
+            -c "CREATE ROLE anon; CREATE ROLE authenticated; CREATE ROLE service_role BYPASSRLS;"
+          for migration in drizzle/migrations/*.sql; do
+            echo "Applying $migration"
+            psql -h 127.0.0.1 -U postgres -d forecast_ci -v ON_ERROR_STOP=1 -f "$migration"
+          done
+          psql -h 127.0.0.1 -U postgres -d forecast_ci -v ON_ERROR_STOP=1 <<'SQL'
+          DO $$
+          DECLARE
+            first_token uuid;
+            successor_token uuid;
+          BEGIN
+            IF has_function_privilege('anon', 'public.acquire_worker_lease(text,integer)', 'EXECUTE') THEN
+              RAISE EXCEPTION 'anon must not execute acquire_worker_lease';
+            END IF;
+            IF NOT has_function_privilege('service_role', 'public.acquire_worker_lease(text,integer)', 'EXECUTE') THEN
+              RAISE EXCEPTION 'service_role must execute acquire_worker_lease';
+            END IF;
+
+            first_token := public.acquire_worker_lease('ci-fenced-lease', 180);
+            IF first_token IS NULL THEN RAISE EXCEPTION 'first lease acquisition failed'; END IF;
+            IF public.acquire_worker_lease('ci-fenced-lease', 180) IS NOT NULL THEN
+              RAISE EXCEPTION 'second acquisition bypassed an active lease';
+            END IF;
+            IF public.release_worker_lease('ci-fenced-lease', pg_catalog.gen_random_uuid()) THEN
+              RAISE EXCEPTION 'wrong owner token released the lease';
+            END IF;
+
+            UPDATE public.worker_leases
+               SET locked_until = pg_catalog.now() - interval '1 second'
+             WHERE name = 'ci-fenced-lease';
+            successor_token := public.acquire_worker_lease('ci-fenced-lease', 180);
+            IF successor_token IS NULL OR successor_token = first_token THEN
+              RAISE EXCEPTION 'successor did not receive a fresh owner token';
+            END IF;
+            IF public.release_worker_lease('ci-fenced-lease', first_token) THEN
+              RAISE EXCEPTION 'expired owner released successor lease';
+            END IF;
+            IF NOT public.release_worker_lease('ci-fenced-lease', successor_token) THEN
+              RAISE EXCEPTION 'successor could not release its own lease';
+            END IF;
+          END;
+          $$;
+          SQL
       - name: Run unit tests
         run: bun run test
       - name: Lint changed server modules
