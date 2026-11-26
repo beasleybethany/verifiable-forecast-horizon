@@ -1,0 +1,81 @@
+import { describe, expect, it } from "vitest";
+import { summarize, type RecordRow } from "./TrackRecord";
+
+function row(overrides: Partial<RecordRow> = {}): RecordRow {
+  return {
+    id: crypto.randomUUID(),
+    ticker: "KXBTC15M-TEST",
+    asset: "BTC",
+    kind: "prediction",
+    minute: 3,
+    missed: false,
+    direction: "UP",
+    official_direction: "UP",
+    official_result: "YES",
+    captured_at: "2026-11-26T12:03:00.000Z",
+    window_start: "2026-11-26T12:00:00.000Z",
+    window_end: "2026-11-26T12:15:00.000Z",
+    scheduled_at: "2026-11-26T12:03:00.000Z",
+    signal: "NO SIGNAL",
+    model_version: "baseline-gauss",
+    quantity: 1,
+    probability: null,
+    edge: null,
+    entry_price: null,
+    fees: null,
+    yes_ask: null,
+    no_ask: null,
+    spot: null,
+    reference: null,
+    settled_at: "2026-11-26T12:15:01.000Z",
+    net_pnl: null,
+    inputs: null,
+    p_up_calibrated: null,
+    p_up_baseline: null,
+    model_id: null,
+    model_validated: false,
+    features: null,
+    regime_vol: null,
+    regime_liq: null,
+    gate: null,
+    would_side: null,
+    would_edge: null,
+    outcome_class: null,
+    reason: null,
+    quality: null,
+    side: null,
+    rules_sha256: null,
+    ...overrides,
+  } as RecordRow;
+}
+
+describe("track-record summary", () => {
+  it("counts unique resolved prediction checkpoints and distinct evaluated windows", () => {
+    const rows = [
+      row(),
+      row({ minute: 6, direction: "DOWN", official_direction: "UP", captured_at: "2026-11-26T12:06:00.000Z" }),
+      row({ minute: 3, captured_at: "2026-11-26T12:03:01.000Z" }), // duplicate mark
+      row({ ticker: "KXBTC15M-NEXT", minute: 3 }),
+    ];
+    const result = summarize(rows);
+    expect(result.scored).toBe(3);
+    expect(result.right).toBe(2);
+    expect(result.winRate).toBeCloseTo(2 / 3);
+    expect(result.windows).toBe(2);
+  });
+
+  it("excludes paper, missed, pending, and directionless rows from accuracy", () => {
+    const rows = [
+      row({ kind: "paper" }),
+      row({ missed: true }),
+      row({ official_result: "PENDING" }),
+      row({ direction: null }),
+      row({ official_direction: null }),
+    ];
+    const result = summarize(rows);
+    expect(result.scored).toBe(0);
+    expect(result.right).toBe(0);
+    expect(result.winRate).toBeNull();
+    expect(result.windows).toBe(0);
+  });
+});
