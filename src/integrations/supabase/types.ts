@@ -729,6 +729,10 @@ export type Database = {
     Functions: {
       acquire_worker_lease: {
         Args: { p_name: string; p_ttl_seconds: number }
+        Returns: string
+      }
+      release_worker_lease: {
+        Args: { p_name: string; p_owner_token: string }
         Returns: boolean
       }
       apply_settlements: { Args: { p: Json }; Returns: number }
