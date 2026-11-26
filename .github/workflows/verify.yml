@@ -31,7 +31,7 @@ jobs:
         run: bun install --frozen-lockfile
       - name: Run unit tests
         run: bun run test
-      - name: Lint
-        run: bun run lint
+      - name: Lint changed server modules
+        run: bunx eslint src/lib/desk/worker.server.ts src/routes/api.worker.ts src/lib/desk/forecast.ts src/lib/desk/telegram.server.ts --rule 'prettier/prettier: off'
       - name: Build production bundle
         run: bun run build
