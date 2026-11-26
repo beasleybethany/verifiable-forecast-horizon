@@ -9,6 +9,7 @@ import { runAudit } from "./audit.server";
 import { runTrain } from "./train.server";
 import { maybeDispatchTelegramAlerts } from "./telegram.server";
 import { getAdmin, asJson, iso, logChecks, type Admin } from "./server/admin";
+import { shouldDispatchWorkerAlerts } from "./worker-gates";
 
 const LEASE_NAME = "kalshi-desk-minute-worker";
 // The current lease schema has no owner token/heartbeat RPC. Use a conservative
@@ -69,10 +70,12 @@ export async function runDeskWorker(trigger = "cron") {
   try {
     // Capture due marks first; slower backfill/audit work must never delay checkpoint writes.
     const context: { loaded: Awaited<ReturnType<typeof loadMarkets>> | null; guards: Awaited<ReturnType<typeof loadGuards>> } = { loaded: null, guards: {} };
+    let marketLoadComplete = false;
     const checkpoint = await run("checkpoint", async () => {
       const errors: string[] = [];
       context.loaded = await loadMarkets(Date.now(), errors);
       if (!context.loaded.views.length) throw new Error(errors.join("; ") || "No active Kalshi markets were loaded");
+      marketLoadComplete = errors.length === 0;
       context.guards = await loadGuards(admin, 0);
       const cp = await recordCheckpoints(admin, context.loaded.views, Date.now(), context.guards);
       const marketChecks = errors.map((message) => ({ fingerprint: `market_load:${message.split(":")[0]}`, ok: false, category: "market_load", severity: "medium" as const, message, evidence: { at: iso(Date.now()) } }));
@@ -99,7 +102,7 @@ export async function runDeskWorker(trigger = "cron") {
       if (!audit.ok) auditHealthy = false;
     }
 
-    let dispatchAllowed = checkpoint.ok && settlement.ok && ingestion.ok && auditHealthy && !!context.loaded?.views.length;
+    let trainingRefreshHealthy = true;
     if (minute % TRAIN_EVERY_MINUTES === 0) {
       const refresh = await run("train_and_refresh_guards", async () => {
         const trained = await runTrain(admin, Date.now());
@@ -107,8 +110,18 @@ export async function runDeskWorker(trigger = "cron") {
         return trained;
       });
       // Never send alerts using stale guards if a model promotion/rollback may have occurred.
-      if (!refresh.ok) dispatchAllowed = false;
+      if (!refresh.ok) trainingRefreshHealthy = false;
     }
+
+    const dispatchAllowed = shouldDispatchWorkerAlerts({
+      checkpointOk: checkpoint.ok,
+      settlementOk: settlement.ok,
+      ingestionOk: ingestion.ok,
+      auditOk: auditHealthy,
+      trainingRefreshOk: trainingRefreshHealthy,
+      marketLoadComplete,
+      marketCount: context.loaded?.views.length ?? 0,
+    });
 
     if (dispatchAllowed && context.loaded) {
       await run("telegram", async () => {
