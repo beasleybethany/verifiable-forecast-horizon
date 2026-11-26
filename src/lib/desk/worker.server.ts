@@ -80,13 +80,13 @@ export async function runDeskWorker(trigger = "cron") {
       return { markets: context.loaded.views.length, written: cp.written, qualityRecords: cp.quality, marketErrors: errors };
     });
 
-    await run("settle", async () => {
+    const settlement = await run("settle", async () => {
       const settled = await settlePending(admin, Date.now());
       await logChecks(admin, settled.checks);
       return settled;
     });
 
-    await run("ingest", async () => {
+    const ingestion = await run("ingest", async () => {
       const ingested = await runIngest(admin, Date.now());
       await logChecks(admin, ingested.checks);
       return { candles: ingested.candles, windows: ingested.windows, requests: ingested.requests };
@@ -94,10 +94,11 @@ export async function runDeskWorker(trigger = "cron") {
 
     const minute = new Date(startedAt).getUTCMinutes();
     if (minute % AUDIT_EVERY_MINUTES === 0) {
-      await run("audit", () => runAudit(admin, Date.now()));
+      const audit = await run("audit", () => runAudit(admin, Date.now()));
+      if (!audit.ok) dispatchAllowed = false;
     }
 
-    let dispatchAllowed = checkpoint.ok && !!context.loaded?.views.length;
+    let dispatchAllowed = checkpoint.ok && settlement.ok && ingestion.ok && !!context.loaded?.views.length;
     if (minute % TRAIN_EVERY_MINUTES === 0) {
       const refresh = await run("train_and_refresh_guards", async () => {
         const trained = await runTrain(admin, Date.now());
