@@ -42,11 +42,11 @@ describe("Telegram alert safety gate", () => {
   });
 
   it("rejects unvalidated or non-production models and unverified fees", () => {
-    expect(isEligibleTelegramSignal(market(), result(), guards({ model: null })).toBe(false);
-    expect(isEligibleTelegramSignal(market(), result(), guards({ feeVerified: false })).toBe(false);
+    expect(isEligibleTelegramSignal(market(), result(), guards({ model: null }))).toBe(false);
+    expect(isEligibleTelegramSignal(market(), result(), guards({ feeVerified: false }))).toBe(false);
     expect(isEligibleTelegramSignal(market(), result(), guards({
       model: { ...guards().model!, status: "experimental" },
-    })).toBe(false);
+    }))).toBe(false);
   });
 
   it("rejects preview/out-of-window, blocked, low-quality and sub-threshold results", () => {
