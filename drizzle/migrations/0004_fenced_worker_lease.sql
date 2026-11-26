@@ -8,14 +8,14 @@ CREATE FUNCTION public.acquire_worker_lease(p_name text, p_ttl_seconds integer)
 RETURNS uuid
 LANGUAGE sql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = ''
 AS $$
   WITH lease_token AS (
-    SELECT gen_random_uuid() AS token
+    SELECT pg_catalog.gen_random_uuid() AS token
   ),
   acquired AS (
     INSERT INTO public.worker_leases (name, locked_until, owner_token)
-    SELECT p_name, now() + make_interval(secs => p_ttl_seconds), token
+    SELECT p_name, pg_catalog.now() + pg_catalog.make_interval(secs => p_ttl_seconds), token
     FROM lease_token
     ON CONFLICT (name) DO UPDATE
       SET locked_until = EXCLUDED.locked_until,
@@ -30,11 +30,11 @@ CREATE OR REPLACE FUNCTION public.release_worker_lease(p_name text, p_owner_toke
 RETURNS boolean
 LANGUAGE sql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = ''
 AS $$
   WITH released AS (
     UPDATE public.worker_leases
-       SET locked_until = now(), owner_token = NULL
+       SET locked_until = pg_catalog.now(), owner_token = NULL
      WHERE name = p_name AND owner_token = p_owner_token
     RETURNING 1
   )
