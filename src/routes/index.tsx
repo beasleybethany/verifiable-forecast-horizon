@@ -38,7 +38,7 @@ const EMPTY_LIVE: LiveInput = { healthy: false, median: null, feedsLive: 0, spre
 
 function toLive(spot: SpotView | undefined, closed: Candle[] | undefined): LiveInput {
   if (!spot) return EMPTY_LIVE;
-  return { healthy: spot.healthy, median: spot.median, feedsLive: spot.feedsLive, spreadPct: spot.spreadPct, bars: closed ?? [] };
+  return { healthy: spot.healthy, median: spot.median, feedsLive: spot.feedsLive, spreadPct: spot.spreadPct,\n    feedList: spot.sources.map((source) => ({ name: source.source, ageSec: Math.max(0, source.ageMs) / 1000, critical: source.source === "coinbase" || source.source === "kraken" })),\n    bars: closed ?? [] };
 }
 
 function Desk() {
