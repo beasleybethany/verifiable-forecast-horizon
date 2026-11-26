@@ -54,7 +54,7 @@ jobs:
             psql -h 127.0.0.1 -U postgres -d forecast_ci -v ON_ERROR_STOP=1 -f "$migration"
           done
           psql -h 127.0.0.1 -U postgres -d forecast_ci -v ON_ERROR_STOP=1 <<'SQL'
-          DO $
+          DO $$
           DECLARE
             first_token uuid;
             successor_token uuid;
@@ -89,7 +89,7 @@ jobs:
               RAISE EXCEPTION 'successor could not release its own lease';
             END IF;
           END;
-          $;
+          $$;
           SQL
       - name: Run unit tests
         run: bun run test
