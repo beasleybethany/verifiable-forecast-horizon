@@ -59,6 +59,8 @@ export interface ForecastConfig {
 }
 
 export const DEFAULT_CONFIG: ForecastConfig = { minEdge: 0.065, targetMinSec: 180, targetMaxSec: 330, previewMode: false, extraCost: 0.01, manualYesPrice: null };
+// Keep server-side alert eligibility aligned with the canonical forecast threshold.
+export const MIN_NET_EDGE = DEFAULT_CONFIG.minEdge;
 
 export interface ForecastResult {
   pYes: number | null;
