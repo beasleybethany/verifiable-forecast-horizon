@@ -12,12 +12,17 @@ permissions:
 
 jobs:
   runner-smoke-test:
-    name: Verify GitHub-hosted runner allocation
+    name: Verify approved actions and runner allocation
     runs-on: ubuntu-latest
-    timeout-minutes: 2
+    timeout-minutes: 5
     steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.3.5
       - name: Confirm workflow execution
         run: |
-          echo "GitHub Actions runner allocated successfully."
-          echo "Event: ${{ github.event_name }}"
-          echo "Ref: ${{ github.ref }}"
+          bun --version
+          echo "GitHub Actions runner and setup action completed."
