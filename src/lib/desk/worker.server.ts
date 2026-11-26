@@ -131,8 +131,15 @@ export async function runDeskWorker(trigger = "cron") {
 
     if (dispatchAllowed && context.loaded) {
       await run("telegram", async () => {
-        await maybeDispatchTelegramAlerts(admin, context.loaded!.views, context.guards, Date.now());
-        return { evaluatedMarkets: context.loaded!.views.length };
+        // The earlier market snapshot may be stale after settlement, ingestion, audit,
+        // or training. Refresh Kalshi quotes immediately before alert evaluation.
+        const marketErrors: string[] = [];
+        const freshMarkets = await loadMarkets(Date.now(), marketErrors);
+        if (!freshMarkets.views.length || marketErrors.length) {
+          throw new Error(marketErrors.join("; ") || "No current Kalshi markets available for alert evaluation");
+        }
+        await maybeDispatchTelegramAlerts(admin, freshMarkets.views, context.guards, Date.now());
+        return { evaluatedMarkets: freshMarkets.views.length, marketErrors };
       });
     }
 

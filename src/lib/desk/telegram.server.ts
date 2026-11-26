@@ -1,6 +1,6 @@
 // Server-only Telegram research alerts. Never import this module into browser code.
 import { getAsset } from "./assets";
-import { DEFAULT_CONFIG, forecast, MIN_NET_EDGE, NO_GUARDS, type Guards } from "./forecast";
+import { DEFAULT_CONFIG, forecast, hasFreshMarketQuote, MIN_NET_EDGE, NO_GUARDS, type Guards } from "./forecast";
 import type { MarketView } from "./types";
 import type { Admin } from "./server/admin";
 import { serverEvidence, type Evidence } from "../spot.server";
@@ -44,8 +44,14 @@ async function sendTelegram(token: string, chatId: string, text: string): Promis
   }
 }
 
-export function isEligibleTelegramSignal(market: MarketView, result: ReturnType<typeof forecast>, guards: Guards): boolean {
-  return getAsset(market.asset).kind === "crypto" &&
+export function isEligibleTelegramSignal(
+  market: MarketView,
+  result: ReturnType<typeof forecast>,
+  guards: Guards,
+  observedAt = Date.now(),
+): boolean {
+  return hasFreshMarketQuote(market.fetchedAt, observedAt) &&
+    getAsset(market.asset).kind === "crypto" &&
     market.mappingVerified &&
     guards.feeVerified &&
     !!guards.model?.validated &&
@@ -82,7 +88,7 @@ async function dispatchOne(
   // earlier worker scheduling time. Never accept a browser-supplied signal or edge.
   const observedAt = evidence.observedAt;
   const result = forecast({ market, config: DEFAULT_CONFIG, live: evidence.live, guards, now: observedAt });
-  if (!isEligibleTelegramSignal(market, result, guards) || result.netEdge == null) return;
+  if (!isEligibleTelegramSignal(market, result, guards, observedAt) || result.netEdge == null) return;
 
   const signal = result.signal;
   const { error: insertError } = await admin.from("telegram_alerts").insert({

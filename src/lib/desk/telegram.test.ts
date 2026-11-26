@@ -3,9 +3,10 @@ import { NO_GUARDS, forecast, type Guards } from "./forecast";
 import type { MarketView } from "./types";
 import { isEligibleTelegramSignal } from "./telegram.server";
 
-const market = (asset = "BTC", mappingVerified = true) => ({
+const market = (asset = "BTC", mappingVerified = true, fetchedAt = Date.now()) => ({
   asset,
   mappingVerified,
+  fetchedAt,
 } as unknown as MarketView);
 
 const guards = (overrides: Partial<Guards> = {}): Guards => ({
@@ -59,5 +60,12 @@ describe("Telegram alert safety gate", () => {
   it("rejects NO EDGE and commodity signals", () => {
     expect(isEligibleTelegramSignal(market(), result({ signal: "NO EDGE" }), guards())).toBe(false);
     expect(isEligibleTelegramSignal(market("GOLD"), result(), guards())).toBe(false);
+  });
+
+  it("rejects Kalshi quotes older than four seconds or timestamped in the future", () => {
+    const observedAt = Date.now();
+    expect(isEligibleTelegramSignal(market("BTC", true, observedAt - 3_999), result(), guards(), observedAt)).toBe(true);
+    expect(isEligibleTelegramSignal(market("BTC", true, observedAt - 4_001), result(), guards(), observedAt)).toBe(false);
+    expect(isEligibleTelegramSignal(market("BTC", true, observedAt + 1), result(), guards(), observedAt)).toBe(false);
   });
 });

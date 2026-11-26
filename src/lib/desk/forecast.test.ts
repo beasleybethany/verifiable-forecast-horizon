@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_CONFIG, MARKS, NO_GUARDS, dueMark, ev, forecast, kalshiTakerFee, verifyRules, type Guards, type LiveInput, type MarketInput } from "./forecast";
+import { DEFAULT_CONFIG, MARKS, NO_GUARDS, dueMark, ev, forecast, hasFreshMarketQuote, kalshiTakerFee, verifyRules, type Guards, type LiveInput, type MarketInput } from "./forecast";
 import type { Bar } from "./features";
 
 const now = Date.UTC(2026, 10, 17, 14, 26, 0); // 4:00 left in a 14:15–14:30 window
@@ -65,6 +65,15 @@ describe("costs", () => {
   it("ev is p − cost − fee − extra and null for non-finite inputs", () => {
     expect(ev(0.6, 0.5, 0.02, 0.01)).toBeCloseTo(0.07, 10);
     expect(ev(Number.NaN, 0.5, 0.02)).toBeNull();
+  });
+});
+
+describe("market quote freshness", () => {
+  it("accepts quotes no older than four seconds and rejects future timestamps", () => {
+    const observedAt = now;
+    expect(hasFreshMarketQuote(observedAt - 3999, observedAt)).toBe(true);
+    expect(hasFreshMarketQuote(observedAt - 4001, observedAt)).toBe(false);
+    expect(hasFreshMarketQuote(observedAt + 1, observedAt)).toBe(false);
   });
 });
 

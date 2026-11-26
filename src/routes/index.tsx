@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 import { ASSETS, getAsset, type AssetId } from "@/lib/desk/assets";
-import { DEFAULT_CONFIG, NO_GUARDS, forecast, type ForecastResult, type LiveInput } from "@/lib/desk/forecast";
+import { DEFAULT_CONFIG, NO_GUARDS, forecast, hasFreshMarketQuote, type ForecastResult, type LiveInput } from "@/lib/desk/forecast";
 import type { Candle, MarketView } from "@/lib/desk/types";
 import { getCandles } from "@/lib/desk.functions";
 import { supabase } from "@/integrations/supabase/client";
@@ -115,13 +115,24 @@ function Desk() {
   const forecasts = useMemo(() => {
     const out: Partial<Record<AssetId, ForecastResult>> = {};
     for (const m of markets) {
-      out[m.asset] = forecast({
+      const computed = forecast({
         market: m,
         config: { ...DEFAULT_CONFIG, previewMode: preview, manualYesPrice: m.asset === asset ? manualYes : null },
         live: toLive(spots[m.asset], closedByAsset[m.asset]),
         guards: guards[m.asset] ?? NO_GUARDS,
         now,
       });
+      out[m.asset] = hasFreshMarketQuote(m.fetchedAt, now) ? computed : {
+        ...computed,
+        edgeYes: null,
+        edgeNo: null,
+        netEdge: null,
+        side: null,
+        signal: "NO SIGNAL",
+        gate: "feed",
+        quality: "LOW",
+        reason: "Kalshi market quote older than four seconds",
+      };
     }
     return out;
   }, [markets, spots, closedByAsset, guards, now, preview, manualYes, asset]);
