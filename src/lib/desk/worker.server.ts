@@ -53,24 +53,12 @@ async function task<T>(admin: Admin, name: string, trigger: string, run: () => P
 export async function runDeskWorker(trigger = "cron") {
   const admin = await getAdmin();
   const startedAt = Date.now();
-  const { data: acquired, error: leaseError } = await admin.rpc("acquire_worker_lease", {
+  const { data: ownerToken, error: leaseError } = await admin.rpc("acquire_worker_lease", {
     p_name: LEASE_NAME,
     p_ttl_seconds: LEASE_SECONDS,
   });
   if (leaseError) throw new Error(`worker lease: ${leaseError.message}`);
-  if (!acquired) return { status: "busy" as const, startedAt, tasks: [] as TaskResult[] };
-
-  // The existing acquire RPC returns boolean and the schema has no owner-token
-  // column. Read its expiry and use it as a compare-and-set guard during release.
-  // If a successor acquires after expiry, its new expiry prevents this invocation
-  // from releasing the successor's lease.
-  let acquiredUntil: string | null = null;
-  const { data: leaseRow, error: leaseReadError } = await admin
-    .from("worker_leases")
-    .select("locked_until")
-    .eq("name", LEASE_NAME)
-    .maybeSingle();
-  if (!leaseReadError && leaseRow) acquiredUntil = leaseRow.locked_until;
+  if (!ownerToken) return { status: "busy" as const, startedAt, tasks: [] as TaskResult[] };
 
   const results: TaskResult[] = [];
   const run = async <T>(name: string, fn: () => Promise<T>) => {
@@ -159,18 +147,13 @@ export async function runDeskWorker(trigger = "cron") {
       alertsSkipped: !dispatchAllowed,
     };
   } finally {
-    // Conditional release: only shorten the lease if it still has the exact
-    // expiry observed immediately after acquisition. A successor's lease has
-    // a different expiry, so an expired invocation cannot release it.
-    if (acquiredUntil) {
-      const { error } = await admin
-        .from("worker_leases")
-        .update({ locked_until: iso(Date.now()) })
-        .eq("name", LEASE_NAME)
-        .eq("locked_until", acquiredUntil);
-      if (error) console.error("Worker lease release failed; lease will expire automatically", error);
-    } else {
-      console.warn("Worker lease expiry could not be read; leaving it to expire automatically");
-    }
+    // The database release RPC compares the per-invocation owner token atomically.
+    // An expired invocation can therefore never release a successor's lease.
+    const { data: released, error } = await admin.rpc("release_worker_lease", {
+      p_name: LEASE_NAME,
+      p_owner_token: ownerToken,
+    });
+    if (error) console.error("Worker lease release failed; lease will expire automatically", error);
+    else if (!released) console.warn("Worker lease ownership changed before release; leaving successor lease untouched");
   }
 }
