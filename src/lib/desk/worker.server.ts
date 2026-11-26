@@ -141,8 +141,11 @@ export async function runDeskWorker(trigger = "cron") {
       alertsSkipped: !dispatchAllowed,
     };
   } finally {
-    // Lease expiry is the crash-recovery fallback; release promptly after normal completion.
-    const { error } = await admin.from("worker_leases").update({ locked_until: iso(Date.now()) }).eq("name", LEASE_NAME);
-    if (error) throw new Error(`worker lease release: ${error.message}`);
+    // Do not release near/after expiry: without an owner token, a successor may
+    // already have acquired the lease. In that case natural expiry is safer.
+    if (Date.now() - startedAt < (LEASE_SECONDS - 5) * 1000) {
+      const { error } = await admin.from("worker_leases").update({ locked_until: iso(Date.now()) }).eq("name", LEASE_NAME);
+      if (error) throw new Error(`worker lease release: ${error.message}`);
+    }
   }
 }
