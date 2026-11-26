@@ -3,7 +3,7 @@ import { getAsset } from "./assets";
 import { DEFAULT_CONFIG, forecast, MIN_NET_EDGE, NO_GUARDS, type Guards } from "./forecast";
 import type { MarketView } from "./types";
 import type { Admin } from "./server/admin";
-import { serverEvidence } from "../spot.server";
+import { serverEvidence, type Evidence } from "../spot.server";
 
 let lastDispatchAt = 0;
 let dispatchInFlight: Promise<void> | null = null;
@@ -56,7 +56,7 @@ async function dispatchOne(
   if (asset.kind !== "crypto" || !market.mappingVerified) return;
   if (!guards.feeVerified || !guards.model?.validated || guards.model.status !== "current_production") return;
 
-  let evidence;
+  let evidence: Evidence;
   try {
     evidence = await serverEvidence(asset, now);
   } catch {
