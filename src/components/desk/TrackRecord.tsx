@@ -29,9 +29,24 @@ export function summarize(rows: RecordRow[]) {
   const scored = [...checkpoints.values()];
   const right = scored.filter((r) => r.direction === r.official_direction).length;
   const windows = new Set(settled.map((r) => r.ticker)).size;
-  const paper = rows.reduce((s, r) => s + (r.net_pnl ?? 0), 0);
-  const trades = rows.filter((r) => r.net_pnl != null).length;
-  return { scored: scored.length, right, winRate: scored.length ? right / scored.length : null, windows, paper, trades };
+  const tradeRows = rows.filter((r) =>
+    r.net_pnl != null &&
+    Number.isFinite(r.net_pnl) &&
+    (r.official_result === "YES" || r.official_result === "NO"),
+  );
+  const trades = tradeRows.length;
+  const tradeWins = tradeRows.filter((r) => r.net_pnl! > 0).length;
+  const paper = tradeRows.reduce((sum, r) => sum + r.net_pnl!, 0);
+  return {
+    scored: scored.length,
+    right,
+    checkpointAccuracy: scored.length ? right / scored.length : null,
+    windows,
+    paper,
+    trades,
+    tradeWins,
+    tradeWinRate: trades ? tradeWins / trades : null,
+  };
 }
 
 function toCsv(rows: RecordRow[]) {
@@ -70,16 +85,17 @@ export function TrackRecord({ rows, asset, onlyAsset, onOnlyAsset, onClear, clea
       <div className="desk-card">
         <div className="desk-label">Track record</div>
         <dl className="desk-num mt-2 space-y-2 text-sm">
-          <div className="flex justify-between"><dt className="text-muted-foreground">Checkpoint accuracy</dt><dd>{s.winRate == null ? "—" : `${(s.winRate * 100).toFixed(1)}%`} <span className="text-xs text-muted-foreground">({s.right}/{s.scored} checkpoints)</span></dd></div>
+          <div className="flex justify-between"><dt className="text-muted-foreground">Checkpoint accuracy</dt><dd>{s.checkpointAccuracy == null ? "—" : `${(s.checkpointAccuracy * 100).toFixed(1)}%`} <span className="text-xs text-muted-foreground">({s.right}/{s.scored} checkpoints)</span></dd></div>
           <div className="flex justify-between"><dt className="text-muted-foreground">Windows evaluated</dt><dd>{s.windows}</dd></div>
+          <div className="flex justify-between"><dt className="text-muted-foreground">Paper trade win rate</dt><dd>{s.tradeWinRate == null ? "—" : `${(s.tradeWinRate * 100).toFixed(1)}%`} <span className="text-xs text-muted-foreground">({s.tradeWins}/{s.trades})</span></dd></div>
           <div className="flex justify-between"><dt className="text-muted-foreground">Paper trades</dt><dd>{s.trades}</dd></div>
           <div className="flex justify-between">
             <dt className="text-muted-foreground">Paper PnL</dt>
-            <dd className={s.paper > 0 ? "text-up" : s.paper < 0 ? "text-dn" : ""}>{s.paper >= 0 ? "+" : "−"}{Math.abs(s.paper * 100).toFixed(1)}¢ · {s.paper >= 0 ? "+" : "−"}${Math.abs(s.paper).toFixed(2)}</dd>
+            <dd className={s.paper > 0 ? "text-up" : s.paper < 0 ? "text-dn" : ""}>{s.trades === 0 ? "—" : `${s.paper >= 0 ? "+" : "−"}${Math.abs(s.paper * 100).toFixed(1)}¢ · ${s.paper >= 0 ? "+" : "−"}${Math.abs(s.paper).toFixed(2)}`}</dd>
           </div>
         </dl>
         <p className="mt-3 text-[11px] leading-relaxed text-muted-foreground">
-          Checkpoints at 3, 6, 9 and 12 minutes are recorded by the server and graded against Kalshi's official settlement. Paper PnL counts only BUY signals, 1 contract at the ask plus fees.
+          Checkpoint accuracy is the share of unique, settled prediction checkpoints with the correct direction; it is not a trading win rate. Paper-trade win rate counts only officially settled rows with recorded paper PnL. Paper PnL counts BUY signals, 1 contract at the ask plus fees.
         </p>
       </div>
       <div className="desk-card overflow-hidden p-0 lg:col-span-2">
