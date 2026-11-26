@@ -15,6 +15,7 @@ import { ContractsTable } from "@/components/desk/ContractsTable";
 import { AssistantPanel } from "@/components/desk/AssistantPanel";
 import { TrackRecord } from "@/components/desk/TrackRecord";
 import { FooterPanels } from "@/components/desk/FooterPanels";
+import { useSignalNotifier } from "@/hooks/useSignalNotifier";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -38,23 +39,11 @@ function toLive(spot: SpotView | undefined, closed: Candle[] | undefined): LiveI
   return { healthy: spot.healthy, median: spot.median, feedsLive: spot.feedsLive, spreadPct: spot.spreadPct, bars: closed ?? [] };
 }
 
-function beep(up: boolean) {
-  try {
-    const ctx = new AudioContext();
-    const o = ctx.createOscillator();
-    const g = ctx.createGain();
-    o.frequency.value = up ? 880 : 440;
-    g.gain.setValueAtTime(0.08, ctx.currentTime);
-    g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.35);
-    o.connect(g).connect(ctx.destination);
-    o.start();
-    o.stop(ctx.currentTime + 0.36);
-  } catch { /* audio unavailable */ }
-}
-
 function Desk() {
   const [asset, setAsset] = useState<AssetId>("BTC");
   const [sound, setSound] = useState(false);
+  const [alerts, setAlerts] = useState(false);
+  const [notificationPermission, setNotificationPermission] = useState<NotificationPermission | "unsupported">("default");
   const [preview, setPreview] = useState(false);
   const [manual, setManual] = useState("");
   const [bankroll, setBankroll] = useState("100");
@@ -67,8 +56,27 @@ function Desk() {
     const c = Number(localStorage.getItem("desk.clearedAt"));
     if (c > 0) setClearedAt(c);
     setSound(localStorage.getItem("desk.sound") === "1");
+    setAlerts(localStorage.getItem("desk.alerts") === "1");
+    setNotificationPermission(typeof Notification === "undefined" ? "unsupported" : Notification.permission);
   }, []);
   const chooseAsset = (a: AssetId) => { setAsset(a); setManual(""); localStorage.setItem("desk.asset", a); };
+
+  const toggleNotifications = async () => {
+    if (alerts) {
+      setAlerts(false);
+      localStorage.setItem("desk.alerts", "0");
+      return;
+    }
+    if (typeof Notification === "undefined") {
+      setNotificationPermission("unsupported");
+      return;
+    }
+    const permission = Notification.permission === "granted" ? "granted" : await Notification.requestPermission();
+    setNotificationPermission(permission);
+    const enabled = permission === "granted";
+    setAlerts(enabled);
+    localStorage.setItem("desk.alerts", enabled ? "1" : "0");
+  };
 
   const stream = useBackendStream();
   const markets: MarketView[] = stream.state?.markets ?? [];
@@ -118,11 +126,7 @@ function Desk() {
   const market = markets.find((m) => m.asset === asset);
   const f = forecasts[asset] ?? forecast({ market: null, config: DEFAULT_CONFIG, live: EMPTY_LIVE, guards: NO_GUARDS, now });
 
-  const prevSignal = useRef<string>("NO SIGNAL");
-  useEffect(() => {
-    if (sound && f.signal.startsWith("ENTER") && prevSignal.current !== f.signal) beep(f.signal === "ENTER YES");
-    prevSignal.current = f.signal;
-  }, [f.signal, sound]);
+  useSignalNotifier(markets, forecasts, alerts, sound);
 
   const records = useQuery({
     queryKey: ["records"],
@@ -151,7 +155,8 @@ function Desk() {
   return (
     <main className="mx-auto w-full max-w-7xl space-y-3 px-3 py-4 sm:px-5">
       <DeskHeader asset={asset} onAsset={chooseAsset} status={stream.status} auth={stream.state?.kalshiAuth ?? null} sound={sound}
-        onSound={() => setSound((v) => { localStorage.setItem("desk.sound", v ? "0" : "1"); return !v; })} />
+        onSound={() => setSound((v) => { localStorage.setItem("desk.sound", v ? "0" : "1"); return !v; })}
+        notifications={alerts} notificationPermission={notificationPermission} onNotifications={() => void toggleNotifications()} />
       <TelemetryGrid asset={cfg} spot={spots[asset]} market={market} now={now} />
       <section className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-4">
         <DecisionBanner f={f} preview={preview} onPreview={setPreview} />
