@@ -15,15 +15,15 @@ export async function recordCheckpoints(admin: Admin, views: MarketView[], now: 
       message: `${v.ticker}: ${v.verificationNote}`, evidence: { ticker: v.ticker, rules_sha256: v.rulesSha256, note: v.verificationNote } });
   }
   const live = views.filter((v) => v.mappingVerified && getAsset(v.asset).kind === "crypto");
-  const dueOf = (v: MarketView) => MARKS.map((minute) => ({ minute, d: dueMark(v.windowStart, minute, now) })).filter((x) => x.d && !done.has(`${v.ticker}:${x.minute}`));
-  let candidates = live.filter((v) => dueOf(v).length);
+  const dueOf = (v: MarketView, at: number) => MARKS.map((minute) => ({ minute, d: dueMark(v.windowStart, minute, at) })).filter((x) => x.d && !done.has(`${v.ticker}:${x.minute}`));
+  let candidates = live.filter((v) => dueOf(v, now).length);
   if (!candidates.length) return { written: 0, checks, quality: 0 };
   const { data: existing } = await admin.from("records").select("ticker, minute").in("ticker", candidates.map((v) => v.ticker)).eq("kind", "prediction");
   for (const r of existing ?? []) done.add(`${r.ticker}:${r.minute}`);
-  candidates = candidates.filter((v) => dueOf(v).length);
+  candidates = candidates.filter((v) => dueOf(v, now).length);
   if (!candidates.length) return { written: 0, checks, quality: 0 };
 
-  const needEvidence = candidates.filter((v) => dueOf(v).some((x) => !x.d!.missed));
+  const needEvidence = candidates.filter((v) => dueOf(v, now).some((x) => !x.d!.missed));
   const ev = new Map<string, Evidence>();
   const res = await pool(needEvidence, 2, (v) => serverEvidence(getAsset(v.asset), now));
   res.forEach((r, i) => { if (r.status === "fulfilled") ev.set(needEvidence[i]!.asset, r.value); });
@@ -38,10 +38,13 @@ export async function recordCheckpoints(admin: Admin, views: MarketView[], now: 
         checks.push({ fingerprint: `provider:${s}:${v.asset}`, ok: !e.failed.includes(s), category: "provider_drop", severity: "low", asset: v.asset, message: `${s} REST quote failed for ${v.asset}`, repair: "Retried automatically at the next checkpoint", evidence: { at: iso(now), quotes: e.quotes.length } });
       }
     }
-    for (const { minute, d } of dueOf(v)) {
+    const capturedAt = e?.observedAt ?? Date.now();
+    // Re-evaluate the five-second grace against when provider evidence actually finished.
+    // The earlier worker timestamp is only a scheduling hint, never proof of capture time.
+    for (const { minute, d } of dueOf(v, capturedAt)) {
       const base = {
         ticker: v.ticker, asset: v.asset, kind: "prediction", minute,
-        window_start: iso(v.windowStart), window_end: iso(v.windowEnd), scheduled_at: iso(d!.scheduledAt), captured_at: iso(now),
+        window_start: iso(v.windowStart), window_end: iso(v.windowEnd), scheduled_at: iso(d!.scheduledAt), captured_at: iso(capturedAt),
         yes_ask: v.yesAsk, no_ask: v.noAsk, reference: v.reference, rules_sha256: v.rulesSha256,
       };
       const g = guards[v.asset];
