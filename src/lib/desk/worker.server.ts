@@ -60,15 +60,9 @@ export async function runDeskWorker(trigger = "cron") {
   if (leaseError) throw new Error(`worker lease: ${leaseError.message}`);
   if (!acquired) return { status: "busy" as const, startedAt, tasks: [] as TaskResult[] };
 
-  // Remember the exact lease expiry written by the acquire RPC. A release must
-  // match this value so an expired worker cannot shorten a successor's lease.
-  let acquiredUntil: string | null = null;
-  const { data: leaseRow, error: leaseReadError } = await admin
-    .from("worker_leases")
-    .select("locked_until")
-    .eq("name", LEASE_NAME)
-    .maybeSingle();
-  if (!leaseReadError && leaseRow) acquiredUntil = leaseRow.locked_until;
+  // The acquire RPC returns an unguessable owner token stored atomically with
+  // the lease. Only this invocation can release the lease it acquired.
+  const ownerToken = acquired;
 
   const results: TaskResult[] = [];
   const run = async <T>(name: string, fn: () => Promise<T>) => {
@@ -157,18 +151,12 @@ export async function runDeskWorker(trigger = "cron") {
       alertsSkipped: !dispatchAllowed,
     };
   } finally {
-    // Conditional release is fenced by the exact expiry written at acquisition.
-    // If this lease expired and a successor acquired it, the value has changed
-    // and this update affects zero rows instead of releasing the successor.
-    if (acquiredUntil) {
-      const { error } = await admin
-        .from("worker_leases")
-        .update({ locked_until: iso(Date.now()) })
-        .eq("name", LEASE_NAME)
-        .eq("locked_until", acquiredUntil);
-      if (error) console.error("Worker lease release failed; lease will expire automatically", error);
-    } else {
-      console.warn("Worker lease expiry could not be read; leaving it to expire automatically");
-    }
+    // The database compares the owner token atomically; a successor's lease
+    // cannot be released even if this invocation runs past its original TTL.
+    const { error } = await admin.rpc("release_worker_lease", {
+      p_name: LEASE_NAME,
+      p_owner_token: ownerToken,
+    });
+    if (error) console.error("Worker lease release failed; lease will expire automatically", error);
   }
 }
