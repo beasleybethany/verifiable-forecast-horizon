@@ -33,6 +33,6 @@ jobs:
         run: bun run test
       - name: Lint changed server modules
         run: >-
-          bunx eslint src/lib/desk/worker.server.ts src/routes/api.worker.ts src/lib/desk/forecast.ts src/lib/desk/telegram.server.ts src/lib/spot.server.ts src/lib/desk/worker-gates.ts src/lib/desk/worker-gates.test.ts src/lib/desk/telegram.test.ts src/integrations/supabase/cron-auth.test.ts src/lib/spot.server.test.ts --rule 'prettier/prettier: off'
+          bunx eslint src/lib/desk/worker.server.ts src/routes/api.worker.ts src/lib/desk/forecast.ts src/lib/desk/forecast.test.ts src/lib/desk/checkpoint.server.ts src/lib/desk/telegram.server.ts src/lib/spot.server.ts src/lib/desk/worker-gates.ts src/lib/desk/worker-gates.test.ts src/lib/desk/telegram.test.ts src/integrations/supabase/cron-auth.test.ts src/lib/spot.server.test.ts --rule 'prettier/prettier: off'
       - name: Build production bundle
         run: bun run build
