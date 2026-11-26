@@ -14,6 +14,54 @@ export type Database = {
   }
   public: {
     Tables: {
+      telegram_alerts: {
+        Row: {
+          asset: string
+          attempts: number
+          created_at: string
+          id: string
+          last_error: string | null
+          net_edge: number
+          next_attempt_at: string
+          sent_at: string | null
+          signal: string
+          status: string
+          telegram_message_id: string | null
+          ticker: string
+          updated_at: string
+        }
+        Insert: {
+          asset: string
+          attempts?: number
+          created_at?: string
+          id?: string
+          last_error?: string | null
+          net_edge: number
+          next_attempt_at?: string
+          sent_at?: string | null
+          signal: string
+          status?: string
+          telegram_message_id?: string | null
+          ticker: string
+          updated_at?: string
+        }
+        Update: {
+          asset?: string
+          attempts?: number
+          created_at?: string
+          id?: string
+          last_error?: string | null
+          net_edge?: number
+          next_attempt_at?: string
+          sent_at?: string | null
+          signal?: string
+          status?: string
+          telegram_message_id?: string | null
+          ticker?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       candles: {
         Row: {
           asset: string
