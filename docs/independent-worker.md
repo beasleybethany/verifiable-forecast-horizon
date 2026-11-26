@@ -7,7 +7,7 @@ The app exposes an authenticated, order-free worker endpoint:
 - Authentication: `Authorization: Bearer <LOVABLE_CRON_SECRET>`
 - Runtime secret: `LOVABLE_CRON_SECRET` (server-side only; never put it in source control or browser code)
 
-The endpoint acquires a database lease before running. It writes an individual `worker_runs` row for each stage and releases the lease after completion. The current lease table has no owner token or renewal RPC, so the worker uses a 180-second lease and relies on expiry after a crashed invocation. Do not shorten the lease without adding an atomic owner-token/renewal design.
+The endpoint acquires a database lease before running. It writes an individual `worker_runs` row for each stage and releases the lease after completion. The current lease table has no owner token or renewal RPC, so the worker uses a 180-second lease. After acquisition it reads the exact `locked_until` value and conditionally releases only when that value is unchanged; if the lease expires and a successor acquires it, the successor's new expiry prevents the earlier worker from releasing it. If the expiry cannot be read or the process crashes, the lease expires naturally. Do not shorten the lease without adding an atomic owner-token/renewal design.
 
 ## Pipeline order
 
