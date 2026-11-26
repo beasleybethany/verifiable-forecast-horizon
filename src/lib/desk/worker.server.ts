@@ -11,7 +11,9 @@ import { maybeDispatchTelegramAlerts } from "./telegram.server";
 import { getAdmin, asJson, iso, logChecks, type Admin } from "./server/admin";
 
 const LEASE_NAME = "kalshi-desk-minute-worker";
-const LEASE_SECONDS = 55;
+// The current lease schema has no owner token/heartbeat RPC. Use a conservative
+// lease longer than the expected HTTP invocation and rely on expiry after crashes.
+const LEASE_SECONDS = 180;
 const AUDIT_EVERY_MINUTES = 5;
 const TRAIN_EVERY_MINUTES = 5;
 
@@ -67,7 +69,7 @@ export async function runDeskWorker(trigger = "cron") {
   try {
     // Capture due marks first; slower backfill/audit work must never delay checkpoint writes.
     const context: { loaded: Awaited<ReturnType<typeof loadMarkets>> | null; guards: Awaited<ReturnType<typeof loadGuards>> } = { loaded: null, guards: {} };
-    await run("checkpoint", async () => {
+    const checkpoint = await run("checkpoint", async () => {
       const errors: string[] = [];
       context.loaded = await loadMarkets(Date.now(), errors);
       if (!context.loaded.views.length) throw new Error(errors.join("; ") || "No active Kalshi markets were loaded");
@@ -90,18 +92,23 @@ export async function runDeskWorker(trigger = "cron") {
       return { candles: ingested.candles, windows: ingested.windows, requests: ingested.requests };
     });
 
-    const minute = new Date().getUTCMinutes();
+    const minute = new Date(startedAt).getUTCMinutes();
     if (minute % AUDIT_EVERY_MINUTES === 0) {
       await run("audit", () => runAudit(admin, Date.now()));
     }
 
+    let dispatchAllowed = checkpoint.ok && !!context.loaded?.views.length;
     if (minute % TRAIN_EVERY_MINUTES === 0) {
-      await run("train", () => runTrain(admin, Date.now()));
-      // Refresh guards after a possible model promotion/rejection before dispatching alerts.
-      context.guards = await loadGuards(admin, 0);
+      const refresh = await run("train_and_refresh_guards", async () => {
+        const trained = await runTrain(admin, Date.now());
+        context.guards = await loadGuards(admin, 0);
+        return trained;
+      });
+      // Never send alerts using stale guards if a model promotion/rollback may have occurred.
+      if (!refresh.ok) dispatchAllowed = false;
     }
 
-    if (context.loaded) {
+    if (dispatchAllowed && context.loaded) {
       await run("telegram", async () => {
         await maybeDispatchTelegramAlerts(admin, context.loaded!.views, context.guards, Date.now());
         return { evaluatedMarkets: context.loaded!.views.length };
@@ -116,9 +123,11 @@ export async function runDeskWorker(trigger = "cron") {
       durationMs: Date.now() - startedAt,
       tasks: results,
       failedTasks: failed.map((r) => r.task),
+      alertsSkipped: !dispatchAllowed,
     };
   } finally {
     // Lease expiry is the crash-recovery fallback; release promptly after normal completion.
-    await admin.from("worker_leases").update({ locked_until: iso(Date.now()) }).eq("name", LEASE_NAME);
+    const { error } = await admin.from("worker_leases").update({ locked_until: iso(Date.now()) }).eq("name", LEASE_NAME);
+    if (error) throw new Error(`worker lease release: ${error.message}`);
   }
 }
