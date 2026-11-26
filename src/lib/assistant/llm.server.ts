@@ -16,8 +16,8 @@ export function pickProvider(env: Record<string, string | undefined> = process.e
   const oa = (name: string, url: string, key: string | undefined, model: string, headers?: Record<string, string>): Provider | null =>
     key ? { name, type: "openai", url, model, apiKey: key, headers } : null;
   return (
-    oa("OpenAI", "https://api.openai.com/v1/chat/completions", env["OPENAI_API_KEY"], env["OPENAI_MODEL"] ?? "gpt-6-luna") ??
-    (env["ANTHROPIC_API_KEY"] ? { name: "Anthropic", type: "anthropic", url: "https://api.anthropic.com/v1/messages", model: env["ANTHROPIC_MODEL"] ?? "claude-haiku-5.5", apiKey: env["ANTHROPIC_API_KEY"] } : null) ??
+    oa("OpenAI", "https://api.openai.com/v1/chat/completions", env["OPENAI_API_KEY"], env["OPENAI_MODEL"] ?? "gpt-4o-mini") ??
+    (env["ANTHROPIC_API_KEY"] ? { name: "Anthropic", type: "anthropic", url: "https://api.anthropic.com/v1/messages", model: env["ANTHROPIC_MODEL"] ?? "claude-3-5-haiku-latest", apiKey: env["ANTHROPIC_API_KEY"] } : null) ??
     oa("DeepSeek", "https://api.deepseek.com/chat/completions", env["DEEPSEEK_API_KEY"], env["DEEPSEEK_MODEL"] ?? "deepseek-chat") ??
     oa("Gemini", "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions", env["GEMINI_API_KEY"], env["GEMINI_MODEL"] ?? "gemini-2.5-flash") ??
     oa("Groq", "https://api.groq.com/openai/v1/chat/completions", env["GROQ_API_KEY"], env["GROQ_MODEL"] ?? "llama-3.3-70b-versatile") ??
