@@ -28,18 +28,19 @@ export function ContractsTable({ markets, forecasts, now, onSelect, selected }: 
             {markets.length === 0 && (
               <tr><td colSpan={7} className="py-6 text-center text-muted-foreground">No verified markets configured.</td></tr>
             )}
-            {ASSETS.map((a) => {
+            {[...ASSETS].sort((a, b) => (forecasts[b.id]?.netEdge ?? -Infinity) - (forecasts[a.id]?.netEdge ?? -Infinity)).map((a) => {
               const m = markets.find((x) => x.asset === a.id);
               if (!m) return null;
               const f = forecasts[a.id];
+              const go = !!f?.signal.startsWith("ENTER");
               const e = f?.edgeYes ?? null;
               return (
-                <tr key={m.ticker} onClick={() => onSelect(a.id)} className={cn("cursor-pointer hover:bg-secondary", selected === a.id && "bg-secondary")}>
-                  <td title={m.title}>{m.ticker}</td>
+                <tr key={m.ticker} onClick={() => onSelect(a.id)} className={cn("cursor-pointer hover:bg-secondary", selected === a.id && "bg-secondary", go && "bg-up/10 font-medium")}>
+                  <td title={m.title}>{go && <span className="text-up">● </span>}{m.ticker}</td>
                   <td>{fmtClock(m.windowEnd - now)}</td>
                   <td className="text-up">{fmtCents(m.yesAsk)}</td>
                   <td className="text-dn">{fmtCents(m.noAsk)}</td>
-                  <td className={cn(e == null ? "text-muted-foreground" : e >= 0.05 ? "text-up" : e < 0 ? "text-dn" : "")}>{e == null ? (a.kind === "commodity" ? "no spot feed" : "—") : fmtPct(e * 100, 1, true)}</td>
+                  <td className={cn(e == null ? "text-muted-foreground" : e >= 0.065 ? "text-up" : e < 0 ? "text-dn" : "")}>{e == null ? (a.kind === "commodity" ? "no spot feed" : "—") : fmtPct(e * 100, 1, true)}</td>
                   <td title={`sha256 ${m.rulesSha256} · ${m.verificationNote}`}>
                     <span className={m.mappingVerified ? "text-up" : "text-dn"}>{m.mappingVerified ? "Verified" : "Unverified"}</span>
                     <span className="ml-1 text-muted-foreground">{m.rulesSha256.slice(0, 8)}</span>
