@@ -86,3 +86,23 @@ describe("rules verification", () => {
     expect(verifyRules({ ticker: "KXBTC15M-X", market_type: "binary", strike_type: "between", rules_primary: rules }, "KXBTC15M").yesDirection).toBeNull();
   });
 });
+
+describe("research rules v2", () => {
+  it("requires at least 6.5 points of net edge", () => {
+    expect(DEFAULT_CONFIG.minEdge).toBe(0.065);
+    const f = run({ market: { ...market, yesAsk: 0.41, noAsk: 0.6 } }); // 0.5 − 0.41 − 0.02 − 0.01 = 6pp
+    expect(f.netEdge!).toBeCloseTo(0.06, 10);
+    expect(f.signal).toBe("NO EDGE");
+  });
+  it("treats 3:00–5:30 left as the only actionable window", () => {
+    expect(run({ now: Date.UTC(2026, 10, 17, 14, 24, 40) }).signal).toBe("ENTER YES"); // 5:20 left
+    expect(run({ now: Date.UTC(2026, 10, 17, 14, 24, 20) }).gate).toBe("window"); // 5:40 left
+    expect(run({ now: Date.UTC(2026, 10, 17, 14, 27, 10) }).gate).toBe("window"); // 2:50 left
+  });
+  it("forces NO SIGNAL when a critical feed is older than 4 seconds", () => {
+    const f = run({ live: { ...live, feedList: [{ name: "Coinbase", ageSec: 4.2, critical: true }, { name: "Kraken", ageSec: 0.5, critical: true }] } });
+    expect(f.quality).toBe("LOW");
+    expect(f.signal).toBe("NO SIGNAL");
+    expect(f.gate).toBe("feed");
+  });
+});

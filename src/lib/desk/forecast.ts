@@ -31,6 +31,8 @@ export interface LiveInput {
   median: number | null;
   feedsLive: number;
   spreadPct: number | null;
+  /** Per-feed ages; a critical feed (Coinbase/Kraken) older than 4s forces LOW quality. */
+  feedList?: { name: string; ageSec: number; critical: boolean }[];
   bars: Bar[]; // closed 1-minute bars, ascending
 }
 
@@ -56,7 +58,7 @@ export interface ForecastConfig {
   manualYesPrice: number | null;
 }
 
-export const DEFAULT_CONFIG: ForecastConfig = { minEdge: 0.05, targetMinSec: 180, targetMaxSec: 300, previewMode: false, extraCost: 0.01, manualYesPrice: null };
+export const DEFAULT_CONFIG: ForecastConfig = { minEdge: 0.065, targetMinSec: 180, targetMaxSec: 330, previewMode: false, extraCost: 0.01, manualYesPrice: null };
 
 export interface ForecastResult {
   pYes: number | null;
@@ -131,7 +133,9 @@ export function signalLabel(signal: string, yesDirection: Direction | null): str
   return signal;
 }
 
+export const CRITICAL_FEED_MAX_AGE_SEC = 4;
 function quality(live: LiveInput): Quality {
+  if (live.feedList?.some((f) => f.critical && f.ageSec > CRITICAL_FEED_MAX_AGE_SEC)) return "LOW";
   if (live.feedsLive >= 3 && live.bars.length >= 61 && (live.spreadPct ?? 1) < 0.15) return "HIGH";
   if (live.feedsLive >= 2 && live.bars.length >= 61) return "MEDIUM";
   return "LOW";
@@ -163,6 +167,7 @@ export function forecast(input: { market: MarketInput | null; config: ForecastCo
   if (market.reference == null || !Number.isFinite(market.reference)) return no(out, "reference", "Official window strike not published yet");
   if (secondsLeft <= 0) return no(out, "closed", "Window closed — awaiting official settlement");
   if (!live.healthy || live.median == null) return no(out, "feed", "Spot feed stale or incomplete");
+  if (out.quality === "LOW") return no(out, "feed", "Data quality LOW — critical feed stale or too few feeds");
 
   const fr = buildFeatures({ bars: live.bars, price: live.median, strike: market.reference, remMin: secondsLeft / 60 });
   if (!fr.ok) return no(out, "features", `Feature data incomplete: ${fr.reason}`);
@@ -190,14 +195,14 @@ export function forecast(input: { market: MarketInput | null; config: ForecastCo
   };
   const pct = netEdge == null ? "n/a" : `${netEdge >= 0 ? "+" : ""}${(netEdge * 100).toFixed(1)}%`;
 
+  if (!inTargetWindow && !config.previewMode) return no(scored, "window", `Outside 3:00–5:30 actionable window (${fmtSec(secondsLeft)} left) · best net edge ${pct}`);
   if (!model || !scored.modelValidated) return no(scored, "validation", `No walk-forward validated model · ${guards.modelNote}`);
   if (guards.blockingError) return no(scored, "anomaly", `High-severity anomaly open: ${guards.blockingError}`);
   if (guards.driftAlert) return no(scored, "drift", `Drift circuit breaker: ${guards.driftAlert}`);
   if (guards.accuracyBreaker) return no(scored, "accuracy", `Live accuracy breaker: ${guards.accuracyBreaker}`);
   if (netEdge == null || side == null) return no(scored, "quotes", "Quotes or fees unavailable — cannot price edge");
-  if (!inTargetWindow && !config.previewMode) return no(scored, "window", `Outside 3–5m target window (${fmtSec(secondsLeft)} left) · best net edge ${pct}`);
   if (netEdge < config.minEdge) return { ...scored, signal: "NO EDGE", gate: "edge", reason: `Net edge ${pct} below ${(config.minEdge * 100).toFixed(1)}% minimum` };
-  const where = inTargetWindow ? "inside 3–5m target window" : "preview mode · outside target window";
+  const where = inTargetWindow ? "inside 3:00–5:30 actionable window" : "preview mode · outside target window";
   return { ...scored, signal: side === "YES" ? "ENTER YES" : "ENTER NO", gate: null, reason: `Net edge ${pct} ${where}` };
 }
 

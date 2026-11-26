@@ -9,6 +9,7 @@ export function AssistantPanel() {
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
+  const [provider, setProvider] = useState<string | null>(null);
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => { box.current?.scrollTo({ top: box.current.scrollHeight }); }, [msgs, busy]);
 
@@ -20,6 +21,7 @@ export function AssistantPanel() {
     try {
       const history = next.filter((m) => !m.error).map(({ role, content }) => ({ role, content })).slice(-8);
       const r = await ask({ data: { messages: history } });
+      if (r.provider) setProvider(r.provider);
       setMsgs([...next, r.reply ? { role: "assistant", content: r.reply } : { role: "assistant", content: r.error ?? "No response.", error: true }]);
     } catch {
       setMsgs([...next, { role: "assistant", content: "Request failed. Try again.", error: true }]);
@@ -30,7 +32,7 @@ export function AssistantPanel() {
     <section className="rounded-lg border border-[#26303c] bg-[#171e27] p-3">
       <div className="mb-2 flex items-baseline justify-between gap-2">
         <h2 className="text-sm font-semibold text-[#e6ebf1]">Research Assistant</h2>
-        <span className="text-xs text-[#8a97a8]">Read-only · reads live desk state · no orders</span>
+        <span className="text-xs text-[#8a97a8]">Read-only · no orders{provider ? <span className="ml-2 rounded border border-[#26303c] px-1.5 py-0.5 text-[#f2c14e]">Assistant · {provider}</span> : null}</span>
       </div>
       <div ref={box} className="h-64 space-y-2 overflow-y-auto rounded border border-[#26303c] bg-[#0e1319] p-2">
         {msgs.length === 0 && <p className="text-xs text-[#8a97a8]">Ask about current signals, contracts or the track record, e.g. "Why is BTC NO BET right now?"</p>}
