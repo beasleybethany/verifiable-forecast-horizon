@@ -9,7 +9,7 @@ import { runAudit } from "./audit.server";
 import { runTrain } from "./train.server";
 import { maybeDispatchTelegramAlerts } from "./telegram.server";
 import { getAdmin, asJson, iso, logChecks, type Admin } from "./server/admin";
-import { shouldDispatchWorkerAlerts } from "./worker-gates";
+import { hasBlockingFailedChecks, hasFailedChecks, shouldDispatchWorkerAlerts } from "./worker-gates";
 
 const LEASE_NAME = "kalshi-desk-minute-worker";
 // Owner-token fencing prevents stale invocations from releasing successor leases.
@@ -92,12 +92,18 @@ export async function runDeskWorker(trigger = "cron") {
     const settlement = await run("settle", async () => {
       const settled = await settlePending(admin, Date.now());
       await logChecks(admin, settled.checks);
+      if (hasBlockingFailedChecks(settled.checks)) {
+        throw new Error("Blocking official-settlement integrity check failed; alert evaluation is disabled");
+      }
       return settled;
     });
 
     const ingestion = await run("ingest", async () => {
       const ingested = await runIngest(admin, Date.now());
       await logChecks(admin, ingested.checks);
+      if (hasFailedChecks(ingested.checks)) {
+        throw new Error("One or more market-data ingestion requests failed; alert evaluation is disabled");
+      }
       return { candles: ingested.candles, windows: ingested.windows, requests: ingested.requests };
     });
 
@@ -105,7 +111,8 @@ export async function runDeskWorker(trigger = "cron") {
     let auditHealthy = true;
     if (minute % AUDIT_EVERY_MINUTES === 0) {
       const audit = await run("audit", () => runAudit(admin, Date.now()));
-      if (!audit.ok) auditHealthy = false;
+      const auditResult = audit.result as { failing?: string[] } | undefined;
+      if (!audit.ok || (auditResult?.failing?.length ?? 0) > 0) auditHealthy = false;
     }
 
     let trainingRefreshHealthy = true;

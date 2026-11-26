@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { shouldDispatchWorkerAlerts, type WorkerAlertGate } from "./worker-gates";
+import {
+  hasBlockingFailedChecks,
+  hasFailedChecks,
+  shouldDispatchWorkerAlerts,
+  type WorkerAlertGate,
+} from "./worker-gates";
 
 const healthy: WorkerAlertGate = {
   checkpointOk: true,
@@ -29,5 +34,18 @@ describe("scheduled worker alert gate", () => {
 
   it("fails closed when no markets were loaded", () => {
     expect(shouldDispatchWorkerAlerts({ ...healthy, marketCount: 0 })).toBe(false);
+  });
+});
+
+describe("worker stage check handling", () => {
+  it("detects any failed ingestion check", () => {
+    expect(hasFailedChecks([{ ok: true }, { ok: false }])).toBe(true);
+    expect(hasFailedChecks([{ ok: true }, { ok: true }])).toBe(false);
+  });
+
+  it("blocks on failed checks explicitly marked as blocking", () => {
+    expect(hasBlockingFailedChecks([{ ok: false, blocks: true }])).toBe(true);
+    expect(hasBlockingFailedChecks([{ ok: false, blocks: false }])).toBe(false);
+    expect(hasBlockingFailedChecks([{ ok: true, blocks: true }])).toBe(false);
   });
 });
