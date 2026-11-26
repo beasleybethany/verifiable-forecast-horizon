@@ -12,8 +12,8 @@ import { getAdmin, asJson, iso, logChecks, type Admin } from "./server/admin";
 import { shouldDispatchWorkerAlerts } from "./worker-gates";
 
 const LEASE_NAME = "kalshi-desk-minute-worker";
-// The current lease schema has no owner token/heartbeat RPC. Use a conservative
-// lease longer than the expected HTTP invocation and rely on expiry after crashes.
+// Owner-token fencing prevents stale invocations from releasing successor leases.
+// There is no renewal RPC yet, so keep the TTL longer than expected execution time.
 const LEASE_SECONDS = 180;
 const AUDIT_EVERY_MINUTES = 5;
 const TRAIN_EVERY_MINUTES = 5;
