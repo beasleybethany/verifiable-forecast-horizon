@@ -54,7 +54,7 @@ export async function recordCheckpoints(admin: Admin, views: MarketView[], now: 
       const g = guards[v.asset];
       if (missed || !e || !g) {
         rows.push({ ...base, missed: true, signal: "NO SIGNAL", gate: "missed", model_version: g?.model?.version ?? "none", quality: "LOW",
-          reason: d!.missed ? "Checkpoint missed: no capture within 5s grace" : "Spot evidence unavailable at checkpoint" });
+          reason: missed ? "Checkpoint missed: no capture within 5s grace" : "Spot evidence unavailable at checkpoint" });
         continue;
       }
       const f = forecast({ market: v, config: DEFAULT_CONFIG, live: e.live, guards: g, now: capturedAt });
