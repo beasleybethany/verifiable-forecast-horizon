@@ -60,7 +60,7 @@ describe("track-record summary", () => {
     const result = summarize(rows);
     expect(result.scored).toBe(3);
     expect(result.right).toBe(2);
-    expect(result.winRate).toBeCloseTo(2 / 3);
+    expect(result.checkpointAccuracy).toBeCloseTo(2 / 3);
     expect(result.windows).toBe(2);
   });
 
@@ -75,7 +75,26 @@ describe("track-record summary", () => {
     const result = summarize(rows);
     expect(result.scored).toBe(0);
     expect(result.right).toBe(0);
-    expect(result.winRate).toBeNull();
+    expect(result.checkpointAccuracy).toBeNull();
     expect(result.windows).toBe(0);
+  });
+
+  it("calculates paper-trade win rate only from officially settled rows with PnL", () => {
+    const result = summarize([
+      row({ net_pnl: 0.42 }),
+      row({ ticker: "KXBTC15M-LOSS", direction: "DOWN", net_pnl: -0.58 }),
+      row({ ticker: "KXBTC15M-PENDING", official_result: "PENDING", net_pnl: null }),
+    ]);
+    expect(result.trades).toBe(2);
+    expect(result.tradeWins).toBe(1);
+    expect(result.tradeWinRate).toBeCloseTo(0.5);
+    expect(result.paper).toBeCloseTo(-0.16);
+  });
+
+  it("shows no paper-trade win rate when no trade has settled", () => {
+    const result = summarize([row()]);
+    expect(result.trades).toBe(0);
+    expect(result.tradeWinRate).toBeNull();
+    expect(result.paper).toBe(0);
   });
 });
