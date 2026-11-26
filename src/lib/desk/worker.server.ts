@@ -83,11 +83,17 @@ export async function runDeskWorker(trigger = "cron") {
     let marketLoadComplete = false;
     const checkpoint = await run("checkpoint", async () => {
       const errors: string[] = [];
-      context.loaded = await loadMarkets(Date.now(), errors);
-      if (!context.loaded.views.length) throw new Error(errors.join("; ") || "No active Kalshi markets were loaded");
+      // These reads are independent. Run them concurrently so guard loading does not
+      // add its database round trips to the checkpoint's time-sensitive market lookup.
+      const [loaded, guards] = await Promise.all([
+        loadMarkets(Date.now(), errors),
+        loadGuards(admin, 0),
+      ]);
+      context.loaded = loaded;
+      if (!loaded.views.length) throw new Error(errors.join("; ") || "No active Kalshi markets were loaded");
       marketLoadComplete = errors.length === 0;
-      context.guards = await loadGuards(admin, 0);
-      const cp = await recordCheckpoints(admin, context.loaded.views, Date.now(), context.guards);
+      context.guards = guards;
+      const cp = await recordCheckpoints(admin, loaded.views, Date.now(), guards);
       const marketChecks = errors.map((message) => ({ fingerprint: `market_load:${message.split(":")[0]}`, ok: false, category: "market_load", severity: "medium" as const, message, evidence: { at: iso(Date.now()) } }));
       await logChecks(admin, [...cp.checks, ...marketChecks]);
       return { markets: context.loaded.views.length, written: cp.written, qualityRecords: cp.quality, marketErrors: errors };
