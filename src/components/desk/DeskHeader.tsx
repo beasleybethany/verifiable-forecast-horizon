@@ -1,4 +1,4 @@
-import { Volume2, VolumeX, KeyRound } from "lucide-react";
+import { Volume2, VolumeX, KeyRound, Bell, BellOff } from "lucide-react";
 import { ASSETS, type AssetId } from "@/lib/desk/assets";
 import { AUTH_LABEL, type KalshiAuthStatus } from "@/lib/desk/auth-status";
 import type { StreamStatus } from "@/hooks/useBackendStream";
@@ -13,8 +13,11 @@ export function DeskHeader(props: {
   auth: KalshiAuthStatus | null;
   sound: boolean;
   onSound: () => void;
+  notifications: boolean;
+  notificationPermission: NotificationPermission | "unsupported";
+  onNotifications: () => void;
 }) {
-  const { asset, onAsset, status, auth, sound, onSound } = props;
+  const { asset, onAsset, status, auth, sound, onSound, notifications, notificationPermission, onNotifications } = props;
   return (
     <header className="space-y-3 border-b border-border pb-3">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -51,6 +54,17 @@ export function DeskHeader(props: {
           >
             {sound ? <Volume2 className="size-3.5" aria-hidden /> : <VolumeX className="size-3.5" aria-hidden />}
             Sound {sound ? "On" : "Off"}
+          </button>
+          <button
+            type="button"
+            onClick={onNotifications}
+            aria-pressed={notifications}
+            disabled={notificationPermission === "unsupported" || notificationPermission === "denied"}
+            title="Browser notifications work while this dashboard is open or in a background tab; they do not run after the browser is fully closed."
+            className="inline-flex items-center gap-1.5 rounded-full border border-border px-2.5 py-1 text-xs text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {notifications ? <Bell className="size-3.5" aria-hidden /> : <BellOff className="size-3.5" aria-hidden />}
+            {notificationPermission === "unsupported" ? "Alerts Unavailable" : notificationPermission === "denied" ? "Alerts Blocked" : notifications ? "Alerts On" : "Enable Lock-Screen Alerts"}
           </button>
         </div>
       </div>
