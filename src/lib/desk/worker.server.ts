@@ -70,11 +70,12 @@ export async function runDeskWorker(trigger = "cron") {
     await run("checkpoint", async () => {
       const errors: string[] = [];
       context.loaded = await loadMarkets(Date.now(), errors);
-      if (errors.length) throw new Error(errors.join("; "));
+      if (!context.loaded.views.length) throw new Error(errors.join("; ") || "No active Kalshi markets were loaded");
       context.guards = await loadGuards(admin, 0);
       const cp = await recordCheckpoints(admin, context.loaded.views, Date.now(), context.guards);
-      await logChecks(admin, cp.checks);
-      return { markets: context.loaded.views.length, written: cp.written, qualityRecords: cp.quality };
+      const marketChecks = errors.map((message) => ({ fingerprint: `market_load:${message.split(":")[0]}`, ok: false, category: "market_load", severity: "medium" as const, message, evidence: { at: iso(Date.now()) } }));
+      await logChecks(admin, [...cp.checks, ...marketChecks]);
+      return { markets: context.loaded.views.length, written: cp.written, qualityRecords: cp.quality, marketErrors: errors };
     });
 
     await run("settle", async () => {
