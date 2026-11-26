@@ -105,4 +105,10 @@ describe("research rules v2", () => {
     expect(f.signal).toBe("NO SIGNAL");
     expect(f.gate).toBe("feed");
   });
+  it("forces NO SIGNAL when a critical server feed is missing", () => {
+    const f = run({ live: { ...live, feedList: [{ name: "Coinbase", ageSec: 0.2, critical: true }, { name: "Kraken", ageSec: Number.POSITIVE_INFINITY, critical: true }] } });
+    expect(f.quality).toBe("LOW");
+    expect(f.signal).toBe("NO SIGNAL");
+    expect(f.gate).toBe("feed");
+  });
 });

@@ -29,6 +29,13 @@
       "when": 1795651200000,
       "tag": "0003_telegram_alerts",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1795713622195,
+      "tag": "0004_fenced_worker_lease",
+      "breakpoints": true
     }
   ]
 }

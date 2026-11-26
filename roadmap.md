@@ -4,11 +4,13 @@
 - [ ] Checkpoints at 3,5,6,7,9,11,12,13m; phases incl. Sample Checkpoints; Coinbase clock sync
 - [ ] Features (sigma, mom3, mom5, RSI14, ema_gap, volratio, rem, z) + Gaussian baseline Φ(z)
 - [ ] Per-asset logistic regression (C=0.5) + isotonic calibration, 5-fold walk-forward, promotion gate (Brier ≥0.002 better)
+- [x] Browser forecast receives per-source age and applies the four-second critical Coinbase/Kraken feed freshness gate.
 - [ ] NO SIGNAL breakers: unvalidated model, rules unverified, stale feeds, edge <5pp, live accuracy <50% (last 100, min 30), active drift alert
 - [ ] Background worker every minute (around the clock): ingest candles + Kalshi settled windows, record checkpoints, settle, classify outcomes, audit, retrain, reviews; honest worker status pill
+- [x] Authenticated server worker endpoint, database lease, per-stage run ledger, checkpoint-first execution, settlement, incremental ingest, periodic audit/training, and server-side alert evaluation. External one-minute scheduler still must be configured; this code change does not enable it.
 - [ ] Tables: models, validation_runs, model_events, error_logs, drift_alerts, education_posts, research_reviews, candles, kalshi_windows, worker_runs, data_quality
 - [ ] Audit tab, Education tab, Reviews tab UIs
-- [ ] Tests for new rules
+- [ ] Tests for new rules and scheduled-worker stages
 - [x] Dashboard-active browser notifications: permission control, service-worker display, deduplicated new ENTER YES/NO alerts across assets, and optional alert tone. Not true push delivery after the dashboard is closed; paper-trade-change alerts are not implemented.
 - [x] Server-side Telegram signal dispatcher: server-recomputed, validated ENTER signals only; persistent deduplication, private delivery ledger, and bounded retries. Requires fresh rotated Telegram secrets and a valid personal chat ID.
 - [ ] True 24/7 alerts while the dashboard is closed: independent scheduled worker plus Web Push/VAPID subscription and delivery infrastructure.

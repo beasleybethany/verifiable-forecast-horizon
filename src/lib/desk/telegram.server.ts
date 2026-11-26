@@ -78,8 +78,10 @@ async function dispatchOne(
     return;
   }
 
-  // Recompute on the server. Never accept a signal or edge supplied by the browser.
-  const result = forecast({ market, config: DEFAULT_CONFIG, live: evidence.live, guards, now });
+  // Recompute on the server using the completion time of the evidence, not the
+  // earlier worker scheduling time. Never accept a browser-supplied signal or edge.
+  const observedAt = evidence.observedAt;
+  const result = forecast({ market, config: DEFAULT_CONFIG, live: evidence.live, guards, now: observedAt });
   if (!isEligibleTelegramSignal(market, result, guards) || result.netEdge == null) return;
 
   const signal = result.signal;
@@ -129,7 +131,7 @@ async function dispatchOne(
     `${market.ticker}`,
     `${signal} · net edge +${edge}%`,
     `Window closes: ${new Date(market.windowEnd).toISOString()}`,
-    `Observed: ${new Date(now).toISOString()}`,
+    `Observed: ${new Date(observedAt).toISOString()}`,
     "PAPER / RESEARCH ONLY — no order placed.",
   ].join("\n");
 

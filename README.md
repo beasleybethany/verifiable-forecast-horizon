@@ -24,3 +24,7 @@ cd <repository-name>
 npm i
 npm run dev
 ```
+
+## Independent research worker
+
+The authenticated worker endpoint is documented in [`docs/independent-worker.md`](docs/independent-worker.md). It requires an independent one-minute scheduler and the server-side `LOVABLE_CRON_SECRET`. The endpoint does not place trades. The scheduler is not configured or enabled by this code change.
