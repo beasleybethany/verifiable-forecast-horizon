@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_CONFIG, MARKS, NO_GUARDS, dueMark, ev, forecast, hasFreshMarketQuote, kalshiTakerFee, verifyRules, type Guards, type LiveInput, type MarketInput } from "./forecast";
+import { DEFAULT_CONFIG, MARKS, NO_GUARDS, dueMark, dueMarksForCapture, ev, forecast, hasFreshMarketQuote, kalshiTakerFee, verifyRules, type Guards, type LiveInput, type MarketInput } from "./forecast";
 import type { Bar } from "./features";
 
 const now = Date.UTC(2026, 10, 17, 14, 26, 0); // 4:00 left in a 14:15–14:30 window
@@ -84,6 +84,14 @@ describe("checkpoints", () => {
     expect(dueMark(start, 3, start + 3 * 60000 - 1)).toBeNull();
     expect(dueMark(start, 3, start + 3 * 60000 + 5000)?.missed).toBe(false);
     expect(dueMark(start, 3, start + 3 * 60000 + 5001)?.missed).toBe(true);
+  });
+  it("does not reuse pre-mark evidence for a checkpoint that becomes due during collection", () => {
+    const start = market.windowStart;
+    const started = start + 3 * 60000 + 100;
+    const captured = start + 5 * 60000 + 200;
+    const marks = dueMarksForCapture(start, [3, 5], started, captured);
+    expect(marks.map((mark) => mark.minute)).toEqual([3]);
+    expect(marks[0]?.missed).toBe(true);
   });
 });
 

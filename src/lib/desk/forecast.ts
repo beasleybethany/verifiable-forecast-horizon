@@ -119,6 +119,16 @@ export function dueMark(start: number, minute: number, now: number, grace = 5000
   return { scheduledAt, missed: now - scheduledAt > grace };
 }
 
+/** Freeze due marks at evidence-collection start; later marks require a later evidence sample. */
+export function dueMarksForCapture(start: number, minutes: readonly number[], collectionStartedAt: number, capturedAt: number, grace = 5000) {
+  return minutes.flatMap((minute) => {
+    const began = dueMark(start, minute, collectionStartedAt, grace);
+    if (!began) return [];
+    const completed = dueMark(start, minute, capturedAt, grace);
+    return [{ minute, scheduledAt: began.scheduledAt, missed: !completed || completed.missed }];
+  });
+}
+
 /** Rolling live-accuracy circuit breaker over the most recent settled signals. */
 export function accuracyBreaker(outcomes: boolean[]): { tripped: boolean; n: number; accuracy: number | null } {
   const last = outcomes.slice(-LIVE_ACCURACY.window);
