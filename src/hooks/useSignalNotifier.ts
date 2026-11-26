@@ -7,6 +7,20 @@ export function isNewEnterSignal(previousSignal: string | undefined, currentSign
   return (currentSignal === "ENTER YES" || currentSignal === "ENTER NO") && previousSignal !== currentSignal;
 }
 
+async function showSignalNotification(title: string, options: NotificationOptions) {
+  if (typeof Notification === "undefined" || Notification.permission !== "granted") return;
+  if ("serviceWorker" in navigator) {
+    try {
+      const registration = await navigator.serviceWorker.ready;
+      await registration.showNotification(title, options);
+      return;
+    } catch {
+      // Fall back to the page notification where supported.
+    }
+  }
+  try { new Notification(title, options); } catch { /* Browser may block page notifications. */ }
+}
+
 function playAlertTone(up: boolean) {
   try {
     const context = new AudioContext();
@@ -39,6 +53,12 @@ export function useSignalNotifier(
   const initialized = useRef(false);
 
   useEffect(() => {
+    if ("serviceWorker" in navigator) {
+      void navigator.serviceWorker.register("/sw.js").catch(() => undefined);
+    }
+  }, []);
+
+  useEffect(() => {
     if (!markets.length) return;
 
     if (!initialized.current) {
@@ -57,18 +77,14 @@ export function useSignalNotifier(
 
       if (isNewEntry) {
         if (sound) playAlertTone(signal === "ENTER YES");
-        if (enabled && typeof Notification !== "undefined" && Notification.permission === "granted") {
+        if (enabled) {
           const edge = result?.netEdge;
           const edgeText = edge == null ? "Net edge unavailable" : `Net edge: ${(edge * 100).toFixed(1)}%`;
           const label = getAsset(market.asset).label;
-          try {
-            new Notification(`${label}: ${signal}`, {
-              body: `${market.ticker} · ${edgeText}\\nPAPER / RESEARCH ONLY — no order placed`,
-              tag: `${market.ticker}:${signal}`,
-            });
-          } catch {
-            // Permission can be revoked by the browser between checks.
-          }
+          void showSignalNotification(`${label}: ${signal}`, {
+            body: `${market.ticker} · ${edgeText}\\nPAPER / RESEARCH ONLY — no order placed`,
+            tag: `${market.ticker}:${signal}`,
+          });
         }
       }
 
