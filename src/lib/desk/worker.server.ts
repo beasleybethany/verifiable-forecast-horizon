@@ -93,12 +93,13 @@ export async function runDeskWorker(trigger = "cron") {
     });
 
     const minute = new Date(startedAt).getUTCMinutes();
+    let auditHealthy = true;
     if (minute % AUDIT_EVERY_MINUTES === 0) {
       const audit = await run("audit", () => runAudit(admin, Date.now()));
-      if (!audit.ok) dispatchAllowed = false;
+      if (!audit.ok) auditHealthy = false;
     }
 
-    let dispatchAllowed = checkpoint.ok && settlement.ok && ingestion.ok && !!context.loaded?.views.length;
+    let dispatchAllowed = checkpoint.ok && settlement.ok && ingestion.ok && auditHealthy && !!context.loaded?.views.length;
     if (minute % TRAIN_EVERY_MINUTES === 0) {
       const refresh = await run("train_and_refresh_guards", async () => {
         const trained = await runTrain(admin, Date.now());
