@@ -54,11 +54,17 @@ export function TelemetryGrid({ asset, spot, market, now }: { asset: AssetConfig
 export function DecisionBanner({ f, preview, onPreview }: { f: ForecastResult; preview: boolean; onPreview: (v: boolean) => void }) {
   const pYes = f.pYes;
   const tone = f.signal === "ENTER YES" ? "text-up" : f.signal === "ENTER NO" ? "text-dn" : f.signal === "NO EDGE" ? "text-wa" : "text-foreground";
+  const isUnvalidated = !f.modelValidated || f.gate === "validation";
+
   return (
-    <div className={cn("desk-card lg:col-span-2",
-      f.gate === "window" && f.secondsLeft > 330 && "border-l-4 border-l-wa",
-      f.gate === "window" && f.secondsLeft < 180 && "opacity-60",
-      f.gate === "validation" && "border-dashed")}>
+    <div
+      className={cn(
+        "desk-card lg:col-span-2",
+        f.secondsLeft > 330 && "border-l-4 border-l-wa",
+        f.secondsLeft < 180 && f.secondsLeft > 0 && "opacity-60",
+        isUnvalidated && "border-dashed border-wa/40"
+      )}
+    >
       <div className="flex items-start justify-between gap-3">
         <div className="desk-label">Decision</div>
         <label className="flex cursor-pointer items-center gap-2 text-xs text-muted-foreground">
@@ -66,8 +72,12 @@ export function DecisionBanner({ f, preview, onPreview }: { f: ForecastResult; p
           Research Preview Mode
         </label>
       </div>
-      <div className={cn("desk-num mt-2 text-3xl font-bold tracking-tight sm:text-4xl", tone)}>{signalLabel(f.signal, f.side == null ? null : f.pYes != null && f.pUp != null && Math.abs(f.pYes - f.pUp) < 1e-9 ? "UP" : "DOWN")}</div>
-      <p className="mt-1 text-sm text-muted-foreground">{f.gate === "validation" ? "NO SIGNAL · Model Collecting History" : f.reason}</p>
+      <div className={cn("desk-num mt-2 text-3xl font-bold tracking-tight sm:text-4xl", tone)}>
+        {signalLabel(f.signal, f.side == null ? null : f.pYes != null && f.pUp != null && Math.abs(f.pYes - f.pUp) < 1e-9 ? "UP" : "DOWN")}
+      </div>
+      <p className="mt-1 text-sm text-muted-foreground">
+        {isUnvalidated ? "NO SIGNAL · Model Collecting History" : f.reason}
+      </p>
       <div className="desk-num mt-4 flex justify-between text-sm">
         <span className="text-up">P(YES) {pYes == null ? "—" : `${(pYes * 100).toFixed(1)}%`}</span>
         <span className="text-dn">P(NO) {pYes == null ? "—" : `${((1 - pYes) * 100).toFixed(1)}%`}</span>
@@ -84,8 +94,12 @@ export function DecisionBanner({ f, preview, onPreview }: { f: ForecastResult; p
         <span className={cn("rounded border px-1.5 py-0.5", f.quality === "HIGH" ? "border-up/50 text-up" : f.quality === "MEDIUM" ? "border-wa/50 text-wa" : "border-border text-muted-foreground")}>
           Data quality {f.quality}
         </span>
-        <span className="rounded border border-border px-1.5 py-0.5 text-muted-foreground">Model {f.modelVersion} · {f.modelValidated ? "validated" : "not validated"}</span>
-        <span className="desk-num rounded border border-border px-1.5 py-0.5 text-muted-foreground">Baseline Φ(z) {f.pUpBaseline == null ? "—" : `${(f.pUpBaseline * 100).toFixed(1)}%`}</span>
+        <span className="rounded border border-border px-1.5 py-0.5 text-muted-foreground">
+          Model {f.modelVersion} · {f.modelValidated ? "validated" : "not validated"}
+        </span>
+        <span className="desk-num rounded border border-border px-1.5 py-0.5 text-muted-foreground">
+          Baseline Φ(z) {f.pUpBaseline == null ? "—" : `${(f.pUpBaseline * 100).toFixed(1)}%`}
+        </span>
         {preview && <span className="rounded border border-wa/50 px-1.5 py-0.5 text-wa">Preview: target-window gate off</span>}
       </div>
     </div>
@@ -131,7 +145,7 @@ export function MarketSizingCard(props: {
       </label>
       <div className="mt-3 border-t border-border pt-2 text-[11px] text-muted-foreground">Estimated net edge after costs</div>
       <div className={cn("desk-num text-lg font-semibold", f.netEdge == null ? "" : f.netEdge >= 0.065 ? "text-up" : f.netEdge < 0 ? "text-dn" : "text-wa")}>
-        {f.netEdge == null || f.gate === "validation" ? "—" : `${fmtPct(f.netEdge * 100, 1, true)} ${f.side ?? ""}`}
+        {f.netEdge == null || !f.modelValidated || f.gate === "validation" ? "—" : `${fmtPct(f.netEdge * 100, 1, true)} ${f.side ?? ""}`}
       </div>
       <div className="desk-num text-[11px] text-muted-foreground">
         fee {fmtCents(f.side === "NO" ? f.noFee : f.yesFee)} · buffer {fmtCents(f.extraCost)}
