@@ -20,8 +20,8 @@ type AlertRow = {
 };
 
 function telegramCredentials() {
-  const token = process.env.TELEGRAM_BOT_TOKEN?.trim() ?? "";
-  const chatId = process.env.TELEGRAM_CHAT_ID?.trim() ?? "";
+  const token = process.env.TELEGRAM_BOT_TOKEN_ROTATED?.trim() ?? "";
+  const chatId = process.env.TELEGRAM_TARGET_CHAT_ID?.trim() ?? "";
   // Require the standard Bot API token shape and a numeric personal/group chat ID.
   if (!/^\d+:[A-Za-z0-9_-]{20,}$/.test(token) || !/^-?\d{1,20}$/.test(chatId)) return null;
   return { token, chatId };
