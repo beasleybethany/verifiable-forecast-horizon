@@ -33,9 +33,9 @@ export async function recordCheckpoints(admin: Admin, views: MarketView[], now: 
   for (const v of candidates) {
     const e = ev.get(v.asset);
     if (e) {
-      dq.push({ asset: v.asset, at: iso(now), providers: e.quotes.map((q) => ({ ...q, devPct: e.live.median ? ((q.price - e.live.median) / e.live.median) * 100 : null })).concat(e.failed.map((s) => ({ source: s, price: null, latencyMs: null, devPct: null })) as never), disagreement_pct: e.disagreementPct, missing_candles_60: e.filled, score: e.score });
+      dq.push({ asset: v.asset, at: iso(e.observedAt), providers: e.quotes.map((q) => ({ ...q, devPct: e.live.median ? ((q.price - e.live.median) / e.live.median) * 100 : null })).concat(e.failed.map((s) => ({ source: s, price: null, latencyMs: null, devPct: null })) as never), disagreement_pct: e.disagreementPct, missing_candles_60: e.filled, score: e.score });
       for (const s of ["coinbase", "kraken", "bitstamp"]) {
-        checks.push({ fingerprint: `provider:${s}:${v.asset}`, ok: !e.failed.includes(s), category: "provider_drop", severity: "low", asset: v.asset, message: `${s} REST quote failed for ${v.asset}`, repair: "Retried automatically at the next checkpoint", evidence: { at: iso(now), quotes: e.quotes.length } });
+        checks.push({ fingerprint: `provider:${s}:${v.asset}`, ok: !e.failed.includes(s), category: "provider_drop", severity: "low", asset: v.asset, message: `${s} REST quote failed for ${v.asset}`, repair: "Retried automatically at the next checkpoint", evidence: { at: iso(e.observedAt), quotes: e.quotes.length } });
       }
     }
     const capturedAt = e?.observedAt ?? Date.now();
@@ -53,7 +53,7 @@ export async function recordCheckpoints(admin: Admin, views: MarketView[], now: 
           reason: d!.missed ? "Checkpoint missed: no capture within 5s grace" : "Spot evidence unavailable at checkpoint" });
         continue;
       }
-      const f = forecast({ market: v, config: DEFAULT_CONFIG, live: e.live, guards: g, now });
+      const f = forecast({ market: v, config: DEFAULT_CONFIG, live: e.live, guards: g, now: capturedAt });
       const enter = f.signal.startsWith("ENTER");
       rows.push({
         ...base, missed: false, probability: f.pYes, edge: f.netEdge, signal: f.signal, reason: f.reason, gate: f.gate, quality: f.quality,
