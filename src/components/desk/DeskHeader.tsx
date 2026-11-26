@@ -46,6 +46,9 @@ export function DeskHeader(props: {
             <span className={cn("size-1.5 rounded-full bg-current", status !== "stale" && "animate-desk-pulse")} />
             {STATUS_TEXT[status]}
           </span>
+          <a href="/methodology" className="inline-flex items-center rounded-full border border-border px-2.5 py-1 text-xs text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring">
+            Methodology
+          </a>
           <button
             type="button"
             onClick={onSound}
