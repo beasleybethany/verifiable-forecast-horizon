@@ -60,6 +60,16 @@ export async function runDeskWorker(trigger = "cron") {
   if (leaseError) throw new Error(`worker lease: ${leaseError.message}`);
   if (!acquired) return { status: "busy" as const, startedAt, tasks: [] as TaskResult[] };
 
+  // Remember the exact lease expiry written by the acquire RPC. A release must
+  // match this value so an expired worker cannot shorten a successor's lease.
+  let acquiredUntil: string | null = null;
+  const { data: leaseRow, error: leaseReadError } = await admin
+    .from("worker_leases")
+    .select("locked_until")
+    .eq("name", LEASE_NAME)
+    .maybeSingle();
+  if (!leaseReadError && leaseRow) acquiredUntil = leaseRow.locked_until;
+
   const results: TaskResult[] = [];
   const run = async <T>(name: string, fn: () => Promise<T>) => {
     const result = await task(admin, name, trigger, fn);
@@ -141,11 +151,18 @@ export async function runDeskWorker(trigger = "cron") {
       alertsSkipped: !dispatchAllowed,
     };
   } finally {
-    // Do not release near/after expiry: without an owner token, a successor may
-    // already have acquired the lease. In that case natural expiry is safer.
-    if (Date.now() - startedAt < (LEASE_SECONDS - 5) * 1000) {
-      const { error } = await admin.from("worker_leases").update({ locked_until: iso(Date.now()) }).eq("name", LEASE_NAME);
+    // Conditional release is fenced by the exact expiry written at acquisition.
+    // If this lease expired and a successor acquired it, the value has changed
+    // and this update affects zero rows instead of releasing the successor.
+    if (acquiredUntil) {
+      const { error } = await admin
+        .from("worker_leases")
+        .update({ locked_until: iso(Date.now()) })
+        .eq("name", LEASE_NAME)
+        .eq("locked_until", acquiredUntil);
       if (error) console.error("Worker lease release failed; lease will expire automatically", error);
+    } else {
+      console.warn("Worker lease expiry could not be read; leaving it to expire automatically");
     }
   }
 }
