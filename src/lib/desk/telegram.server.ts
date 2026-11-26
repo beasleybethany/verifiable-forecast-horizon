@@ -10,6 +10,7 @@ let dispatchInFlight: Promise<void> | null = null;
 const DISPATCH_INTERVAL_MS = 30_000;
 const MAX_ATTEMPTS = 3;
 const SENDING_STALE_MS = 90_000;
+const MAX_MARKET_QUOTE_AGE_MS = 4_000;
 
 type AlertRow = {
   id: string;
@@ -44,8 +45,16 @@ async function sendTelegram(token: string, chatId: string, text: string): Promis
   }
 }
 
-export function isEligibleTelegramSignal(market: MarketView, result: ReturnType<typeof forecast>, guards: Guards): boolean {
-  return getAsset(market.asset).kind === "crypto" &&
+export function isEligibleTelegramSignal(
+  market: MarketView,
+  result: ReturnType<typeof forecast>,
+  guards: Guards,
+  observedAt = Date.now(),
+): boolean {
+  const marketQuoteAgeMs = observedAt - market.fetchedAt;
+  return marketQuoteAgeMs >= 0 &&
+    marketQuoteAgeMs <= MAX_MARKET_QUOTE_AGE_MS &&
+    getAsset(market.asset).kind === "crypto" &&
     market.mappingVerified &&
     guards.feeVerified &&
     !!guards.model?.validated &&
@@ -82,7 +91,7 @@ async function dispatchOne(
   // earlier worker scheduling time. Never accept a browser-supplied signal or edge.
   const observedAt = evidence.observedAt;
   const result = forecast({ market, config: DEFAULT_CONFIG, live: evidence.live, guards, now: observedAt });
-  if (!isEligibleTelegramSignal(market, result, guards) || result.netEdge == null) return;
+  if (!isEligibleTelegramSignal(market, result, guards, observedAt) || result.netEdge == null) return;
 
   const signal = result.signal;
   const { error: insertError } = await admin.from("telegram_alerts").insert({
