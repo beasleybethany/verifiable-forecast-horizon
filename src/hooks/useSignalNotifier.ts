@@ -82,7 +82,7 @@ export function useSignalNotifier(
           const edgeText = edge == null ? "Net edge unavailable" : `Net edge: ${(edge * 100).toFixed(1)}%`;
           const label = getAsset(market.asset).label;
           void showSignalNotification(`${label}: ${signal}`, {
-            body: `${market.ticker} · ${edgeText}\\nPAPER / RESEARCH ONLY — no order placed`,
+            body: `${market.ticker} · ${edgeText}\nPAPER / RESEARCH ONLY — no order placed`,
             tag: `${market.ticker}:${signal}`,
           });
         }
