@@ -80,7 +80,7 @@ async function dispatchOne(
 
   // Recompute on the server. Never accept a signal or edge supplied by the browser.
   const result = forecast({ market, config: DEFAULT_CONFIG, live: evidence.live, guards, now });
-  if (!isEligibleTelegramSignal(market, result, guards)) return;
+  if (!isEligibleTelegramSignal(market, result, guards) || result.netEdge == null) return;
 
   const signal = result.signal;
   const { error: insertError } = await admin.from("telegram_alerts").insert({
