@@ -1,6 +1,6 @@
 // Records checkpoint predictions server-side at 3,5,6,7,9,11,12,13 minutes with full evidence.
 import { getAsset } from "./assets";
-import { DEFAULT_CONFIG, MARKS, dueMark, forecast, type Guards } from "./forecast";
+import { DEFAULT_CONFIG, MARKS, dueMark, forecast, hasFreshMarketQuote, type Guards } from "./forecast";
 import type { MarketView } from "./types";
 import { serverEvidence, type Evidence } from "../spot.server";
 import { pool } from "./pool";
@@ -51,6 +51,11 @@ export async function recordCheckpoints(admin: Admin, views: MarketView[], now: 
       if (d!.missed || !e || !g) {
         rows.push({ ...base, missed: true, signal: "NO SIGNAL", gate: "missed", model_version: g?.model?.version ?? "none", quality: "LOW",
           reason: d!.missed ? "Checkpoint missed: no capture within 5s grace" : "Spot evidence unavailable at checkpoint" });
+        continue;
+      }
+      if (!hasFreshMarketQuote(v.fetchedAt, capturedAt)) {
+        rows.push({ ...base, missed: false, signal: "NO SIGNAL", gate: "feed", model_version: g.model?.version ?? "none", quality: "LOW",
+          reason: "Kalshi market quote older than four seconds at evidence completion" });
         continue;
       }
       const f = forecast({ market: v, config: DEFAULT_CONFIG, live: e.live, guards: g, now: capturedAt });
