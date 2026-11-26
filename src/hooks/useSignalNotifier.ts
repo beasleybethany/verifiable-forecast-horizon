@@ -3,6 +3,10 @@ import { getAsset, type AssetId } from "@/lib/desk/assets";
 import type { ForecastResult } from "@/lib/desk/forecast";
 import type { MarketView } from "@/lib/desk/types";
 
+export function isNewEnterSignal(previousSignal: string | undefined, currentSignal: string): boolean {
+  return (currentSignal === "ENTER YES" || currentSignal === "ENTER NO") && previousSignal !== currentSignal;
+}
+
 function playAlertTone(up: boolean) {
   try {
     const context = new AudioContext();
@@ -49,7 +53,7 @@ export function useSignalNotifier(
       const result = forecasts[market.asset];
       const signal = result?.signal ?? "NO SIGNAL";
       const prior = previous.current.get(market.ticker);
-      const isNewEntry = (signal === "ENTER YES" || signal === "ENTER NO") && prior !== signal;
+      const isNewEntry = isNewEnterSignal(prior, signal);
 
       if (isNewEntry) {
         if (sound) playAlertTone(signal === "ENTER YES");
