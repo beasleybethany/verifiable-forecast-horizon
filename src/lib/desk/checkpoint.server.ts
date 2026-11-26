@@ -1,6 +1,6 @@
 // Records checkpoint predictions server-side at 3,5,6,7,9,11,12,13 minutes with full evidence.
 import { getAsset } from "./assets";
-import { DEFAULT_CONFIG, MARKS, dueMark, forecast, type Guards } from "./forecast";
+import { DEFAULT_CONFIG, MARKS, dueMark, dueMarksForCapture, forecast, type Guards } from "./forecast";
 import type { MarketView } from "./types";
 import { serverEvidence, type Evidence } from "../spot.server";
 import { pool } from "./pool";
@@ -18,12 +18,15 @@ export async function recordCheckpoints(admin: Admin, views: MarketView[], now: 
   const dueOf = (v: MarketView, at: number) => MARKS.map((minute) => ({ minute, d: dueMark(v.windowStart, minute, at) })).filter((x) => x.d && !done.has(`${v.ticker}:${x.minute}`));
   let candidates = live.filter((v) => dueOf(v, now).length);
   if (!candidates.length) return { written: 0, checks, quality: 0 };
+  // Freeze the due marks before requesting evidence. A mark that becomes due while
+  // requests are in flight must wait for the next invocation, not reuse pre-mark data.
+  const dueMinutesAtStart = new Map(candidates.map((v) => [v.ticker, dueOf(v, now).map((x) => x.minute)]));
   const { data: existing } = await admin.from("records").select("ticker, minute").in("ticker", candidates.map((v) => v.ticker)).eq("kind", "prediction");
   for (const r of existing ?? []) done.add(`${r.ticker}:${r.minute}`);
   candidates = candidates.filter((v) => dueOf(v, now).length);
   if (!candidates.length) return { written: 0, checks, quality: 0 };
 
-  const needEvidence = candidates.filter((v) => dueOf(v, now).some((x) => !x.d!.missed));
+  const needEvidence = candidates.filter((v) => (dueMinutesAtStart.get(v.ticker) ?? []).some((minute) => !dueMark(v.windowStart, minute, now)!.missed));
   const ev = new Map<string, Evidence>();
   const res = await pool(needEvidence, 2, (v) => serverEvidence(getAsset(v.asset), now));
   res.forEach((r, i) => { if (r.status === "fulfilled") ev.set(needEvidence[i]!.asset, r.value); });
@@ -39,16 +42,17 @@ export async function recordCheckpoints(admin: Admin, views: MarketView[], now: 
       }
     }
     const capturedAt = e?.observedAt ?? Date.now();
-    // Re-evaluate the five-second grace against when provider evidence actually finished.
-    // The earlier worker timestamp is only a scheduling hint, never proof of capture time.
-    for (const { minute, d } of dueOf(v, capturedAt)) {
+    // Re-evaluate the five-second grace for the frozen marks against evidence completion.
+    // Marks that became due during collection are deliberately deferred to a later run.
+    const capturedMarks = dueMarksForCapture(v.windowStart, dueMinutesAtStart.get(v.ticker) ?? [], now, capturedAt);
+    for (const { minute, scheduledAt, missed } of capturedMarks) {
       const base = {
         ticker: v.ticker, asset: v.asset, kind: "prediction", minute,
-        window_start: iso(v.windowStart), window_end: iso(v.windowEnd), scheduled_at: iso(d!.scheduledAt), captured_at: iso(capturedAt),
+        window_start: iso(v.windowStart), window_end: iso(v.windowEnd), scheduled_at: iso(scheduledAt), captured_at: iso(capturedAt),
         yes_ask: v.yesAsk, no_ask: v.noAsk, reference: v.reference, rules_sha256: v.rulesSha256,
       };
       const g = guards[v.asset];
-      if (d!.missed || !e || !g) {
+      if (missed || !e || !g) {
         rows.push({ ...base, missed: true, signal: "NO SIGNAL", gate: "missed", model_version: g?.model?.version ?? "none", quality: "LOW",
           reason: d!.missed ? "Checkpoint missed: no capture within 5s grace" : "Spot evidence unavailable at checkpoint" });
         continue;
