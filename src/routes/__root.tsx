@@ -84,6 +84,9 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { title: "Kalshi Edge Research Desk" },
       { name: "description", content: "Read-only research desk for Kalshi 15-minute prediction markets." },
       { name: "theme-color", content: "#0e1319" },
+      { name: "mobile-web-app-capable", content: "yes" },
+      { name: "apple-mobile-web-app-capable", content: "yes" },
+      { name: "apple-mobile-web-app-title", content: "Kalshi Desk" },
       { property: "og:title", content: "Kalshi Edge Research Desk" },
       { property: "og:description", content: "Read-only research desk for Kalshi 15-minute prediction markets." },
       { property: "og:type", content: "website" },
@@ -95,6 +98,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
         href: appCss,
       },
       { rel: "icon", href: "/favicon.ico", type: "image/x-icon" },
+      { rel: "manifest", href: "/manifest.webmanifest" },
       { rel: "preconnect", href: "https://fonts.googleapis.com" },
       { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },
       {
