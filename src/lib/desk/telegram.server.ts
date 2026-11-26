@@ -1,6 +1,6 @@
 // Server-only Telegram research alerts. Never import this module into browser code.
 import { getAsset } from "./assets";
-import { DEFAULT_CONFIG, forecast, MIN_NET_EDGE, NO_GUARDS, type Guards } from "./forecast";
+import { DEFAULT_CONFIG, forecast, hasFreshMarketQuote, MIN_NET_EDGE, NO_GUARDS, type Guards } from "./forecast";
 import type { MarketView } from "./types";
 import type { Admin } from "./server/admin";
 import { serverEvidence, type Evidence } from "../spot.server";
@@ -10,7 +10,6 @@ let dispatchInFlight: Promise<void> | null = null;
 const DISPATCH_INTERVAL_MS = 30_000;
 const MAX_ATTEMPTS = 3;
 const SENDING_STALE_MS = 90_000;
-const MAX_MARKET_QUOTE_AGE_MS = 4_000;
 
 type AlertRow = {
   id: string;
@@ -51,9 +50,7 @@ export function isEligibleTelegramSignal(
   guards: Guards,
   observedAt = Date.now(),
 ): boolean {
-  const marketQuoteAgeMs = observedAt - market.fetchedAt;
-  return marketQuoteAgeMs >= 0 &&
-    marketQuoteAgeMs <= MAX_MARKET_QUOTE_AGE_MS &&
+  return hasFreshMarketQuote(market.fetchedAt, observedAt) &&
     getAsset(market.asset).kind === "crypto" &&
     market.mappingVerified &&
     guards.feeVerified &&
