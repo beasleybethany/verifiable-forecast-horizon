@@ -21,6 +21,8 @@ export const getDeskState = createServerFn({ method: "GET" }).handler(async (): 
     const { loadGuards } = await import("./desk/guards.server");
     const { recordCheckpoints } = await import("./desk/checkpoint.server");
     guards = await loadGuards(supabaseAdmin).catch((e) => { errors.push(`guards: ${(e as Error).message}`); return {}; });
+    const { maybeDispatchTelegramAlerts } = await import("./desk/telegram.server");
+    await maybeDispatchTelegramAlerts(supabaseAdmin, loaded.views, guards, Date.now()).catch(() => undefined);
     const cp = await recordCheckpoints(supabaseAdmin, loaded.views, Date.now(), guards).catch((e) => { errors.push(`checkpoint: ${(e as Error).message}`); return null; });
     checkpointsWritten = cp?.written ?? 0;
     if (Date.now() - lastSettleRun > 15_000) {
