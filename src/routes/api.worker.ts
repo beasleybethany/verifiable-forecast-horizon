@@ -16,8 +16,9 @@ export const Route = createFileRoute("/api/worker")({
             headers: { "Cache-Control": "no-store" },
           });
         } catch (error) {
-          const message = error instanceof Error ? error.message : "Worker failed";
-          return Response.json({ status: "error", error: message }, {
+          // Keep database/provider internals out of the public HTTP response.
+          console.error("Scheduled research worker failed", error);
+          return Response.json({ status: "error", error: "Research worker failed" }, {
             status: 500,
             headers: { "Cache-Control": "no-store" },
           });
