@@ -44,6 +44,21 @@ async function sendTelegram(token: string, chatId: string, text: string): Promis
   }
 }
 
+export function isEligibleTelegramSignal(market: MarketView, result: ReturnType<typeof forecast>, guards: Guards): boolean {
+  return getAsset(market.asset).kind === "crypto" &&
+    market.mappingVerified &&
+    guards.feeVerified &&
+    !!guards.model?.validated &&
+    guards.model.status === "current_production" &&
+    result.modelValidated &&
+    result.gate === null &&
+    result.inTargetWindow &&
+    result.quality !== "LOW" &&
+    (result.signal === "ENTER YES" || result.signal === "ENTER NO") &&
+    result.netEdge != null &&
+    result.netEdge >= MIN_NET_EDGE;
+}
+
 async function dispatchOne(
   admin: Admin,
   token: string,
@@ -65,15 +80,7 @@ async function dispatchOne(
 
   // Recompute on the server. Never accept a signal or edge supplied by the browser.
   const result = forecast({ market, config: DEFAULT_CONFIG, live: evidence.live, guards, now });
-  if (
-    !result.modelValidated ||
-    result.gate !== null ||
-    !result.inTargetWindow ||
-    result.quality === "LOW" ||
-    (result.signal !== "ENTER YES" && result.signal !== "ENTER NO") ||
-    result.netEdge == null ||
-    result.netEdge < MIN_NET_EDGE
-  ) return;
+  if (!isEligibleTelegramSignal(market, result, guards)) return;
 
   const signal = result.signal;
   const { error: insertError } = await admin.from("telegram_alerts").insert({
