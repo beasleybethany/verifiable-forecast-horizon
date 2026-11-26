@@ -11,7 +11,7 @@ The endpoint acquires a database lease before running. It writes an individual `
 
 ## Pipeline order
 
-1. Load current Kalshi markets, load signal guards, and record due checkpoints first.
+1. Load current Kalshi markets and signal guards concurrently, then record due checkpoints before settlement, ingestion, audit, or training.
 2. Grade pending checkpoints against official finalized Kalshi results.
 3. Incrementally ingest Coinbase one-minute candles and settled Kalshi windows.
 4. Run the self-audit every five minutes.
