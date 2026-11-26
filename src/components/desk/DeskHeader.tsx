@@ -60,7 +60,7 @@ export function DeskHeader(props: {
             onClick={onNotifications}
             aria-pressed={notifications}
             disabled={notificationPermission === "unsupported" || notificationPermission === "denied"}
-            title="Browser notifications work while this dashboard is open or in a background tab; they do not run after the browser is fully closed."
+            title="On iPhone, add this app to your Home Screen first. Browser alerts require the dashboard to keep running; they are not push alerts after the app is closed."
             className="inline-flex items-center gap-1.5 rounded-full border border-border px-2.5 py-1 text-xs text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-50"
           >
             {notifications ? <Bell className="size-3.5" aria-hidden /> : <BellOff className="size-3.5" aria-hidden />}
