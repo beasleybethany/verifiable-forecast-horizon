@@ -56,7 +56,7 @@ export function TrackRecord({ rows, asset, onlyAsset, onOnlyAsset, onClear, clea
           <div className="flex justify-between"><dt className="text-muted-foreground">Paper trades</dt><dd>{s.paperTrades}</dd></div>
           <div className="flex justify-between">
             <dt className="text-muted-foreground">Paper PnL</dt>
-            <dd className={s.paperPnl > 0 ? "text-up" : s.paperPnl < 0 ? "text-dn" : ""}>{s.paperTrades === 0 ? "—" : `${s.paperPnl >= 0 ? "+" : "−"}${Math.abs(s.paperPnl * 100).toFixed(1)}¢ · ${s.paperPnl >= 0 ? "+" : "−"}${Math.abs(s.paperPnl).toFixed(2)}`}</dd>
+            <dd className={s.paperPnl > 0 ? "text-up" : s.paperPnl < 0 ? "text-dn" : ""}>{s.paperTrades === 0 ? "—" : `${s.paperPnl >= 0 ? "+" : "−"}${Math.abs(s.paperPnl * 100).toFixed(1)}¢ · $${s.paperPnl >= 0 ? "+" : "−"}${Math.abs(s.paperPnl).toFixed(2)}`}</dd>
           </div>
         </dl>
         <p className="mt-3 text-[11px] leading-relaxed text-muted-foreground">
