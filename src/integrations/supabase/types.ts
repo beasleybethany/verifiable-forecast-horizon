@@ -678,14 +678,17 @@ export type Database = {
         Row: {
           locked_until: string
           name: string
+          owner_token: string | null
         }
         Insert: {
           locked_until: string
           name: string
+          owner_token?: string | null
         }
         Update: {
           locked_until?: string
           name?: string
+          owner_token?: string | null
         }
         Relationships: []
       }
@@ -729,6 +732,10 @@ export type Database = {
     Functions: {
       acquire_worker_lease: {
         Args: { p_name: string; p_ttl_seconds: number }
+        Returns: string | null
+      }
+      release_worker_lease: {
+        Args: { p_name: string; p_owner_token: string }
         Returns: boolean
       }
       apply_settlements: { Args: { p: Json }; Returns: number }
