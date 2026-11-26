@@ -9,4 +9,6 @@
 - [ ] Tables: models, validation_runs, model_events, error_logs, drift_alerts, education_posts, research_reviews, candles, kalshi_windows, worker_runs, data_quality
 - [ ] Audit tab, Education tab, Reviews tab UIs
 - [ ] Tests for new rules
-- [ ] "Enable Lock-Screen Alerts" button: browser notification permission + playAlertChime/playAlertTone; useSignalNotifier fires a notification + tone on new ENTER signals (and paper trade changes)
+- [x] Dashboard-active browser notifications: permission control, service-worker display, deduplicated new ENTER YES/NO alerts across assets, and optional alert tone. Not true push delivery after the dashboard is closed; paper-trade-change alerts are not implemented.
+- [x] Server-side Telegram signal dispatcher: server-recomputed, validated ENTER signals only; persistent deduplication, private delivery ledger, and bounded retries. Requires fresh rotated Telegram secrets and a valid personal chat ID.
+- [ ] True 24/7 alerts while the dashboard is closed: independent scheduled worker plus Web Push/VAPID subscription and delivery infrastructure.
