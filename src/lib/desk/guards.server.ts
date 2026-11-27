@@ -1,6 +1,7 @@
 // Loads the per-asset signal guards (active model, anomalies, drift, accuracy breaker, fee verification).
 import { ASSETS } from "./assets";
-import { accuracyBreaker, NO_GUARDS, type ActiveModel, type Guards } from "./forecast";
+import { accuracyBreaker, LIVE_ACCURACY, NO_GUARDS, type ActiveModel, type Guards } from "./forecast";
+import { settledSignalOutcomes } from "./accuracy";
 import type { ModelParams } from "./model";
 import type { Admin } from "./server/admin";
 
@@ -14,10 +15,23 @@ export async function loadGuards(admin: Admin, maxAgeMs = 15_000): Promise<Recor
     admin.from("drift_alerts").select("asset, kind, message").eq("active", true).limit(50),
     admin.from("worker_runs").select("steps").eq("task", "audit").eq("ok", true).order("started_at", { ascending: false }).limit(1),
   ]);
-  const prodIds = (models.data ?? []).filter((m) => m.status === "current_production").map((m) => m.id);
-  const signals = prodIds.length
-    ? await admin.from("records").select("asset, model_id, side, official_result, settled_at").in("model_id", prodIds).like("signal", "ENTER%").neq("official_result", "PENDING").order("settled_at", { ascending: true }).limit(1000)
-    : { data: [] as { asset: string; model_id: string | null; side: string | null; official_result: string; settled_at: string | null }[] };
+  const signalOutcomes = await Promise.all(ASSETS.map(async (asset) => {
+    const prod = (models.data ?? []).find((model) => model.asset === asset.id && model.status === "current_production");
+    if (!prod) return [asset.id, [] as boolean[]] as const;
+    const result = await admin.from("records")
+      .select("kind, missed, signal, side, official_result, settled_at")
+      .eq("asset", asset.id)
+      .eq("model_id", prod.id)
+      .eq("kind", "prediction")
+      .eq("missed", false)
+      .in("signal", ["ENTER YES", "ENTER NO"])
+      .in("official_result", ["YES", "NO"])
+      .not("settled_at", "is", null)
+      .order("settled_at", { ascending: false })
+      .limit(LIVE_ACCURACY.window);
+    return [asset.id, settledSignalOutcomes(result.data ?? [])] as const;
+  }));
+  const outcomesByAsset = new Map(signalOutcomes);
   const fees = ((audit.data?.[0]?.steps as { fees?: Record<string, boolean> } | null)?.fees) ?? {};
   const out: Record<string, Guards> = {};
   for (const a of ASSETS) {
@@ -36,8 +50,7 @@ export async function loadGuards(admin: Admin, maxAgeMs = 15_000): Promise<Recor
       : "collecting price history and settled Kalshi windows for the first model";
     const err = (errors.data ?? []).find((e) => e.asset === a.id || e.asset == null);
     const dr = (drift.data ?? []).find((d) => d.asset === a.id && d.kind !== "accuracy_breaker");
-    const outcomes = (signals.data ?? []).filter((s) => s.asset === a.id && s.model_id === prod?.id).map((s) => s.side === s.official_result);
-    const br = accuracyBreaker(outcomes);
+    const br = accuracyBreaker(outcomesByAsset.get(a.id) ?? []);
     out[a.id] = {
       ...NO_GUARDS,
       model,
