@@ -107,8 +107,8 @@ jobs:
             ('CI-LEGACY', 'BTC', 'prediction', 5, '2026-11-26T12:00:00Z', '2026-11-26T12:15:00Z', '2026-11-26T12:05:00Z', '2026-11-26T12:05:00Z', false, 'NO BET', 'ci-model', 'UP', 'YES', 'UP', 0.8),
             ('CI-MISSED', 'BTC', 'prediction', 9, '2026-11-26T12:00:00Z', '2026-11-26T12:15:00Z', '2026-11-26T12:09:00Z', '2026-11-26T12:09:00Z', true, 'NO BET', 'ci-model', 'UP', 'YES', 'UP', 0.8),
             ('CI-PENDING', 'BTC', 'prediction', 12, '2026-11-26T12:00:00Z', '2026-11-26T12:15:00Z', '2026-11-26T12:12:00Z', '2026-11-26T12:12:00Z', false, 'NO BET', 'ci-model', 'UP', 'PENDING', NULL, 0.8),
-            ('CI-NO-DIR', 'BTC', 'prediction', 3, '2026-11-26T12:00:00Z', '2026-11-26T12:15:00Z', '2026-11-26T12:03:01Z', '2026-11-26T12:03:01Z', false, 'NO BET', 'ci-model', NULL, 'YES', 'UP', 0.8),
-            ('CI-BAD-OFFICIAL', 'BTC', 'prediction', 6, '2026-11-26T12:00:00Z', '2026-11-26T12:15:00Z', '2026-11-26T12:06:01Z', '2026-11-26T12:06:01Z', false, 'NO BET', 'ci-model', 'UP', 'YES', 'SIDEWAYS', 0.8),
+            ('CI-NO-DIR-ONLY', 'BTC', 'prediction', 3, '2026-11-26T12:00:00Z', '2026-11-26T12:15:00Z', '2026-11-26T12:03:01Z', '2026-11-26T12:03:01Z', false, 'NO BET', 'ci-model', NULL, 'YES', 'UP', 0.8),
+            ('CI-BAD-OFFICIAL-ONLY', 'BTC', 'prediction', 6, '2026-11-26T12:00:00Z', '2026-11-26T12:15:00Z', '2026-11-26T12:06:01Z', '2026-11-26T12:06:01Z', false, 'NO BET', 'ci-model', 'UP', 'YES', 'SIDEWAYS', 0.8),
             ('CI-PAPER', 'BTC', 'paper', 3, '2026-11-26T12:00:00Z', '2026-11-26T12:15:00Z', '2026-11-26T12:03:02Z', '2026-11-26T12:03:02Z', false, 'NO BET', 'ci-model', 'UP', 'YES', 'UP', 0.8);
 
           DO $$
