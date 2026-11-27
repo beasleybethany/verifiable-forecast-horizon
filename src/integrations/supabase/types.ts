@@ -738,6 +738,10 @@ export type Database = {
         Args: { p_name: string; p_owner_token: string }
         Returns: boolean
       }
+      renew_worker_lease: {
+        Args: { p_name: string; p_owner_token: string; p_ttl_seconds: number }
+        Returns: boolean
+      }
       apply_settlements: { Args: { p: Json }; Returns: number }
       ingest_bounds: { Args: never; Returns: Json }
       log_checks: { Args: { p: Json }; Returns: number }
