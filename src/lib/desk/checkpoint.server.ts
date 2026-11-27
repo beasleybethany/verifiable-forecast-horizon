@@ -59,6 +59,9 @@ export async function recordCheckpoints(admin: Admin, views: MarketView[], now: 
           reason: captureIssue.reason });
         continue;
       }
+      // The classifier above has handled these cases; retain an explicit guard so
+      // TypeScript can narrow the evidence and guard values for forecast evaluation.
+      if (!e || !g) continue;
       if (!hasFreshMarketQuote(v.fetchedAt, capturedAt)) {
         rows.push({ ...base, missed: false, signal: "NO SIGNAL", gate: "feed", model_version: g.model?.version ?? "none", quality: "LOW",
           reason: "Kalshi market quote older than four seconds at evidence completion" });
