@@ -13,8 +13,8 @@ import { hasBlockingFailedChecks, hasFailedChecks, shouldDispatchWorkerAlerts } 
 
 const LEASE_NAME = "kalshi-desk-minute-worker";
 // Owner-token fencing prevents stale invocations from releasing successor leases.
-// There is no renewal RPC yet, so keep the TTL longer than expected execution time.
 const LEASE_SECONDS = 180;
+const LEASE_RENEW_INTERVAL_MS = 60_000;
 const AUDIT_EVERY_MINUTES = 5;
 const TRAIN_EVERY_MINUTES = 5;
 
@@ -60,9 +60,38 @@ export async function runDeskWorker(trigger = "cron") {
   if (leaseError) throw new Error(`worker lease: ${leaseError.message}`);
   if (!ownerToken) return { status: "busy" as const, startedAt, tasks: [] as TaskResult[] };
 
+  let leaseLost = false;
+  let renewalInFlight: Promise<void> | null = null;
+  const renewLease = async () => {
+    if (leaseLost) return;
+    try {
+      const { data: renewed, error } = await admin.rpc("renew_worker_lease", {
+        p_name: LEASE_NAME,
+        p_owner_token: ownerToken,
+        p_ttl_seconds: LEASE_SECONDS,
+      });
+      if (error || !renewed) {
+        leaseLost = true;
+        console.error("Worker lease renewal failed; stopping further stages and suppressing alerts", error ?? "lease ownership lost");
+      }
+    } catch (cause) {
+      leaseLost = true;
+      console.error("Worker lease renewal threw; stopping further stages and suppressing alerts", cause);
+    }
+  };
+  const heartbeat = setInterval(() => {
+    if (!renewalInFlight && !leaseLost) {
+      renewalInFlight = renewLease().finally(() => { renewalInFlight = null; });
+    }
+  }, LEASE_RENEW_INTERVAL_MS);
+  const assertLease = () => {
+    if (leaseLost) throw new Error("Worker lease renewal failed; invocation stopped to avoid overlapping work");
+  };
   const results: TaskResult[] = [];
   const run = async <T>(name: string, fn: () => Promise<T>) => {
+    assertLease();
     const result = await task(admin, name, trigger, fn);
+    assertLease();
     results.push(result);
     return result;
   };
@@ -164,6 +193,8 @@ export async function runDeskWorker(trigger = "cron") {
       alertsSkipped: !dispatchAllowed,
     };
   } finally {
+    clearInterval(heartbeat);
+    if (renewalInFlight) await renewalInFlight;
     // The database release RPC compares the per-invocation owner token atomically.
     // An expired invocation can therefore never release a successor's lease.
     const { data: released, error } = await admin.rpc("release_worker_lease", {

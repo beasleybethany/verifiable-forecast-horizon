@@ -90,6 +90,36 @@ jobs:
             END IF;
           END;
           $$;
+          DO $$
+          DECLARE
+            owner uuid;
+            renewed_until timestamptz;
+          BEGIN
+            IF has_function_privilege('anon', 'public.renew_worker_lease(text,uuid,integer)', 'EXECUTE') THEN
+              RAISE EXCEPTION 'anon must not execute renew_worker_lease';
+            END IF;
+            IF NOT has_function_privilege('service_role', 'public.renew_worker_lease(text,uuid,integer)', 'EXECUTE') THEN
+              RAISE EXCEPTION 'service_role must execute renew_worker_lease';
+            END IF;
+            owner := public.acquire_worker_lease('ci-renew-lease', 180);
+            IF owner IS NULL THEN RAISE EXCEPTION 'renewal test lease acquisition failed'; END IF;
+            IF public.renew_worker_lease('ci-renew-lease', pg_catalog.gen_random_uuid(), 180) THEN
+              RAISE EXCEPTION 'wrong owner token renewed lease';
+            END IF;
+            IF NOT public.renew_worker_lease('ci-renew-lease', owner, 180) THEN
+              RAISE EXCEPTION 'active owner could not renew lease';
+            END IF;
+            SELECT locked_until INTO renewed_until FROM public.worker_leases WHERE name = 'ci-renew-lease';
+            IF renewed_until <= pg_catalog.now() + interval '170 seconds' THEN
+              RAISE EXCEPTION 'renewal did not extend lease by requested TTL';
+            END IF;
+            UPDATE public.worker_leases SET locked_until = pg_catalog.now() - interval '1 second'
+             WHERE name = 'ci-renew-lease';
+            IF public.renew_worker_lease('ci-renew-lease', owner, 180) THEN
+              RAISE EXCEPTION 'expired lease was resurrected by old owner';
+            END IF;
+          END;
+          $$;
           SQL
       - name: Run unit tests
         run: bun run test
