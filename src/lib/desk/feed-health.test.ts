@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { classifyFeedHealth } from "./feed-health";
+import { classifyFeedHealth, isFreshCriticalFeed } from "./feed-health";
 
 describe("feed health display classification", () => {
   it("labels a complete healthy feed set healthy", () => {
@@ -31,5 +31,26 @@ describe("feed health display classification", () => {
     for (const input of invalid) {
       expect(classifyFeedHealth(input)).toEqual({ status: "unavailable", label: "Unavailable" });
     }
+  });
+});
+
+describe("critical websocket event freshness", () => {
+  it("accepts recent exchange events received within the four-second latency budget", () => {
+    expect(isFreshCriticalFeed({ ageMs: 500, latencyMs: 4000 })).toBe(true);
+  });
+
+  it("rejects old exchange events even when the socket message was just received", () => {
+    expect(isFreshCriticalFeed({ ageMs: 10, latencyMs: 4001 })).toBe(false);
+  });
+
+  it("rejects future, invalid, or missing event timestamps", () => {
+    expect(isFreshCriticalFeed({ ageMs: 10, latencyMs: -1 })).toBe(false);
+    expect(isFreshCriticalFeed({ ageMs: 10, latencyMs: Number.NaN })).toBe(false);
+    expect(isFreshCriticalFeed({ ageMs: 10, latencyMs: null })).toBe(false);
+  });
+
+  it("rejects stale receipts and invalid receipt ages", () => {
+    expect(isFreshCriticalFeed({ ageMs: 20_000, latencyMs: 10 })).toBe(false);
+    expect(isFreshCriticalFeed({ ageMs: -1, latencyMs: 10 })).toBe(false);
   });
 });

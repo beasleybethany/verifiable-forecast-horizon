@@ -26,3 +26,18 @@ export function classifyFeedHealth(spot: FeedHealthInput | null | undefined): { 
   }
   return { status: "degraded", label: "Degraded" };
 }
+
+/** A recent socket receipt is not proof of a recent exchange event. */
+export function isFreshCriticalFeed(
+  feed: { ageMs: number; latencyMs: number | null },
+  maxAgeMs = 20_000,
+  maxLatencyMs = 4_000,
+): boolean {
+  return Number.isFinite(feed.ageMs) &&
+    feed.ageMs >= 0 &&
+    feed.ageMs < maxAgeMs &&
+    feed.latencyMs !== null &&
+    Number.isFinite(feed.latencyMs) &&
+    feed.latencyMs >= 0 &&
+    feed.latencyMs <= maxLatencyMs;
+}
