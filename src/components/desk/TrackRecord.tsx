@@ -103,7 +103,7 @@ export function TrackRecord({ rows, asset, onlyAsset, onOnlyAsset, onClear, clea
           <div>
             <div className="desk-label">Prediction log</div>
             <p className="mt-1 text-[10px] text-muted-foreground">
-              Showing up to the latest 500 server records. Summary totals and CSV export reflect only the rows loaded here.
+              Prediction history is paginated from the server. Summary totals and CSV export reflect the loaded history.
             </p>
           </div>
           <div className="flex items-center gap-2">
