@@ -153,6 +153,9 @@ export function useSpotFeeds(candlesByAsset: Partial<Record<AssetId, Candle[]>>)
           source, price: v.price, ageMs: now - v.recvAt, latencyMs: v.at ? Math.max(0, v.recvAt - v.at) : null, live: now - v.recvAt < LIVE_MS,
         }));
         const live = srcs.filter((x) => x.live).map((x) => x.price);
+        const criticalFeedsLive = ["coinbase", "kraken"].every((source) =>
+          srcs.some((x) => x.source === source && x.live && Number.isFinite(x.ageMs) && x.ageMs >= 0),
+        );
         const med = median(live);
         const buy = s.trades.filter((t) => t.side === "buy").reduce((x, t) => x + t.qty, 0);
         const sell = s.trades.filter((t) => t.side === "sell").reduce((x, t) => x + t.qty, 0);
@@ -163,7 +166,7 @@ export function useSpotFeeds(candlesByAsset: Partial<Record<AssetId, Candle[]>>)
           feedsLive: live.length,
           feedsTotal: FEEDS.length,
           sources: srcs.sort((x, y) => x.source.localeCompare(y.source)),
-          healthy: live.length >= 2 && lastTickAt != null && now - lastTickAt < 10000,
+          healthy: criticalFeedsLive && live.length >= 2 && lastTickAt != null && now - lastTickAt < 10000,
           ema9: s.ema9,
           ema21: s.ema21,
           settleAvg60: s.composite.length ? s.composite.reduce((x, c) => x + c.price, 0) / s.composite.length : null,

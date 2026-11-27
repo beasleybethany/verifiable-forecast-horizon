@@ -154,7 +154,12 @@ export function hasFreshMarketQuote(fetchedAt: number, observedAt: number): bool
 }
 
 function quality(live: LiveInput): Quality {
-  if (live.feedList?.some((f) => f.critical && f.ageSec > CRITICAL_FEED_MAX_AGE_SEC)) return "LOW";
+  const criticalSources = ["coinbase", "kraken"];
+  const criticalFeedUnavailable = criticalSources.some((source) => {
+    const feed = live.feedList?.find((f) => f.name.toLowerCase() === source);
+    return !feed || !Number.isFinite(feed.ageSec) || feed.ageSec < 0 || feed.ageSec > CRITICAL_FEED_MAX_AGE_SEC;
+  });
+  if (criticalFeedUnavailable) return "LOW";
   if (live.feedsLive >= 3 && live.bars.length >= 61 && (live.spreadPct ?? 1) < 0.15) return "HIGH";
   if (live.feedsLive >= 2 && live.bars.length >= 61) return "MEDIUM";
   return "LOW";
