@@ -47,7 +47,7 @@ jobs:
         env:
           PGPASSWORD: postgres
         run: |
-          psql -h 127.0.0.1 -U postgres -d forecast_ci -v ON_ERROR_STOP=1 \
+          psql -h 127.0.0.1 -U postgres -d forecast_ci -v ON_ERROR_STOP=1 \\
             -c "CREATE ROLE anon; CREATE ROLE authenticated; CREATE ROLE service_role BYPASSRLS;"
           for migration in drizzle/migrations/*.sql; do
             echo "Applying $migration"
@@ -90,6 +90,55 @@ jobs:
             END IF;
           END;
           $$;
+          SQL
+      - name: Verify canonical research-review scoring
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -h 127.0.0.1 -U postgres -d forecast_ci -v ON_ERROR_STOP=1 <<'SQL'
+          BEGIN;
+          INSERT INTO public.records
+            (ticker, asset, kind, minute, window_start, window_end, scheduled_at,
+             captured_at, missed, signal, model_version, direction, official_result,
+             official_direction, p_up_baseline)
+          VALUES
+            ('CI-CANON-1', 'BTC', 'prediction', 3, '2026-11-26T12:00:00Z', '2026-11-26T12:15:00Z', '2026-11-26T12:03:00Z', '2026-11-26T12:03:00Z', false, 'NO BET', 'ci-model', 'UP', 'YES', 'UP', 0.8),
+            ('CI-CANON-2', 'BTC', 'prediction', 6, '2026-11-26T12:00:00Z', '2026-11-26T12:15:00Z', '2026-11-26T12:06:00Z', '2026-11-26T12:06:00Z', false, 'NO BET', 'ci-model', 'DOWN', 'NO', 'UP', 0.2),
+            ('CI-LEGACY', 'BTC', 'prediction', 5, '2026-11-26T12:00:00Z', '2026-11-26T12:15:00Z', '2026-11-26T12:05:00Z', '2026-11-26T12:05:00Z', false, 'NO BET', 'ci-model', 'UP', 'YES', 'UP', 0.8),
+            ('CI-MISSED', 'BTC', 'prediction', 9, '2026-11-26T12:00:00Z', '2026-11-26T12:15:00Z', '2026-11-26T12:09:00Z', '2026-11-26T12:09:00Z', true, 'NO BET', 'ci-model', 'UP', 'YES', 'UP', 0.8),
+            ('CI-PENDING', 'BTC', 'prediction', 12, '2026-11-26T12:00:00Z', '2026-11-26T12:15:00Z', '2026-11-26T12:12:00Z', '2026-11-26T12:12:00Z', false, 'NO BET', 'ci-model', 'UP', 'PENDING', NULL, 0.8),
+            ('CI-NO-DIR', 'BTC', 'prediction', 3, '2026-11-26T12:00:00Z', '2026-11-26T12:15:00Z', '2026-11-26T12:03:01Z', '2026-11-26T12:03:01Z', false, 'NO BET', 'ci-model', NULL, 'YES', 'UP', 0.8),
+            ('CI-BAD-OFFICIAL', 'BTC', 'prediction', 6, '2026-11-26T12:00:00Z', '2026-11-26T12:15:00Z', '2026-11-26T12:06:01Z', '2026-11-26T12:06:01Z', false, 'NO BET', 'ci-model', 'UP', 'YES', 'SIDEWAYS', 0.8),
+            ('CI-PAPER', 'BTC', 'paper', 3, '2026-11-26T12:00:00Z', '2026-11-26T12:15:00Z', '2026-11-26T12:03:02Z', '2026-11-26T12:03:02Z', false, 'NO BET', 'ci-model', 'UP', 'YES', 'UP', 0.8);
+
+          DO $$
+          DECLARE
+            stats jsonb;
+          BEGIN
+            stats := public.review_stats('2026-11-26T00:00:00Z', '2026-11-27T00:00:00Z');
+            IF stats->>'settled' <> '2' THEN
+              RAISE EXCEPTION 'expected 2 canonical eligible checkpoints, got %', stats->>'settled';
+            END IF;
+            IF stats->>'windows_settled' <> '2' THEN
+              RAISE EXCEPTION 'expected 2 canonical evaluated windows, got %', stats->>'windows_settled';
+            END IF;
+            IF jsonb_array_length(stats->'by_asset') <> 1
+               OR (stats->'by_asset'->0->>'n')::integer <> 2
+               OR (stats->'by_asset'->0->>'right_n')::integer <> 1 THEN
+              RAISE EXCEPTION 'by_asset did not exclude ineligible rows: %', stats->'by_asset';
+            END IF;
+            IF jsonb_array_length(stats->'by_model') <> 1
+               OR (stats->'by_model'->0->>'n')::integer <> 2
+               OR (stats->'by_model'->0->>'right_n')::integer <> 1 THEN
+              RAISE EXCEPTION 'by_model did not exclude ineligible rows: %', stats->'by_model';
+            END IF;
+            IF jsonb_array_length(stats->'by_regime') <> 1
+               OR (stats->'by_regime'->0->>'n')::integer <> 2 THEN
+              RAISE EXCEPTION 'by_regime did not exclude ineligible rows: %', stats->'by_regime';
+            END IF;
+          END;
+          $$;
+          ROLLBACK;
           SQL
       - name: Run unit tests
         run: bun run test
