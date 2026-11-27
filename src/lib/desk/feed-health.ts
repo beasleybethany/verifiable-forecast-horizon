@@ -35,7 +35,7 @@ export function isFreshCriticalFeed(
 ): boolean {
   return Number.isFinite(feed.ageMs) &&
     feed.ageMs >= 0 &&
-    feed.ageMs < maxAgeMs &&
+    feed.ageMs <= maxAgeMs &&
     feed.latencyMs !== null &&
     Number.isFinite(feed.latencyMs) &&
     feed.latencyMs >= 0 &&
