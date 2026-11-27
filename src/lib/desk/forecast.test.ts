@@ -17,7 +17,15 @@ const bars: Bar[] = Array.from({ length: 120 }, (_, i) => {
   const c = 65000 * (1 + 0.0004 * Math.sin(i));
   return { t: now - (120 - i) * 60000, o: c, h: c * 1.0002, l: c * 0.9998, c, v: 10 + (i % 5) };
 });
-const live: LiveInput = { healthy: true, median: 65000, feedsLive: 3, spreadPct: 0.01, bars };
+const live: LiveInput = {
+  healthy: true, median: 65000, feedsLive: 3, spreadPct: 0.01,
+  feedList: [
+    { name: "coinbase", ageSec: 0.5, critical: true },
+    { name: "kraken", ageSec: 0.8, critical: true },
+    { name: "bitstamp", ageSec: 1.1, critical: false },
+  ],
+  bars,
+};
 // Neutral validated model (all weights 0) so P(UP) = 0.5 and only the gates decide the call.
 const D = 32;
 const guards: Guards = {
@@ -122,8 +130,14 @@ describe("research rules v2", () => {
     expect(f.signal).toBe("NO SIGNAL");
     expect(f.gate).toBe("feed");
   });
-  it("forces NO SIGNAL when a critical server feed is missing", () => {
-    const f = run({ live: { ...live, feedList: [{ name: "Coinbase", ageSec: 0.2, critical: true }, { name: "Kraken", ageSec: Number.POSITIVE_INFINITY, critical: true }] } });
+  it("forces NO SIGNAL when a critical feed is absent from the feed list", () => {
+    const f = run({ live: { ...live, feedsLive: 2, feedList: [{ name: "coinbase", ageSec: 0.2, critical: true }, { name: "bitstamp", ageSec: 0.5, critical: false }] } });
+    expect(f.quality).toBe("LOW");
+    expect(f.signal).toBe("NO SIGNAL");
+    expect(f.gate).toBe("feed");
+  });
+  it("forces NO SIGNAL when critical feed age is invalid", () => {
+    const f = run({ live: { ...live, feedList: [{ name: "coinbase", ageSec: 0.2, critical: true }, { name: "kraken", ageSec: Number.POSITIVE_INFINITY, critical: true }] } });
     expect(f.quality).toBe("LOW");
     expect(f.signal).toBe("NO SIGNAL");
     expect(f.gate).toBe("feed");
