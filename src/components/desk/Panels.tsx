@@ -148,6 +148,11 @@ export function MarketSizingCard(props: {
       <div className={cn("desk-num text-lg font-semibold", f.netEdge == null ? "" : f.netEdge >= 0.065 ? "text-up" : f.netEdge < 0 ? "text-dn" : "text-wa")}>
         {f.netEdge == null || !f.modelValidated || f.gate === "validation" ? "—" : `${fmtPct(f.netEdge * 100, 1, true)} ${f.side ?? ""}`}
       </div>
+      {(f.netEdge == null || !f.modelValidated || f.gate === "validation") && (
+        <p className="mt-1 text-[11px] leading-relaxed text-muted-foreground">
+          Edge unavailable: {f.reason}
+        </p>
+      )}
       <div className="desk-num text-[11px] text-muted-foreground">
         fee {fmtCents(f.side === "NO" ? f.noFee : f.yesFee)} · buffer {fmtCents(f.extraCost)}
         {contracts > 0 && ` · paper size ${contracts} @ ${fmtCents(cost)}`}
