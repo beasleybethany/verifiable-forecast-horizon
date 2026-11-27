@@ -110,6 +110,7 @@ describe("track-record summary", () => {
       row({ kind: "paper", signal: "ENTER YES", side: "YES", entry_price: 0.5, fees: 0.03, net_pnl: 0.4 }),
       row({ signal: "NO SIGNAL", side: "NO", entry_price: 0.5, fees: 0.03, net_pnl: -0.6 }),
       row({ signal: "ENTER YES", side: "YES", entry_price: null, fees: 0.03, net_pnl: -0.6 }),
+      row({ signal: "ENTER NO", side: "NO", entry_price: 0.5, fees: 0.03, net_pnl: -0.6 }),
       row({ signal: "ENTER NO", side: "YES", entry_price: 0.5, fees: 0.03, net_pnl: -0.6 }),
     ]);
     expect(result.trades).toBe(1);
