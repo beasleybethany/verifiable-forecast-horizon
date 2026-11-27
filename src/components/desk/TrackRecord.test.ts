@@ -103,6 +103,20 @@ describe("track-record summary", () => {
     expect(result.paper).toBeCloseTo(-0.6);
   });
 
+  it("excludes legacy non-canonical minute marks from checkpoint accuracy and windows", () => {
+    const result = summarize([
+      row({ minute: 3 }),
+      row({ ticker: "KXBTC15M-LEGACY-5", minute: 5 }),
+      row({ ticker: "KXBTC15M-LEGACY-7", minute: 7 }),
+      row({ ticker: "KXBTC15M-LEGACY-11", minute: 11 }),
+      row({ ticker: "KXBTC15M-LEGACY-13", minute: 13 }),
+    ]);
+    expect(result.scored).toBe(1);
+    expect(result.right).toBe(1);
+    expect(result.checkpointAccuracy).toBe(1);
+    expect(result.windows).toBe(1);
+  });
+
   it("shows no paper-trade win rate when no trade has settled", () => {
     const result = summarize([row()]);
     expect(result.trades).toBe(0);
