@@ -68,7 +68,7 @@ export function median(xs: number[]): number | null {
   return s.length % 2 ? (s[m] ?? null) : ((s[m - 1] ?? 0) + (s[m] ?? 0)) / 2;
 }
 
-export interface Evidence { live: LiveInput; quotes: SpotQuote[]; failed: string[]; filled: number; disagreementPct: number | null; score: number; observedAt: number }
+export interface Evidence { live: LiveInput; quotes: SpotQuote[]; failed: string[]; filled: number; disagreementPct: number | null; score: number; observedAt: number; barError: string | null }
 
 /**
  * Treat REST round-trip latency as a conservative freshness proxy. The providers'
@@ -96,11 +96,18 @@ export function spotFeedList(
 
 /** Server-side evidence for one crypto asset at a checkpoint: 3-exchange composite + Kraken closed bars. */
 export async function serverEvidence(asset: AssetConfig, now: number): Promise<Evidence> {
-  const [spot, kb] = await Promise.all([restSpot(asset), krakenBars(asset, now).catch(() => ({ bars: [] as Bar[], current: null, filled: 0 }))]);
+  const [spot, barsResult] = await Promise.all([
+    restSpot(asset),
+    krakenBars(asset, now).then(
+      (value) => ({ value, error: null as string | null }),
+      (error: unknown) => ({ value: { bars: [] as Bar[], current: null, filled: 0 }, error: error instanceof Error ? error.message : String(error) }),
+    ),
+  ]);
+  const kb = barsResult.value;
   const vals = spot.quotes.map((q) => q.price);
   const med = median(vals);
   const disagreementPct = med && vals.length > 1 ? ((Math.max(...vals) - Math.min(...vals)) / med) * 100 : null;
-  const score = Math.max(0, Math.min(100, 100 - spot.failed.length * 25 - Math.min(30, kb.filled * 3) - Math.min(30, (disagreementPct ?? 0) * 100) - (kb.bars.length < 61 ? 40 : 0)));
+  const score = Math.max(0, Math.min(100, 100 - spot.failed.length * 25 - (barsResult.error ? 40 : 0) - Math.min(30, kb.filled * 3) - Math.min(30, (disagreementPct ?? 0) * 100) - (kb.bars.length < 61 ? 40 : 0)));
   return {
     observedAt: Date.now(), // Actual completion time of the exchange evidence requests, not the scheduled mark time.
     live: { healthy: spot.quotes.length >= 2 && med != null, median: med, feedsLive: spot.quotes.length, spreadPct: disagreementPct, feedList: spotFeedList(asset, spot.quotes), bars: kb.bars },
@@ -109,5 +116,6 @@ export async function serverEvidence(asset: AssetConfig, now: number): Promise<E
     filled: kb.filled,
     disagreementPct,
     score,
+    barError: barsResult.error,
   };
 }
