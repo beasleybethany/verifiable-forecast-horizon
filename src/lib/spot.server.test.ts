@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { spotFeedList } from "./spot.server";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { krakenBarsResult, spotFeedList } from "./spot.server";
 
 describe("server spot-feed freshness", () => {
   const asset = { coinbase: "BTC-USD", krakenRest: "XBTUSD", bitstamp: "btcusd" };
@@ -27,5 +27,21 @@ describe("server spot-feed freshness", () => {
       ageSec: Number.POSITIVE_INFINITY,
       critical: true,
     });
+  });
+});
+
+describe("Kraken candle capture diagnostics", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("preserves HTTP failure details instead of silently returning empty bars", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: false, status: 503 }));
+    const result = await krakenBarsResult({ krakenRest: "XBTUSD" } as never, Date.UTC(2026, 10, 27));
+    expect(result.value.bars).toEqual([]);
+    expect(result.error).toContain("HTTP 503");
+  });
+
+  it("returns no error when Kraken candles are not configured", async () => {
+    const result = await krakenBarsResult({ krakenRest: null } as never, Date.UTC(2026, 10, 27));
+    expect(result).toEqual({ value: { bars: [], current: null, filled: 0 }, error: null });
   });
 });
