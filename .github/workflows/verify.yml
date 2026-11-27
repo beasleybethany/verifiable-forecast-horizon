@@ -47,8 +47,7 @@ jobs:
         env:
           PGPASSWORD: postgres
         run: |
-          psql -h 127.0.0.1 -U postgres -d forecast_ci -v ON_ERROR_STOP=1 \\
-            -c "CREATE ROLE anon; CREATE ROLE authenticated; CREATE ROLE service_role BYPASSRLS;"
+          psql -h 127.0.0.1 -U postgres -d forecast_ci -v ON_ERROR_STOP=1 -c "CREATE ROLE anon; CREATE ROLE authenticated; CREATE ROLE service_role BYPASSRLS;"
           for migration in drizzle/migrations/*.sql; do
             echo "Applying $migration"
             psql -h 127.0.0.1 -U postgres -d forecast_ci -v ON_ERROR_STOP=1 -f "$migration"
