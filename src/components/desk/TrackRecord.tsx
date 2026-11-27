@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import type { Tables } from "@/integrations/supabase/types";
 import { fmtEt } from "@/lib/desk/format";
+import { MARKS } from "@/lib/desk/forecast";
 import { cn } from "@/lib/utils";
 
 export type RecordRow = Tables<"records">;
@@ -15,6 +16,7 @@ export function summarize(rows: RecordRow[]) {
   // missed captures, pending settlements, or duplicate records for the same mark.
   const settled = rows.filter((r) =>
     r.kind === "prediction" &&
+    MARKS.includes(r.minute as (typeof MARKS)[number]) &&
     !r.missed &&
     (r.official_result === "YES" || r.official_result === "NO") &&
     (r.direction === "UP" || r.direction === "DOWN") &&
