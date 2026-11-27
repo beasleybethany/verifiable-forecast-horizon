@@ -34,9 +34,9 @@ jobs:
           else
             echo "No changed JavaScript or TypeScript files to lint."
           fi
+      - name: Production build
+        run: bun run build
       - name: Typecheck
         run: bunx tsc --noEmit
       - name: Unit tests
         run: bun run test
-      - name: Production build
-        run: bun run build
