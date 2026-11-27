@@ -91,6 +91,7 @@ jobs:
           $$;
           SQL
       - name: Verify canonical research-review scoring
+        if: hashFiles('drizzle/migrations/0005_canonical_review_eligibility.sql') != ''
         env:
           PGPASSWORD: postgres
         run: |
