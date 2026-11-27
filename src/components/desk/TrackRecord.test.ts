@@ -65,11 +65,35 @@ describe("track-record summary", () => {
   });
 
 
+  it("keeps checkpoint accuracy separate from the number of evaluated windows", () => {
+    const rows: RecordRow[] = [];
+    // 20 windows with three checkpoints and 45 windows with two checkpoints = 150.
+    for (let window = 0; window < 65; window += 1) {
+      const checkpoints = window < 20 ? [3, 6, 9] : [3, 6];
+      for (const minute of checkpoints) {
+        const index = rows.length;
+        rows.push(row({
+          ticker: `KXBTC15M-WINDOW-${window}`,
+          minute,
+          direction: index < 117 ? "UP" : "DOWN",
+          official_direction: "UP",
+          captured_at: `2026-11-26T12:${String(minute).padStart(2, "0")}:00.000Z`,
+        }));
+      }
+    }
+    const result = summarize(rows);
+    expect(result.scored).toBe(150);
+    expect(result.right).toBe(117);
+    expect(result.checkpointAccuracy).toBeCloseTo(0.78);
+    expect(result.windows).toBe(65);
+    expect(result.tradeWinRate).toBeNull();
+  });
+
   it("excludes legacy noncanonical checkpoint minutes from accuracy and window counts", () => {
     const result = summarize([
       row({ minute: 3 }),
-      row({ minute: 11, direction: "DOWN", official_direction: "UP", side: "YES", net_pnl: 0.4 }),
-      row({ ticker: "KXBTC15M-LEGACY", minute: 13, direction: "DOWN", official_direction: "DOWN", side: "NO", net_pnl: -0.2 }),
+      row({ minute: 11, signal: "ENTER YES", side: "YES", entry_price: 0.55, fees: 0.03, net_pnl: 0.4 }),
+      row({ ticker: "KXBTC15M-LEGACY", minute: 13, direction: "DOWN", official_direction: "DOWN", signal: "ENTER NO", side: "NO", entry_price: 0.55, fees: 0.03, net_pnl: -0.2 }),
     ]);
     expect(result.scored).toBe(1);
     expect(result.right).toBe(1);
@@ -119,6 +143,19 @@ describe("track-record summary", () => {
     expect(result.tradeWins).toBe(0);
     expect(result.tradeWinRate).toBe(0);
     expect(result.paper).toBeCloseTo(-0.6);
+  });
+
+  it("excludes missed paper checkpoints and deduplicates the latest settled row per contract and minute", () => {
+    const result = summarize([
+      row({ ticker: "KXBTC15M-DUP", signal: "ENTER YES", side: "YES", entry_price: 0.55, fees: 0.03, net_pnl: 0.42, captured_at: "2026-11-26T12:03:00.000Z" }),
+      row({ ticker: "KXBTC15M-DUP", signal: "ENTER YES", side: "YES", entry_price: 0.55, fees: 0.03, net_pnl: -0.58, captured_at: "2026-11-26T12:03:02.000Z" }),
+      row({ ticker: "KXBTC15M-MISSED", missed: true, signal: "ENTER NO", side: "NO", entry_price: 0.55, fees: 0.03, net_pnl: 0.42 }),
+      row({ ticker: "KXBTC15M-OTHER-MARK", minute: 5, signal: "ENTER YES", side: "YES", entry_price: 0.55, fees: 0.03, net_pnl: 0.42 }),
+    ]);
+    expect(result.trades).toBe(1);
+    expect(result.tradeWins).toBe(0);
+    expect(result.tradeWinRate).toBe(0);
+    expect(result.paper).toBeCloseTo(-0.58);
   });
 
   it("shows no paper-trade win rate when no trade has settled", () => {
