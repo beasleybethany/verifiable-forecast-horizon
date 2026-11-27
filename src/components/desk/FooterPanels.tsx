@@ -37,6 +37,27 @@ export function FooterPanels({ state, spot, feeds, clockOffset, retry, lastError
           {open ? "Hide diagnostics" : "Show diagnostics"}
         </button>
         <p className="mt-2 text-[11px] text-muted-foreground">Raw state, feed latencies and incidents. API secrets are never sent to the browser.</p>
+        <div className="mt-3 space-y-2 border-t border-border pt-2">
+          <div className="desk-label">Spot feed freshness</div>
+          {feeds.map((feed) => {
+            const source = spot?.sources.find((item) => item.source === feed.source);
+            const age = source ? Math.max(0, source.ageMs) / 1000 : null;
+            return (
+              <div key={feed.source} className="flex items-center justify-between gap-2 text-[11px]">
+                <span className="capitalize text-foreground">{feed.source}</span>
+                <span className="text-right text-muted-foreground">
+                  {source == null
+                    ? "No exchange event received"
+                    : source.live
+                      ? `Fresh · ${age!.toFixed(1)}s · ${source.latencyMs == null ? "latency unavailable" : `${source.latencyMs}ms latency`}`
+                      : `Stale · ${age!.toFixed(1)}s · ${source.latencyMs == null ? "latency unavailable" : `${source.latencyMs}ms latency`}`}
+                  <span className="ml-1">· socket {feed.connected ? "connected" : "disconnected"}</span>
+                </span>
+              </div>
+            );
+          })}
+          <p className="text-[10px] leading-relaxed text-muted-foreground">Freshness uses exchange-event age and receive latency. A connected socket alone does not mean its market data is fresh. Feed values update continuously.</p>
+        </div>
       </div>
       {open && (
         <pre className="desk-card desk-num max-h-96 overflow-auto text-[11px] leading-snug md:col-span-3">{JSON.stringify(diag, null, 2)}</pre>
