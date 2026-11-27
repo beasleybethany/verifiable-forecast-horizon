@@ -65,6 +65,30 @@ describe("track-record summary", () => {
   });
 
 
+  it("keeps checkpoint accuracy separate from the number of evaluated windows", () => {
+    const rows: RecordRow[] = [];
+    // 20 windows with three checkpoints and 45 windows with two checkpoints = 150.
+    for (let window = 0; window < 65; window += 1) {
+      const checkpoints = window < 20 ? [3, 6, 9] : [3, 6];
+      for (const minute of checkpoints) {
+        const index = rows.length;
+        rows.push(row({
+          ticker: `KXBTC15M-WINDOW-${window}`,
+          minute,
+          direction: index < 117 ? "UP" : "DOWN",
+          official_direction: "UP",
+          captured_at: `2026-11-26T12:${String(minute).padStart(2, "0")}:00.000Z`,
+        }));
+      }
+    }
+    const result = summarize(rows);
+    expect(result.scored).toBe(150);
+    expect(result.right).toBe(117);
+    expect(result.checkpointAccuracy).toBeCloseTo(0.78);
+    expect(result.windows).toBe(65);
+    expect(result.tradeWinRate).toBeNull();
+  });
+
   it("excludes legacy noncanonical checkpoint minutes from accuracy and window counts", () => {
     const result = summarize([
       row({ minute: 3 }),
