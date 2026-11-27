@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { NO_GUARDS, forecast, type Guards } from "./forecast";
 import type { MarketView } from "./types";
-import { isEligibleTelegramSignal } from "./telegram.server";
+import { formatTelegramAlertMessage, isEligibleTelegramSignal } from "./telegram.server";
 
 const market = (asset = "BTC", mappingVerified = true, fetchedAt = Date.now()) => ({
   asset,
@@ -67,5 +67,32 @@ describe("Telegram alert safety gate", () => {
     expect(isEligibleTelegramSignal(market("BTC", true, observedAt - 3_999), result(), guards(), observedAt)).toBe(true);
     expect(isEligibleTelegramSignal(market("BTC", true, observedAt - 4_001), result(), guards(), observedAt)).toBe(false);
     expect(isEligibleTelegramSignal(market("BTC", true, observedAt + 1), result(), guards(), observedAt)).toBe(false);
+  });
+});
+
+describe("Telegram alert message formatter", () => {
+  it("includes the contract, direction, edge, UTC timestamps, and paper-only disclaimer", () => {
+    const marketView = { asset: "BTC", ticker: "KXBTC-TEST", windowEnd: Date.UTC(2026, 10, 27, 12, 15) };
+    const observedAt = Date.UTC(2026, 10, 27, 12, 3);
+    expect(formatTelegramAlertMessage(
+      marketView as Pick<MarketView, "asset" | "ticker" | "windowEnd">,
+      { signal: "ENTER YES", netEdge: 0.07 } as Pick<ReturnType<typeof forecast>, "signal" | "netEdge">,
+      observedAt,
+    )).toBe([
+      "KALSHI RESEARCH SIGNAL — BTC",
+      "KXBTC-TEST",
+      "ENTER YES · net edge +7.0%",
+      "Window closes: 2026-11-27T12:15:00.000Z",
+      "Observed: 2026-11-27T12:03:00.000Z",
+      "PAPER / RESEARCH ONLY — no order placed.",
+    ].join("\n"));
+  });
+
+  it("marks a missing edge as unavailable rather than inventing a value", () => {
+    expect(formatTelegramAlertMessage(
+      { asset: "BTC", ticker: "KXBTC-TEST", windowEnd: 0 },
+      { signal: "NO EDGE", netEdge: null } as Pick<ReturnType<typeof forecast>, "signal" | "netEdge">,
+      0,
+    )).toContain("NO EDGE · net edge unavailable");
   });
 });
