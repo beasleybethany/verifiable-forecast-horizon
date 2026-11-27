@@ -37,9 +37,14 @@ export async function recordCheckpoints(admin: Admin, views: MarketView[], now: 
   for (const v of candidates) {
     const e = ev.get(v.asset);
     if (e) {
-      dq.push({ asset: v.asset, at: iso(e.observedAt), providers: e.quotes.map((q) => ({ ...q, devPct: e.live.median ? ((q.price - e.live.median) / e.live.median) * 100 : null })).concat(e.failed.map((s) => ({ source: s, price: null, latencyMs: null, devPct: null })) as never), disagreement_pct: e.disagreementPct, missing_candles_60: e.filled, score: e.score });
+      dq.push({ asset: v.asset, at: iso(e.observedAt), providers: e.quotes.map((q) => ({ ...q, devPct: e.live.median ? ((q.price - e.live.median) / e.live.median) * 100 : null })).concat(e.failed.map((s) => ({ source: s, price: null, latencyMs: null, devPct: null })) as never), disagreement_pct: e.disagreementPct, missing_candles_60: e.filled, score: e.score, details: e.barError ? { kraken_ohlc_error: e.barError } : null });
       for (const s of ["coinbase", "kraken", "bitstamp"]) {
         checks.push({ fingerprint: `provider:${s}:${v.asset}`, ok: !e.failed.includes(s), category: "provider_drop", severity: "low", asset: v.asset, message: `${s} REST quote failed for ${v.asset}`, repair: "Retried automatically at the next checkpoint", evidence: { at: iso(e.observedAt), quotes: e.quotes.length } });
+      }
+      if (e.barError) {
+        checks.push({ fingerprint: `provider:kraken_ohlc:${v.asset}`, ok: false, category: "provider_drop", severity: "low", asset: v.asset,
+          message: `Kraken OHLC candles failed for ${v.asset}: ${e.barError}`, repair: "Retried automatically at the next checkpoint",
+          evidence: { at: iso(e.observedAt), candleCount: e.live.bars.length } });
       }
     }
     const capturedAt = e?.observedAt ?? Date.now();
