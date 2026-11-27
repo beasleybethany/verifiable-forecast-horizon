@@ -94,11 +94,11 @@ describe("track-record summary", () => {
     expect(result.windows).toBe(0);
   });
 
-  it("calculates paper-trade win rate only from officially settled rows with PnL", () => {
+  it("calculates paper-trade win rate only from officially settled ENTER positions with complete position data", () => {
     const result = summarize([
-      row({ side: "YES", net_pnl: 0.42 }),
-      row({ ticker: "KXBTC15M-LOSS", direction: "DOWN", side: "NO", net_pnl: -0.58 }),
-      row({ ticker: "KXBTC15M-PENDING", side: "YES", official_result: "PENDING", net_pnl: null }),
+      row({ signal: "ENTER YES", side: "YES", entry_price: 0.55, fees: 0.03, net_pnl: 0.42 }),
+      row({ ticker: "KXBTC15M-LOSS", direction: "DOWN", signal: "ENTER NO", side: "NO", entry_price: 0.55, fees: 0.03, net_pnl: -0.58 }),
+      row({ ticker: "KXBTC15M-PENDING", signal: "ENTER YES", side: "YES", entry_price: 0.55, fees: 0.03, official_result: "PENDING", net_pnl: null }),
     ]);
     expect(result.trades).toBe(2);
     expect(result.tradeWins).toBe(1);
@@ -106,11 +106,14 @@ describe("track-record summary", () => {
     expect(result.paper).toBeCloseTo(-0.16);
   });
 
-  it("excludes settled rows without a recorded position or outside prediction records", () => {
+  it("excludes settled rows without a complete matching ENTER position", () => {
     const result = summarize([
       row({ net_pnl: 0.5 }), // no side: not a position
-      row({ kind: "paper", side: "YES", net_pnl: 0.4 }),
-      row({ side: "NO", net_pnl: -0.6 }),
+      row({ kind: "paper", signal: "ENTER YES", side: "YES", entry_price: 0.5, fees: 0.03, net_pnl: 0.4 }),
+      row({ signal: "NO SIGNAL", side: "NO", entry_price: 0.5, fees: 0.03, net_pnl: -0.6 }),
+      row({ signal: "ENTER YES", side: "YES", entry_price: null, fees: 0.03, net_pnl: -0.6 }),
+      row({ signal: "ENTER NO", side: "NO", entry_price: 0.5, fees: 0.03, net_pnl: -0.6 }),
+      row({ signal: "ENTER NO", side: "YES", entry_price: 0.5, fees: 0.03, net_pnl: -0.6 }),
     ]);
     expect(result.trades).toBe(1);
     expect(result.tradeWins).toBe(0);

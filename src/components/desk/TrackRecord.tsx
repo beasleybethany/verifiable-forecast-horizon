@@ -31,10 +31,17 @@ export function summarize(rows: RecordRow[]) {
   const scored = [...checkpoints.values()];
   const right = scored.filter((r) => r.direction === r.official_direction).length;
   const windows = new Set(scored.map((r) => r.ticker)).size;
+  // A paper trade exists only when the checkpoint actually recorded an ENTER
+  // signal and a complete position (side, entry price and fees). The settlement
+  // writer only computes net_pnl for that complete position; mirror that contract
+  // here so legacy or malformed rows cannot inflate the trade denominator.
   const tradeRows = rows.filter((r) =>
     r.kind === "prediction" &&
-    MARKS.includes(r.minute as (typeof MARKS)[number]) &&
-    (r.side === "YES" || r.side === "NO") &&
+    ((r.signal === "ENTER YES" && r.side === "YES") || (r.signal === "ENTER NO" && r.side === "NO")) &&
+    r.entry_price != null &&
+    Number.isFinite(r.entry_price) &&
+    r.fees != null &&
+    Number.isFinite(r.fees) &&
     r.net_pnl != null &&
     Number.isFinite(r.net_pnl) &&
     (r.official_result === "YES" || r.official_result === "NO"),
