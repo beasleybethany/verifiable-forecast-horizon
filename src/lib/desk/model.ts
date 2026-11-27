@@ -28,6 +28,24 @@ export interface ModelParams {
   regime: { sigma: [number, number]; vol30: [number, number] };
 }
 
+/** Stored JSON is untrusted even when marked validated. */
+export function isUsableModelParams(value: unknown, dim: number): value is ModelParams {
+  if (!value || typeof value !== "object" || !Number.isInteger(dim) || dim <= 0) return false;
+  const p = value as Partial<ModelParams>;
+  const vector = (v: unknown, n: number): v is number[] =>
+    Array.isArray(v) && v.length === n && Array.from(v).every((x) => typeof x === "number" && Number.isFinite(x));
+  const ordered = (v: number[]) => v.every((x, i) => i === 0 || x >= v[i - 1]!);
+  if (p.featureVersion !== FEATURE_VERSION || !vector(p.mean, dim) || !vector(p.std, dim) ||
+      !vector(p.w, dim) || p.std.some((x) => x <= 0) || !Number.isFinite(p.b)) return false;
+  const iso = p.iso;
+  // Empty calibration arrays are explicitly produced by trainModel; missing arrays are not equivalent.
+  if (!iso || !Array.isArray(iso.x) || !vector(iso.x, iso.x.length) || !vector(iso.y, iso.x.length) ||
+      !ordered(iso.x) || !ordered(iso.y) || [...iso.x, ...iso.y].some((x) => x < 0 || x > 1)) return false;
+  const bands = p.regime;
+  return !!bands && vector(bands.sigma, 2) && vector(bands.vol30, 2) &&
+    ordered(bands.sigma) && ordered(bands.vol30) && bands.sigma[0]! >= 0 && bands.vol30[0]! >= 0;
+}
+
 export const sigmoid = (s: number) => (s >= 0 ? 1 / (1 + Math.exp(-s)) : Math.exp(s) / (1 + Math.exp(s)));
 const PMIN = 0.005;
 const clampP = (p: number) => Math.min(1 - PMIN, Math.max(PMIN, p));
