@@ -4,7 +4,7 @@ import { AUTH_LABEL, type KalshiAuthStatus } from "@/lib/desk/auth-status";
 import type { StreamStatus } from "@/hooks/useBackendStream";
 import { cn } from "@/lib/utils";
 
-const STATUS_TEXT: Record<StreamStatus, string> = { connecting: "Connecting…", healthy: "Healthy", stale: "Stale" };
+const STATUS_TEXT: Record<StreamStatus, string> = { connecting: "Backend connecting…", healthy: "Backend live", stale: "Backend stale" };
 
 export function DeskHeader(props: {
   asset: AssetId;
@@ -38,6 +38,8 @@ export function DeskHeader(props: {
           </span>
           <span
             role="status"
+            title="Backend snapshot polling status only; spot-feed health and live-feed count are shown separately."
+            aria-label={`Backend status: ${STATUS_TEXT[status]}`}
             className={cn(
               "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs",
               status === "healthy" ? "border-up/40 text-up" : status === "stale" ? "border-dn/40 text-dn" : "border-wa/40 text-wa",
