@@ -1,7 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 
-const Msg = z.object({ role: z.enum(["user", "assistant"]), content: z.string().min(1).max(2000) });
+const Msg = z.object({ role: z.literal("user"), content: z.string().min(1).max(2000) });
 
 export const askDeskAssistant = createServerFn({ method: "POST" })
   .inputValidator((d) => z.object({ messages: z.array(Msg).min(1).max(50) }).refine((x) => x.messages[x.messages.length - 1]?.role === "user", "last message must be from the user").parse(d))
