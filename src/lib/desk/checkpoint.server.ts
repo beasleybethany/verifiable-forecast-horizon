@@ -1,4 +1,4 @@
-// Records checkpoint predictions server-side at 3,5,6,7,9,11,12,13 minutes with full evidence.
+// Records checkpoint predictions server-side at the documented 3, 6, 9 and 12 minute marks with full evidence.
 import { getAsset } from "./assets";
 import { DEFAULT_CONFIG, MARKS, dueMark, dueMarksForCapture, forecast, hasFreshMarketQuote, type Guards } from "./forecast";
 import type { MarketView } from "./types";

@@ -5,7 +5,7 @@ import { contributions, predict, regimeOf, type ModelParams } from "./model";
 
 export { normCdf };
 export const BASELINE_VERSION = "baseline-gauss";
-export const MARKS = [3, 5, 6, 7, 9, 11, 12, 13] as const;
+export const MARKS = [3, 6, 9, 12] as const;
 export type Mark = (typeof MARKS)[number];
 export type Signal = "NO SIGNAL" | "NO EDGE" | "ENTER YES" | "ENTER NO";
 export type Direction = "UP" | "DOWN";

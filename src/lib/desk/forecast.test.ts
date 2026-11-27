@@ -78,18 +78,22 @@ describe("market quote freshness", () => {
 });
 
 describe("checkpoints", () => {
-  it("captures at 3, 5, 6, 7, 9, 11, 12 and 13 minutes with a 5000ms grace", () => {
-    expect([...MARKS]).toEqual([3, 5, 6, 7, 9, 11, 12, 13]);
+  it("uses only the documented 3, 6, 9 and 12 minute checkpoints", () => {
+    expect([...MARKS]).toEqual([3, 6, 9, 12]);
     const start = market.windowStart;
-    expect(dueMark(start, 3, start + 3 * 60000 - 1)).toBeNull();
-    expect(dueMark(start, 3, start + 3 * 60000 + 5000)?.missed).toBe(false);
-    expect(dueMark(start, 3, start + 3 * 60000 + 5001)?.missed).toBe(true);
+    for (const minute of MARKS) {
+      const scheduledAt = start + minute * 60000;
+      expect(dueMark(start, minute, scheduledAt - 1)).toBeNull();
+      expect(dueMark(start, minute, scheduledAt)?.missed).toBe(false);
+      expect(dueMark(start, minute, scheduledAt + 5000)?.missed).toBe(false);
+      expect(dueMark(start, minute, scheduledAt + 5001)?.missed).toBe(true);
+    }
   });
   it("does not reuse pre-mark evidence for a checkpoint that becomes due during collection", () => {
     const start = market.windowStart;
     const started = start + 3 * 60000 + 100;
     const captured = start + 5 * 60000 + 200;
-    const marks = dueMarksForCapture(start, [3, 5], started, captured);
+    const marks = dueMarksForCapture(start, [3, 6], started, captured);
     expect(marks.map((mark) => mark.minute)).toEqual([3]);
     expect(marks[0]?.missed).toBe(true);
   });
