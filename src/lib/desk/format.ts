@@ -8,8 +8,11 @@ export const fmtClock = (ms: number) => {
   const s = Math.max(0, Math.floor(ms / 1000));
   return `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
 };
+
+// Kept as fmtEt for existing imports; the desk's display timezone is Biloxi, Mississippi (Central Time).
+// This formats presentation only. All market timestamps and countdown arithmetic remain UTC/epoch based.
 export const fmtEt = (ms: number) =>
-  new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour: "numeric", minute: "2-digit" }).format(ms);
+  new Intl.DateTimeFormat("en-US", { timeZone: "America/Chicago", hour: "numeric", minute: "2-digit" }).format(ms);
 
 export type Phase = "Warmup 0–3m" | "Active" | "Target Window 3–5m left" | "Settlement Lock <60s" | "Closed";
 export function windowPhase(start: number, end: number, now: number): Phase {
