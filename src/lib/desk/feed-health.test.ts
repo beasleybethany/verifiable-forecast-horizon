@@ -1,5 +1,19 @@
 import { describe, expect, it } from "vitest";
-import { classifyFeedHealth } from "./feed-health";
+import { classifyFeedHealth, isCriticalFeedFresh } from "./feed-health";
+
+describe("critical feed freshness", () => {
+  it("accepts fresh ages through the four-second boundary", () => {
+    expect(isCriticalFeedFresh(0)).toBe(true);
+    expect(isCriticalFeedFresh(3999)).toBe(true);
+    expect(isCriticalFeedFresh(4000)).toBe(true);
+  });
+
+  it("rejects stale, future-dated, and invalid ages", () => {
+    for (const age of [4001, -1, Number.NaN, Number.POSITIVE_INFINITY]) {
+      expect(isCriticalFeedFresh(age)).toBe(false);
+    }
+  });
+});
 
 describe("feed health display classification", () => {
   it("labels a complete healthy feed set healthy", () => {

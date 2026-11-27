@@ -1,3 +1,5 @@
+import { CRITICAL_FEED_MAX_AGE_SEC } from "./forecast";
+
 export type FeedHealth = "healthy" | "degraded" | "unavailable";
 
 export interface FeedHealthInput {
@@ -7,6 +9,11 @@ export interface FeedHealthInput {
 }
 
 const UNAVAILABLE = { status: "unavailable", label: "Unavailable" } as const;
+
+/** Critical exchange feeds must meet the same freshness bound used by forecast quality. */
+export function isCriticalFeedFresh(ageMs: number): boolean {
+  return Number.isFinite(ageMs) && ageMs >= 0 && ageMs <= CRITICAL_FEED_MAX_AGE_SEC * 1000;
+}
 
 /** Display status is deliberately stricter than the model's minimum usable-feed gate. */
 export function classifyFeedHealth(spot: FeedHealthInput | null | undefined): { status: FeedHealth; label: string } {
