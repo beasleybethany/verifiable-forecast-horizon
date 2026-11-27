@@ -1,4 +1,4 @@
-import { FEATURE_NAMES } from "./features";
+import { FEATURE_NAMES, FEATURE_VERSION } from "./features";
 import { describe, expect, it } from "vitest";
 import { DEFAULT_CONFIG, MARKS, NO_GUARDS, dueMark, dueMarksForCapture, ev, forecast, hasFreshMarketQuote, kalshiTakerFee, verifyRules, type Guards, type LiveInput, type MarketInput } from "./forecast";
 import type { Bar } from "./features";
@@ -32,7 +32,7 @@ const D = FEATURE_NAMES.length;
 const guards: Guards = {
   ...NO_GUARDS, feeVerified: true, modelNote: "test",
   model: { id: "m1", version: "test", status: "current_production", validated: true, brier: 0.24,
-    params: { featureVersion: "test", mean: Array(D).fill(0), std: Array(D).fill(1), w: Array(D).fill(0), b: 0, iso: { x: [], y: [] }, regime: { sigma: [0, 1], vol30: [0, 1] } } as never },
+    params: { featureVersion: FEATURE_VERSION, featureNames: [...FEATURE_NAMES], mean: Array(D).fill(0), std: Array(D).fill(1), w: Array(D).fill(0), b: 0, iso: { x: [0, 1], y: [0, 1] }, regime: { sigma: [0, 1], vol30: [0, 1] } } },
 };
 const run = (o: Partial<Parameters<typeof forecast>[0]> = {}) => forecast({ market, config: DEFAULT_CONFIG, live, guards, now, ...o });
 
@@ -162,5 +162,28 @@ describe("research rules v2", () => {
     expect(f.quality).toBe("LOW");
     expect(f.signal).toBe("NO SIGNAL");
     expect(f.gate).toBe("feed");
+  });
+});
+
+describe("stored model integrity", () => {
+  it.each([null, {}, { mean: [] }, { ...guards.model!.params, featureNames: [...FEATURE_NAMES].reverse() },
+    { ...guards.model!.params, iso: null }, { ...guards.model!.params, regime: null }])("fails closed without false model metadata", (params) => {
+    const f = run({ guards: { ...guards, model: { ...guards.model!, params: params as never } } });
+    expect(f.signal).toBe("NO SIGNAL");
+    expect(f.gate).toBe("validation");
+    expect(f.modelVersion).toBe("baseline-gauss");
+    expect(f.modelId).toBeNull();
+    expect(f.modelValidated).toBe(false);
+    expect(f.pUpCalibrated).toBeNull();
+    expect(f.contrib).toBeNull();
+    expect(f.regimeVol).toBeNull();
+    expect(f.regimeLiq).toBeNull();
+  });
+  it("reports only a model actually scored", () => {
+    const f = run();
+    expect(f.modelId).toBe("m1");
+    expect(f.modelValidated).toBe(true);
+    expect(f.pUpCalibrated).toBe(0.5);
+    expect(run({ market: null }).modelValidated).toBe(false);
   });
 });
