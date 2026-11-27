@@ -5,8 +5,7 @@ import { ASSETS, getAsset, type AssetId } from "@/lib/desk/assets";
 import { DEFAULT_CONFIG, NO_GUARDS, forecast, hasFreshMarketQuote, type ForecastResult, type LiveInput } from "@/lib/desk/forecast";
 import type { Candle, MarketView } from "@/lib/desk/types";
 import { getCandles } from "@/lib/desk.functions";
-import { supabase } from "@/integrations/supabase/client";
-import type { Tables } from "@/integrations/supabase/types";
+import { getPublicTrackRecords, getPublicDiagnostics } from "@/lib/desk-data.functions";
 import { useBackendStream } from "@/hooks/useBackendStream";
 import { useSpotFeeds, type SpotView } from "@/hooks/useSpotFeeds";
 import { DeskHeader } from "@/components/desk/DeskHeader";
@@ -147,24 +146,7 @@ function Desk() {
 
   const records = useQuery({
     queryKey: ["records"],
-    queryFn: async () => {
-      // Read oldest-first so new captures append after already-read pages instead of
-      // shifting offset pagination while the independent worker inserts new records.
-      const pageSize = 500;
-      const allRows: Tables<"records">[] = [];
-      for (let from = 0; ; from += pageSize) {
-        const { data, error } = await supabase
-          .from("records")
-          .select("*")
-          .order("captured_at", { ascending: true })
-          .order("id", { ascending: true })
-          .range(from, from + pageSize - 1);
-        if (error) throw error;
-        allRows.push(...(data ?? []));
-        if (!data || data.length < pageSize) break;
-      }
-      return allRows.reverse();
-    },
+    queryFn: () => getPublicTrackRecords(),
     // Full-history reads are heavier than the previous capped query; avoid polling
     // the entire table every ten seconds while still keeping the log reasonably fresh.
     refetchInterval: 60000,
@@ -172,13 +154,7 @@ function Desk() {
   });
   const diagnostics = useQuery({
     queryKey: ["diagnostics"],
-    queryFn: async () => {
-      const [inc, aud] = await Promise.all([
-        supabase.from("incidents").select("*").order("occurred_at", { ascending: false }).limit(20),
-        supabase.from("oracle_audit").select("id, ticker, received_at, result, rules_sha256, source_url").order("received_at", { ascending: false }).limit(10),
-      ]);
-      return { incidents: inc.data ?? [], audits: aud.data ?? [] };
-    },
+    queryFn: () => getPublicDiagnostics(),
     refetchInterval: 30000,
   });
 
@@ -199,10 +175,10 @@ function Desk() {
       </section>
       <CandleChart candles={chartCandles} reference={market?.reference ?? null} live={spots[asset]?.median ?? null} decimals={cfg.decimals} note={chartNote} />
       <ContractsTable markets={markets} forecasts={forecasts} now={now} onSelect={chooseAsset} selected={asset} />
-      <TrackRecord rows={records.data ?? []} asset={asset} onlyAsset={onlyAsset} onOnlyAsset={setOnlyAsset} clearedAt={clearedAt}
+      <TrackRecord unavailable={records.isError} rows={records.data ?? []} asset={asset} onlyAsset={onlyAsset} onOnlyAsset={setOnlyAsset} clearedAt={clearedAt}
         onClear={() => { const t = Date.now(); setClearedAt(t); localStorage.setItem("desk.clearedAt", String(t)); }} />
       <FooterPanels state={stream.state} spot={spots[asset]} feeds={feeds} clockOffset={stream.clockOffset} retry={stream.retry} lastError={stream.lastError}
-        incidents={diagnostics.data?.incidents ?? []} audits={diagnostics.data?.audits ?? []} />
+        diagnosticsUnavailable={diagnostics.isError} incidents={diagnostics.data?.incidents ?? []} audits={diagnostics.data?.audits ?? []} />
       <AssistantPanel />
     </main>
   );
