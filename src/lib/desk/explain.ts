@@ -64,7 +64,7 @@ export function buildPost(args: {
   const right = call === args.officialDirection;
   const when = args.fmtTime(args.windowEnd);
   const strike = args.strike == null ? "the target" : `$${args.strike.toLocaleString("en-US", { maximumFractionDigits: 6 })}`;
-  const settledText = `${args.asset} settled ${args.result} for the window ending ${when} ET — the official index finished ${args.officialDirection === "UP" ? "at or above" : "below"} ${strike}.`;
+  const settledText = `${args.asset} settled ${args.result} for the window ending ${when} CT — the official index finished ${args.officialDirection === "UP" ? "at or above" : "below"} ${strike}.`;
 
   let plain: string;
   if (enter) {
@@ -103,7 +103,7 @@ export function buildPost(args: {
   return {
     kind,
     outcome_class: rep.outcome_class,
-    title: `${args.asset} ${when} ET · ${outcome} · ${verb}`,
+    title: `${args.asset} ${when} CT · ${outcome} · ${verb}`,
     plain,
     technical,
     sample_note: samplePhrase(n),
