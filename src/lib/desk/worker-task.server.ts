@@ -1,0 +1,39 @@
+// Server-only stage execution with durable worker-run logging.
+import { asJson, iso, type Admin } from "./server/admin";
+
+export type TaskResult = { task: string; ok: boolean; durationMs: number; result?: unknown; error?: string };
+
+export async function runWorkerTask<T>(admin: Admin, name: string, trigger: string, run: () => Promise<T>): Promise<TaskResult> {
+  const started = Date.now();
+  const { data: row, error: insertError } = await admin
+    .from("worker_runs")
+    .insert({ task: name, trigger, started_at: iso(started), ok: null })
+    .select("id")
+    .single();
+  if (insertError || !row) throw new Error(`worker run start (${name}): ${insertError?.message ?? "no row returned"}`);
+
+  try {
+    const result = await run();
+    const finished = Date.now();
+    const { error } = await admin.from("worker_runs").update({
+      finished_at: iso(finished), ok: true,
+      steps: asJson({ durationMs: finished - started, result }),
+    }).eq("id", row.id);
+    if (error) throw new Error(`worker run finish (${name}): ${error.message}`);
+    return { task: name, ok: true, durationMs: finished - started, result };
+  } catch (cause) {
+    const finished = Date.now();
+    const message = cause instanceof Error ? cause.message : String(cause);
+    const { error: logError } = await admin.from("worker_runs").update({
+      finished_at: iso(finished), ok: false, error: message.slice(0, 1000),
+      steps: asJson({ durationMs: finished - started }),
+    }).eq("id", row.id);
+    if (logError) {
+      // Without durable failure telemetry, abort the invocation; the worker finally
+      // block releases the lease and the authenticated route reports failure.
+      throw new Error(`worker run failure log (${name}): ${logError.message}`, { cause });
+    }
+    return { task: name, ok: false, durationMs: finished - started, error: message };
+  }
+}
+
