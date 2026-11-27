@@ -33,6 +33,7 @@ export function summarize(rows: RecordRow[]) {
   const windows = new Set(scored.map((r) => r.ticker)).size;
   const tradeRows = rows.filter((r) =>
     r.kind === "prediction" &&
+    MARKS.includes(r.minute as (typeof MARKS)[number]) &&
     (r.side === "YES" || r.side === "NO") &&
     r.net_pnl != null &&
     Number.isFinite(r.net_pnl) &&
@@ -72,7 +73,14 @@ export function TrackRecord({ rows, asset, onlyAsset, onOnlyAsset, onClear, clea
   onClear: () => void;
   clearedAt: number | null;
 }) {
-  const view = useMemo(() => rows.filter((r) => (!onlyAsset || r.asset === asset) && (!clearedAt || Date.parse(r.captured_at) >= clearedAt)), [rows, onlyAsset, asset, clearedAt]);
+  // Keep the visible log and CSV aligned with the canonical prediction-checkpoint schedule.
+  // Legacy minutes and non-prediction rows remain in storage but are not presented as current checkpoints.
+  const view = useMemo(() => rows.filter((r) =>
+    r.kind === "prediction" &&
+    MARKS.includes(r.minute as (typeof MARKS)[number]) &&
+    (!onlyAsset || r.asset === asset) &&
+    (!clearedAt || Date.parse(r.captured_at) >= clearedAt),
+  ), [rows, onlyAsset, asset, clearedAt]);
   const s = summarize(view);
 
   const exportCsv = () => {
