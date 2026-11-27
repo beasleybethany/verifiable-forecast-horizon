@@ -29,8 +29,53 @@ export async function recordCheckpoints(admin: Admin, views: MarketView[], now: 
 
   const needEvidence = candidates.filter((v) => (dueMinutesAtStart.get(v.ticker) ?? []).some((minute) => !dueMark(v.windowStart, minute, now)!.missed));
   const ev = new Map<string, Evidence>();
-  const res = await pool(needEvidence, 2, (v) => serverEvidence(getAsset(v.asset), now));
-  res.forEach((r, i) => { if (r.status === "fulfilled") ev.set(needEvidence[i]!.asset, r.value); });
+  const captureStartedAt = new Map<string, number>();
+  const res = await pool(needEvidence, 2, (v) => {
+    const startedAt = Date.now();
+    captureStartedAt.set(v.asset, startedAt);
+    return serverEvidence(getAsset(v.asset), now);
+  });
+  res.forEach((r, i) => {
+    const asset = needEvidence[i]!.asset;
+    const startedAt = captureStartedAt.get(asset) ?? now;
+    if (r.status === "fulfilled") {
+      ev.set(asset, r.value);
+      const durationMs = Math.max(0, r.value.observedAt - startedAt);
+      checks.push({
+        fingerprint: `checkpoint_capture:${asset}`,
+        ok: true,
+        category: "checkpoint_capture",
+        severity: "low",
+        asset,
+        message: `Evidence captured for ${asset} in ${durationMs}ms`,
+        evidence: {
+          started_at: iso(startedAt),
+          completed_at: iso(r.value.observedAt),
+          duration_ms: durationMs,
+          quote_count: r.value.quotes.length,
+          failed_providers: r.value.failed,
+        },
+      });
+    } else {
+      const completedAt = Date.now();
+      const reason = r.reason instanceof Error ? r.reason.message : String(r.reason);
+      checks.push({
+        fingerprint: `checkpoint_capture:${asset}`,
+        ok: false,
+        category: "checkpoint_capture",
+        severity: "medium",
+        asset,
+        message: `Evidence capture failed for ${asset}: ${reason.slice(0, 500)}`,
+        evidence: {
+          started_at: iso(startedAt),
+          completed_at: iso(completedAt),
+          duration_ms: Math.max(0, completedAt - startedAt),
+          error: reason.slice(0, 1000),
+        },
+        repair: "Retry automatically at the next checkpoint; inspect provider availability and capture latency",
+      });
+    }
+  });
 
   const rows: Record<string, unknown>[] = [];
   const dq: Record<string, unknown>[] = [];
