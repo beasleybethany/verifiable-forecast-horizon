@@ -14,54 +14,6 @@ export type Database = {
   }
   public: {
     Tables: {
-      telegram_alerts: {
-        Row: {
-          asset: string
-          attempts: number
-          created_at: string
-          id: string
-          last_error: string | null
-          net_edge: number
-          next_attempt_at: string
-          sent_at: string | null
-          signal: string
-          status: string
-          telegram_message_id: string | null
-          ticker: string
-          updated_at: string
-        }
-        Insert: {
-          asset: string
-          attempts?: number
-          created_at?: string
-          id?: string
-          last_error?: string | null
-          net_edge: number
-          next_attempt_at?: string
-          sent_at?: string | null
-          signal: string
-          status?: string
-          telegram_message_id?: string | null
-          ticker: string
-          updated_at?: string
-        }
-        Update: {
-          asset?: string
-          attempts?: number
-          created_at?: string
-          id?: string
-          last_error?: string | null
-          net_edge?: number
-          next_attempt_at?: string
-          sent_at?: string | null
-          signal?: string
-          status?: string
-          telegram_message_id?: string | null
-          ticker?: string
-          updated_at?: string
-        }
-        Relationships: []
-      }
       candles: {
         Row: {
           asset: string
@@ -614,6 +566,54 @@ export type Database = {
         }
         Relationships: []
       }
+      telegram_alerts: {
+        Row: {
+          asset: string
+          attempts: number
+          created_at: string
+          id: string
+          last_error: string | null
+          net_edge: number
+          next_attempt_at: string
+          sent_at: string | null
+          signal: string
+          status: string
+          telegram_message_id: string | null
+          ticker: string
+          updated_at: string
+        }
+        Insert: {
+          asset: string
+          attempts?: number
+          created_at?: string
+          id?: string
+          last_error?: string | null
+          net_edge: number
+          next_attempt_at?: string
+          sent_at?: string | null
+          signal: string
+          status?: string
+          telegram_message_id?: string | null
+          ticker: string
+          updated_at?: string
+        }
+        Update: {
+          asset?: string
+          attempts?: number
+          created_at?: string
+          id?: string
+          last_error?: string | null
+          net_edge?: number
+          next_attempt_at?: string
+          sent_at?: string | null
+          signal?: string
+          status?: string
+          telegram_message_id?: string | null
+          ticker?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       validation_runs: {
         Row: {
           asset: string
@@ -732,15 +732,15 @@ export type Database = {
     Functions: {
       acquire_worker_lease: {
         Args: { p_name: string; p_ttl_seconds: number }
-        Returns: string | null
-      }
-      release_worker_lease: {
-        Args: { p_name: string; p_owner_token: string }
-        Returns: boolean
+        Returns: string
       }
       apply_settlements: { Args: { p: Json }; Returns: number }
       ingest_bounds: { Args: never; Returns: Json }
       log_checks: { Args: { p: Json }; Returns: number }
+      release_worker_lease: {
+        Args: { p_name: string; p_owner_token: string }
+        Returns: boolean
+      }
       review_stats: { Args: { p_end: string; p_start: string }; Returns: Json }
     }
     Enums: {
