@@ -1,5 +1,6 @@
 // Records checkpoint predictions server-side at 3,5,6,7,9,11,12,13 minutes with full evidence.
 import { getAsset } from "./assets";
+import { classifyCheckpointCapture } from "./checkpoint-status";
 import { DEFAULT_CONFIG, MARKS, dueMark, dueMarksForCapture, forecast, hasFreshMarketQuote, type Guards } from "./forecast";
 import type { MarketView } from "./types";
 import { serverEvidence, type Evidence } from "../spot.server";
@@ -52,11 +53,15 @@ export async function recordCheckpoints(admin: Admin, views: MarketView[], now: 
         yes_ask: v.yesAsk, no_ask: v.noAsk, reference: v.reference, rules_sha256: v.rulesSha256,
       };
       const g = guards[v.asset];
-      if (missed || !e || !g) {
-        rows.push({ ...base, missed: true, signal: "NO SIGNAL", gate: "missed", model_version: g?.model?.version ?? "none", quality: "LOW",
-          reason: missed ? "Checkpoint missed: no capture within 5s grace" : "Spot evidence unavailable at checkpoint" });
+      const captureIssue = classifyCheckpointCapture(missed, !!e, !!g);
+      if (captureIssue) {
+        rows.push({ ...base, missed: captureIssue.missed, signal: "NO SIGNAL", gate: captureIssue.gate, model_version: g?.model?.version ?? "none", quality: "LOW",
+          reason: captureIssue.reason });
         continue;
       }
+      // The classifier above has handled these cases; retain an explicit guard so
+      // TypeScript can narrow the evidence and guard values for forecast evaluation.
+      if (!e || !g) continue;
       if (!hasFreshMarketQuote(v.fetchedAt, capturedAt)) {
         rows.push({ ...base, missed: false, signal: "NO SIGNAL", gate: "feed", model_version: g.model?.version ?? "none", quality: "LOW",
           reason: "Kalshi market quote older than four seconds at evidence completion" });
