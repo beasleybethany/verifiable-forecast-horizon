@@ -95,6 +95,12 @@ jobs:
             owner uuid;
             renewed_until timestamptz;
           BEGIN
+            IF has_function_privilege('anon', 'public.renew_worker_lease(text,uuid,integer)', 'EXECUTE') THEN
+              RAISE EXCEPTION 'anon must not execute renew_worker_lease';
+            END IF;
+            IF NOT has_function_privilege('service_role', 'public.renew_worker_lease(text,uuid,integer)', 'EXECUTE') THEN
+              RAISE EXCEPTION 'service_role must execute renew_worker_lease';
+            END IF;
             owner := public.acquire_worker_lease('ci-renew-lease', 180);
             IF owner IS NULL THEN RAISE EXCEPTION 'renewal test lease acquisition failed'; END IF;
             IF public.renew_worker_lease('ci-renew-lease', pg_catalog.gen_random_uuid(), 180) THEN
