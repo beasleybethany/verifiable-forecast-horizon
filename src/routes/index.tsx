@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 import { ASSETS, getAsset, type AssetId } from "@/lib/desk/assets";
-import { DEFAULT_CONFIG, NO_GUARDS, forecast, hasFreshMarketQuote, type ForecastResult, type LiveInput } from "@/lib/desk/forecast";
+import { DEFAULT_CONFIG, NO_GUARDS, forecast, type ForecastResult, type LiveInput } from "@/lib/desk/forecast";
 import type { Candle, MarketView } from "@/lib/desk/types";
 import { getCandles } from "@/lib/desk.functions";
 import { getPublicTrackRecords, getPublicDiagnostics } from "@/lib/desk-data.functions";
@@ -17,6 +17,7 @@ import { AssistantPanel } from "@/components/desk/AssistantPanel";
 import { TrackRecord } from "@/components/desk/TrackRecord";
 import { FooterPanels } from "@/components/desk/FooterPanels";
 import { useSignalNotifier } from "@/hooks/useSignalNotifier";
+import { evaluateForecastPair } from "@/lib/desk/forecast-pair";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -113,36 +114,27 @@ function Desk() {
   const now = stream.now;
   const manualYes = (() => { const n = Number(manual); return manual !== "" && n >= 1 && n <= 99 ? n / 100 : null; })();
 
-  const forecasts = useMemo(() => {
-    const out: Partial<Record<AssetId, ForecastResult>> = {};
+  const { forecasts, canonicalForecasts } = useMemo(() => {
+    const forecasts: Partial<Record<AssetId, ForecastResult>> = {};
+    const canonicalForecasts: Partial<Record<AssetId, ForecastResult>> = {};
     for (const m of markets) {
-      const computed = forecast({
+      const pair = evaluateForecastPair({
         market: m,
-        config: { ...DEFAULT_CONFIG, previewMode: preview, manualYesPrice: m.asset === asset ? manualYes : null },
         live: toLive(spots[m.asset], closedByAsset[m.asset]),
         guards: guards[m.asset] ?? NO_GUARDS,
         now,
-      });
-      out[m.asset] = hasFreshMarketQuote(m.fetchedAt, now) ? computed : {
-        ...computed,
-        edgeYes: null,
-        edgeNo: null,
-        netEdge: null,
-        side: null,
-        signal: "NO SIGNAL",
-        gate: "feed",
-        quality: "LOW",
-        reason: "Kalshi market quote older than four seconds",
-      };
+      }, preview, m.asset === asset ? manualYes : null);
+      forecasts[m.asset] = pair.display;
+      canonicalForecasts[m.asset] = pair.canonical;
     }
-    return out;
+    return { forecasts, canonicalForecasts };
   }, [markets, spots, closedByAsset, guards, now, preview, manualYes, asset]);
 
   const cfg = getAsset(asset);
   const market = markets.find((m) => m.asset === asset);
   const f = forecasts[asset] ?? forecast({ market: null, config: DEFAULT_CONFIG, live: EMPTY_LIVE, guards: NO_GUARDS, now });
 
-  useSignalNotifier(markets, forecasts, alerts, sound);
+  useSignalNotifier(markets, canonicalForecasts, alerts, sound);
 
   const records = useQuery({
     queryKey: ["records"],
