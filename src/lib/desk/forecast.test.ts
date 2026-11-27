@@ -97,6 +97,22 @@ describe("checkpoints", () => {
       expect(dueMark(start, minute, scheduledAt + 5001)?.missed).toBe(true);
     }
   });
+
+  it("classifies a failed evidence request as feed failure rather than a scheduler miss", () => {
+    const start = market.windowStart;
+    const scheduledAt = start + 3 * 60000;
+    const startedOnTime = scheduledAt + 1000;
+    const failedAt = scheduledAt + 9000;
+    const failed = dueMarksForCapture(start, [3], startedOnTime, failedAt, 5000, false);
+    expect(failed[0]?.missed).toBe(false);
+  });
+  it("keeps late scheduler starts and late successful evidence as missed checkpoints", () => {
+    const start = market.windowStart;
+    const scheduledAt = start + 3 * 60000;
+    expect(dueMarksForCapture(start, [3], scheduledAt + 6000, scheduledAt + 7000, 5000, false)[0]?.missed).toBe(true);
+    expect(dueMarksForCapture(start, [3], scheduledAt + 1000, scheduledAt + 6000, 5000, true)[0]?.missed).toBe(true);
+  });
+
   it("does not reuse pre-mark evidence for a checkpoint that becomes due during collection", () => {
     const start = market.windowStart;
     const started = start + 3 * 60000 + 100;
