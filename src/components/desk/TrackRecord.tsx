@@ -127,6 +127,11 @@ export function TrackRecord({ rows, asset, onlyAsset, onOnlyAsset, onClear, clea
         <p className="mt-3 text-[11px] leading-relaxed text-muted-foreground">
           Checkpoint accuracy is the share of unique, settled prediction checkpoints with the correct direction; it is not a trading win rate. Paper-trade win rate counts only officially settled rows with recorded paper PnL. Paper PnL counts BUY signals, 1 contract at the ask plus fees.
         </p>
+        {s.trades === 0 && (
+          <p className="mt-2 rounded border border-border bg-secondary/40 px-2 py-1.5 text-[11px] leading-relaxed text-muted-foreground">
+            No eligible paper positions have been recorded and settled yet. This is not a zero-profit result; paper PnL and win rate are unavailable until a complete position is recorded and officially settled.
+          </p>
+        )}
       </div>
       <div className="desk-card overflow-hidden p-0 lg:col-span-2">
         <div className="flex flex-wrap items-center justify-between gap-2 px-4 pt-3">
@@ -148,11 +153,11 @@ export function TrackRecord({ rows, asset, onlyAsset, onOnlyAsset, onClear, clea
         <div className="mt-2 max-h-96 overflow-auto">
           <table className="desk-table w-full">
             <thead className="sticky top-0 bg-card">
-              <tr><th>Window</th><th>At (min)</th><th>Asset</th><th>Called</th><th>P(up)</th><th>Official result</th><th>Right?</th><th>Paper ¢</th></tr>
+              <tr><th>Window</th><th>At (min)</th><th>Asset</th><th>Direction bias</th><th>Call</th><th>P(up)</th><th>Official result</th><th>Right?</th><th>Paper ¢</th></tr>
             </thead>
             <tbody>
               {view.length === 0 && (
-                <tr><td colSpan={8} className="py-6 text-center text-muted-foreground">No checkpoints captured yet. The independent worker records due checkpoints automatically.</td></tr>
+                <tr><td colSpan={9} className="py-6 text-center text-muted-foreground">No checkpoints captured yet. The independent worker records due checkpoints automatically.</td></tr>
               )}
               {view.slice(0, 200).map((r) => {
                 const p = pUp(r);
@@ -162,10 +167,8 @@ export function TrackRecord({ rows, asset, onlyAsset, onOnlyAsset, onClear, clea
                     <td title={r.ticker}>{fmtEt(Date.parse(r.window_end))}</td>
                     <td>{r.minute}{r.missed && <span className="ml-1 text-wa">missed</span>}</td>
                     <td>{r.asset}</td>
-                    <td>
-                      {r.direction ? <span className={r.direction === "UP" ? "text-up" : "text-dn"}>{r.direction}</span> : "—"}
-                      {r.signal !== "NO BET" && <span className="ml-1 text-wa">{r.signal}</span>}
-                    </td>
+                    <td>{r.direction ? <span className={r.direction === "UP" ? "text-up" : "text-dn"}>{r.direction}</span> : "—"}</td>
+                    <td><span className={r.signal.startsWith("ENTER") ? "text-up" : r.signal === "NO EDGE" ? "text-wa" : "text-muted-foreground"}>{r.signal === "NO BET" ? "NO SIGNAL" : r.signal}</span></td>
                     <td>{p == null ? "—" : `${(p * 100).toFixed(1)}%`}</td>
                     <td className={r.official_result === "YES" ? "text-up" : r.official_result === "NO" ? "text-dn" : "text-muted-foreground"}>{r.official_result}</td>
                     <td>{right == null ? "—" : right ? <span className="text-up">✓</span> : <span className="text-dn">✗</span>}</td>
