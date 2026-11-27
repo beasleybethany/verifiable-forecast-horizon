@@ -4,6 +4,7 @@ import type { MarketView } from "@/lib/desk/types";
 import type { SpotView } from "@/hooks/useSpotFeeds";
 import { fmtCents, fmtClock, fmtPct, fmtUsd, windowPhase } from "@/lib/desk/format";
 import { cn } from "@/lib/utils";
+import { classifyFeedHealth } from "@/lib/desk/feed-health";
 
 export function TelemetryGrid({ asset, spot, market, now }: { asset: AssetConfig; spot: SpotView | undefined; market: MarketView | undefined; now: number }) {
   const d = asset.decimals;
@@ -19,7 +20,7 @@ export function TelemetryGrid({ asset, spot, market, now }: { asset: AssetConfig
         <div className="mt-1 text-xs text-muted-foreground">
           {asset.kind === "commodity"
             ? `No spot feed connected · settles on ${asset.settlementIndex}`
-            : `${spot?.feedsLive ?? 0}/${spot?.feedsTotal ?? 3} feeds live · spread ${fmtPct(spot?.spreadPct ?? null, 3)}`}
+            : `Feed health: ${classifyFeedHealth(spot).label} · ${spot?.feedsLive ?? 0}/${spot?.feedsTotal ?? 3} live · spread ${fmtPct(spot?.spreadPct ?? null, 3)}`}
         </div>
       </div>
       <div className="desk-card">
