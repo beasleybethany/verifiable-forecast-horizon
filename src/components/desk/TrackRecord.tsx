@@ -30,6 +30,8 @@ export function summarize(rows: RecordRow[]) {
   const right = scored.filter((r) => r.direction === r.official_direction).length;
   const windows = new Set(settled.map((r) => r.ticker)).size;
   const tradeRows = rows.filter((r) =>
+    r.kind === "prediction" &&
+    (r.side === "YES" || r.side === "NO") &&
     r.net_pnl != null &&
     Number.isFinite(r.net_pnl) &&
     (r.official_result === "YES" || r.official_result === "NO"),
