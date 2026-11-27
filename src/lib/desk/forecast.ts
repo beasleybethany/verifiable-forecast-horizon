@@ -225,7 +225,8 @@ export function forecast(input: { market: MarketInput | null; config: ForecastCo
   if (guards.driftAlert) return no(scored, "drift", `Drift circuit breaker: ${guards.driftAlert}`);
   if (guards.accuracyBreaker) return no(scored, "accuracy", `Live accuracy breaker: ${guards.accuracyBreaker}`);
   if (netEdge == null || side == null) return no(scored, "quotes", "Quotes or fees unavailable — cannot price edge");
-  if (netEdge < config.minEdge) return { ...scored, signal: "NO EDGE", gate: "edge", reason: `Net edge ${pct} below ${(config.minEdge * 100).toFixed(1)}% minimum` };
+  // Avoid rejecting a mathematically exact threshold edge due to binary floating-point subtraction.
+  if (netEdge + Number.EPSILON < config.minEdge) return { ...scored, signal: "NO EDGE", gate: "edge", reason: `Net edge ${pct} below ${(config.minEdge * 100).toFixed(1)}% minimum` };
   const where = inTargetWindow ? "inside 3:00–5:30 actionable window" : "preview mode · outside target window";
   return { ...scored, signal: side === "YES" ? "ENTER YES" : "ENTER NO", gate: null, reason: `Net edge ${pct} ${where}` };
 }
