@@ -68,13 +68,15 @@ describe("track-record summary", () => {
   it("excludes legacy noncanonical checkpoint minutes from accuracy and window counts", () => {
     const result = summarize([
       row({ minute: 3 }),
-      row({ minute: 11, direction: "DOWN", official_direction: "UP" }),
-      row({ ticker: "KXBTC15M-LEGACY", minute: 13, direction: "DOWN", official_direction: "DOWN" }),
+      row({ minute: 11, direction: "DOWN", official_direction: "UP", side: "YES", net_pnl: 0.4 }),
+      row({ ticker: "KXBTC15M-LEGACY", minute: 13, direction: "DOWN", official_direction: "DOWN", side: "NO", net_pnl: -0.2 }),
     ]);
     expect(result.scored).toBe(1);
     expect(result.right).toBe(1);
     expect(result.checkpointAccuracy).toBe(1);
     expect(result.windows).toBe(1);
+    expect(result.trades).toBe(0);
+    expect(result.paper).toBe(0);
   });
 
   it("excludes paper, missed, pending, and directionless rows from accuracy", () => {
