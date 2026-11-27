@@ -100,7 +100,7 @@ export function useSpotFeeds(candlesByAsset: Partial<Record<AssetId, Candle[]>>)
       const now = Date.now();
       s.last[t.source] = { price: t.price, at: t.eventAt, recvAt: now };
       s.trades.push(t);
-      const live = Object.values(s.last).filter((x) => x && now - x.recvAt < LIVE_MS).map((x) => x!.price);
+      const live = Object.values(s.last).filter((x) => x && isFreshCriticalFeed({ ageMs: now - x.recvAt, latencyMs: x.recvAt - x.at }, LIVE_MS, 4000)).map((x) => x!.price);
       const med = median(live);
       if (med != null) {
         s.composite.push({ at: now, price: med });
@@ -152,7 +152,7 @@ export function useSpotFeeds(candlesByAsset: Partial<Record<AssetId, Candle[]>>)
         s.composite = s.composite.filter((c) => now - c.at < 60000);
         const srcs: SourceView[] = (Object.entries(s.last) as [FeedSource, { price: number; at: number; recvAt: number }][]).map(([source, v]) => ({
           source, price: v.price, ageMs: now - v.recvAt, latencyMs: v.recvAt - v.at,
-          live: now - v.recvAt >= 0 && now - v.recvAt < LIVE_MS,
+          live: isFreshCriticalFeed({ ageMs: now - v.recvAt, latencyMs: v.recvAt - v.at }, LIVE_MS, 4000),
         }));
         const live = srcs.filter((x) => x.live).map((x) => x.price);
         const criticalFeedsLive = ["coinbase", "kraken"].every((source) =>
