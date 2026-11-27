@@ -65,6 +65,23 @@ export function isEligibleTelegramSignal(
     result.netEdge >= MIN_NET_EDGE;
 }
 
+/** Formats only server-verified signal fields; it performs no eligibility decision. */
+export function formatTelegramAlertMessage(
+  market: Pick<MarketView, "asset" | "ticker" | "windowEnd">,
+  result: Pick<ReturnType<typeof forecast>, "signal" | "netEdge">,
+  observedAt: number,
+): string {
+  const edge = result.netEdge == null ? "unavailable" : `+${(result.netEdge * 100).toFixed(1)}%`;
+  return [
+    `KALSHI RESEARCH SIGNAL — ${market.asset}`,
+    market.ticker,
+    `${result.signal} · net edge ${edge}`,
+    `Window closes: ${new Date(market.windowEnd).toISOString()}`,
+    `Observed: ${new Date(observedAt).toISOString()}`,
+    "PAPER / RESEARCH ONLY — no order placed.",
+  ].join("\n");
+}
+
 async function dispatchOne(
   admin: Admin,
   token: string,
@@ -131,16 +148,7 @@ async function dispatchOne(
     .maybeSingle();
   if (claimError || !claim) return;
 
-  const edge = (result.netEdge * 100).toFixed(1);
-  const message = [
-    `KALSHI RESEARCH SIGNAL — ${market.asset}`,
-    `${market.ticker}`,
-    `${signal} · net edge +${edge}%`,
-    `Window closes: ${new Date(market.windowEnd).toISOString()}`,
-    `Observed: ${new Date(observedAt).toISOString()}`,
-    "PAPER / RESEARCH ONLY — no order placed.",
-  ].join("\n");
-
+  const message = formatTelegramAlertMessage(market, result, observedAt);
   const messageId = await sendTelegram(token, chatId, message);
   if (messageId) {
     await admin.from("telegram_alerts").update({
