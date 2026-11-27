@@ -35,8 +35,10 @@ export function summarize(rows: RecordRow[]) {
   // signal and a complete position (side, entry price and fees). The settlement
   // writer only computes net_pnl for that complete position; mirror that contract
   // here so legacy or malformed rows cannot inflate the trade denominator.
-  const tradeRows = rows.filter((r) =>
+  const eligibleTradeRows = rows.filter((r) =>
     r.kind === "prediction" &&
+    MARKS.includes(r.minute as (typeof MARKS)[number]) &&
+    !r.missed &&
     ((r.signal === "ENTER YES" && r.side === "YES") || (r.signal === "ENTER NO" && r.side === "NO")) &&
     r.entry_price != null &&
     Number.isFinite(r.entry_price) &&
@@ -46,6 +48,15 @@ export function summarize(rows: RecordRow[]) {
     Number.isFinite(r.net_pnl) &&
     (r.official_result === "YES" || r.official_result === "NO"),
   );
+  // Count one final settled paper position per contract/checkpoint. Retries or
+  // duplicate captures must not inflate trade count, win rate, or aggregate PnL.
+  const latestTrades = new Map<string, RecordRow>();
+  for (const row of eligibleTradeRows) {
+    const key = `${row.ticker}:${row.minute}`;
+    const previous = latestTrades.get(key);
+    if (!previous || Date.parse(row.captured_at) > Date.parse(previous.captured_at)) latestTrades.set(key, row);
+  }
+  const tradeRows = [...latestTrades.values()];
   const trades = tradeRows.length;
   const tradeWins = tradeRows.filter((r) => r.net_pnl! > 0).length;
   const paper = tradeRows.reduce((sum, r) => sum + r.net_pnl!, 0);
