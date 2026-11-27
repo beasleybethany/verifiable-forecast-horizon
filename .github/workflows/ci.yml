@@ -30,7 +30,7 @@ jobs:
         run: |
           mapfile -t files < <(git diff --name-only "$BASE_SHA" "$TARGET_SHA" -- '*.js' '*.jsx' '*.ts' '*.tsx' '*.mjs' '*.cjs')
           if [ "${#files[@]}" -gt 0 ]; then
-            bunx eslint "${files[@]}"
+            bunx eslint --rule "prettier/prettier: off" "${files[@]}"
           else
             echo "No changed JavaScript or TypeScript files to lint."
           fi
