@@ -55,6 +55,12 @@ describe("critical websocket event freshness", () => {
     expect(isFreshCriticalFeed({ ageMs: 4001, latencyMs: 10 }, 4000, 4000)).toBe(false);
   });
 
+  it("defaults to the canonical four-second critical receipt-age boundary", () => {
+    expect(isFreshCriticalFeed({ ageMs: 3999, latencyMs: 10 })).toBe(true);
+    expect(isFreshCriticalFeed({ ageMs: 4000, latencyMs: 10 })).toBe(true);
+    expect(isFreshCriticalFeed({ ageMs: 4001, latencyMs: 10 })).toBe(false);
+  });
+
   it("rejects stale receipts and invalid receipt ages", () => {
     expect(isFreshCriticalFeed({ ageMs: 20_001, latencyMs: 10 })).toBe(false);
     expect(isFreshCriticalFeed({ ageMs: -1, latencyMs: 10 })).toBe(false);
