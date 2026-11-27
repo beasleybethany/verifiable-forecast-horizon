@@ -6,6 +6,7 @@ import { DEFAULT_CONFIG, NO_GUARDS, forecast, hasFreshMarketQuote, type Forecast
 import type { Candle, MarketView } from "@/lib/desk/types";
 import { getCandles } from "@/lib/desk.functions";
 import { supabase } from "@/integrations/supabase/client";
+import type { Tables } from "@/integrations/supabase/types";
 import { useBackendStream } from "@/hooks/useBackendStream";
 import { useSpotFeeds, type SpotView } from "@/hooks/useSpotFeeds";
 import { DeskHeader } from "@/components/desk/DeskHeader";
@@ -146,11 +147,27 @@ function Desk() {
   const records = useQuery({
     queryKey: ["records"],
     queryFn: async () => {
-      const { data, error } = await supabase.from("records").select("*").order("captured_at", { ascending: false }).limit(500);
-      if (error) throw error;
-      return data;
+      // Read oldest-first so new captures append after already-read pages instead of
+      // shifting offset pagination while the independent worker inserts new records.
+      const pageSize = 500;
+      const allRows: Tables<"records">[] = [];
+      for (let from = 0; ; from += pageSize) {
+        const { data, error } = await supabase
+          .from("records")
+          .select("*")
+          .order("captured_at", { ascending: true })
+          .order("id", { ascending: true })
+          .range(from, from + pageSize - 1);
+        if (error) throw error;
+        allRows.push(...(data ?? []));
+        if (!data || data.length < pageSize) break;
+      }
+      return allRows.reverse();
     },
-    refetchInterval: 10000,
+    // Full-history reads are heavier than the previous capped query; avoid polling
+    // the entire table every ten seconds while still keeping the log reasonably fresh.
+    refetchInterval: 60000,
+    staleTime: 30000,
   });
   const diagnostics = useQuery({
     queryKey: ["diagnostics"],
