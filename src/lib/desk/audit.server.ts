@@ -2,6 +2,7 @@
 // mismatch, calibration drift, live-accuracy breaker and automatic rollback. Every closed issue carries evidence.
 import { ASSETS } from "./assets";
 import { accuracyBreaker } from "./forecast";
+import { checkpointCoverage } from "./audit-checks";
 import { kalshiGet } from "../kalshi.server";
 import { pool } from "./pool";
 import { asJson, iso, logChecks, type Admin, type Check } from "./server/admin";
@@ -65,8 +66,13 @@ export async function runAudit(admin: Admin, now: number) {
   for (const a of CRYPTO) {
     const mine = rows.filter((r) => r.asset === a.id);
     const missed = mine.filter((r) => r.missed).length;
-    checks.push({ fingerprint: `missed_checkpoints:${a.id}`, ok: mine.length < 8 || missed / mine.length <= 0.25, category: "missed_checkpoints", severity: "medium", asset: a.id,
-      message: `${missed}/${mine.length} ${a.id} checkpoints missed in the last hour`, repair: "Scheduler captures the next mark", evidence: { missed, total: mine.length } });
+    const coverage = checkpointCoverage(missed, mine.length);
+    checks.push({ fingerprint: `missed_checkpoints:${a.id}`, ok: coverage.ok, category: "missed_checkpoints", severity: "medium", asset: a.id,
+      message: coverage.insufficient
+        ? `${coverage.total}/${coverage.minimum} minimum ${a.id} checkpoint records available; coverage is unknown`
+        : `${coverage.missed}/${coverage.total} ${a.id} checkpoints missed in the last hour`,
+      repair: "Scheduler captures the next mark",
+      evidence: { missed: coverage.missed, total: coverage.total, minimum: coverage.minimum, insufficient: coverage.insufficient } });
   }
 
   // 5. Official settlement index vs independent Coinbase close (settlement mismatch).
