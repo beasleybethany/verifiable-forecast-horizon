@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { ASSETS, type AssetId } from "@/lib/desk/assets";
-import { ema } from "@/lib/desk/forecast";
+import { CRITICAL_FEED_MAX_AGE_SEC, ema } from "@/lib/desk/forecast";
 import { isFreshCriticalFeed } from "@/lib/desk/feed-health";
 import { normalize, type FeedSource, type Tick } from "@/lib/desk/normalizeFeed";
 import type { Candle } from "@/lib/desk/types";
@@ -156,7 +156,7 @@ export function useSpotFeeds(candlesByAsset: Partial<Record<AssetId, Candle[]>>)
         }));
         const live = srcs.filter((x) => x.live).map((x) => x.price);
         const criticalFeedsLive = ["coinbase", "kraken"].every((source) =>
-          srcs.some((x) => x.source === source && isFreshCriticalFeed(x, LIVE_MS, 4000)),
+          srcs.some((x) => x.source === source && isFreshCriticalFeed(x, CRITICAL_FEED_MAX_AGE_SEC * 1000, 4000)),
         );
         const med = median(live);
         const buy = s.trades.filter((t) => t.side === "buy").reduce((x, t) => x + t.qty, 0);

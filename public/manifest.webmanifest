@@ -1,9 +1,0 @@
-{
-  "name": "Kalshi Edge Research Desk",
-  "short_name": "Kalshi Desk",
-  "start_url": "/",
-  "scope": "/",
-  "display": "standalone",
-  "background_color": "#0e1319",
-  "theme_color": "#0e1319"
-}
