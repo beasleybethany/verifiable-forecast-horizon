@@ -64,14 +64,19 @@ export async function runDeskWorker(trigger = "cron") {
   let renewalInFlight: Promise<void> | null = null;
   const renewLease = async () => {
     if (leaseLost) return;
-    const { data: renewed, error } = await admin.rpc("renew_worker_lease", {
-      p_name: LEASE_NAME,
-      p_owner_token: ownerToken,
-      p_ttl_seconds: LEASE_SECONDS,
-    });
-    if (error || !renewed) {
+    try {
+      const { data: renewed, error } = await admin.rpc("renew_worker_lease", {
+        p_name: LEASE_NAME,
+        p_owner_token: ownerToken,
+        p_ttl_seconds: LEASE_SECONDS,
+      });
+      if (error || !renewed) {
+        leaseLost = true;
+        console.error("Worker lease renewal failed; stopping further stages and suppressing alerts", error ?? "lease ownership lost");
+      }
+    } catch (cause) {
       leaseLost = true;
-      console.error("Worker lease renewal failed; stopping further stages and suppressing alerts", error ?? "lease ownership lost");
+      console.error("Worker lease renewal threw; stopping further stages and suppressing alerts", cause);
     }
   };
   const heartbeat = setInterval(() => {
@@ -82,7 +87,7 @@ export async function runDeskWorker(trigger = "cron") {
   const assertLease = () => {
     if (leaseLost) throw new Error("Worker lease renewal failed; invocation stopped to avoid overlapping work");
   };
-n  const results: TaskResult[] = [];
+  const results: TaskResult[] = [];
   const run = async <T>(name: string, fn: () => Promise<T>) => {
     assertLease();
     const result = await task(admin, name, trigger, fn);
