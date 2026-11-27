@@ -1,10 +1,10 @@
 import { useMemo } from "react";
-import type { Tables } from "@/integrations/supabase/types";
+import type { PublicRecord } from "@/lib/desk/public-research";
 import { fmtEt } from "@/lib/desk/format";
 import { cn } from "@/lib/utils";
 import { MARKS } from "@/lib/desk/forecast";
 
-export type RecordRow = Tables<"records">;
+export type RecordRow = PublicRecord;
 
 function pUp(r: RecordRow): number | null {
   const inp = r.inputs as { pUp?: number } | null;
@@ -83,7 +83,8 @@ function toCsv(rows: RecordRow[]) {
   return [head.join(","), ...lines].join("\n");
 }
 
-export function TrackRecord({ rows, asset, onlyAsset, onOnlyAsset, onClear, clearedAt }: {
+export function TrackRecord({ rows, asset, onlyAsset, onOnlyAsset, onClear, clearedAt, unavailable = false }: {
+  unavailable?: boolean;
   rows: RecordRow[];
   asset: string;
   onlyAsset: boolean;
@@ -114,6 +115,7 @@ export function TrackRecord({ rows, asset, onlyAsset, onOnlyAsset, onClear, clea
     <section className="grid grid-cols-1 gap-3 lg:grid-cols-3">
       <div className="desk-card">
         <div className="desk-label">Track record</div>
+        {unavailable && <p role="status" className="mt-2 text-xs text-wa">Track record refresh unavailable. {rows.length ? "Showing previously loaded history." : "No verified history loaded."}</p>}
         <dl className="desk-num mt-2 space-y-2 text-sm">
           <div className="flex justify-between"><dt className="text-muted-foreground">Checkpoint accuracy</dt><dd>{s.checkpointAccuracy == null ? "—" : `${(s.checkpointAccuracy * 100).toFixed(1)}%`} <span className="text-xs text-muted-foreground">({s.right}/{s.scored} checkpoints)</span></dd></div>
           <div className="flex justify-between"><dt className="text-muted-foreground">Windows evaluated</dt><dd>{s.windows}</dd></div>
@@ -157,7 +159,7 @@ export function TrackRecord({ rows, asset, onlyAsset, onOnlyAsset, onClear, clea
             </thead>
             <tbody>
               {view.length === 0 && (
-                <tr><td colSpan={9} className="py-6 text-center text-muted-foreground">No checkpoints captured yet. The independent worker records due checkpoints automatically.</td></tr>
+                <tr><td colSpan={9} className="py-6 text-center text-muted-foreground">{unavailable ? "Track record unavailable." : "No checkpoints captured yet. The independent worker records due checkpoints automatically."}</td></tr>
               )}
               {view.slice(0, 200).map((r) => {
                 const p = pUp(r);
