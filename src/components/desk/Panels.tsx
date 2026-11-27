@@ -77,7 +77,7 @@ export function DecisionBanner({ f, preview, onPreview }: { f: ForecastResult; p
         {signalLabel(f.signal, f.side == null ? null : f.pYes != null && f.pUp != null && Math.abs(f.pYes - f.pUp) < 1e-9 ? "UP" : "DOWN")}
       </div>
       <p className="mt-1 text-sm text-muted-foreground">
-        {isUnvalidated ? "NO SIGNAL · Model Collecting History" : f.reason}
+        {f.reason}
       </p>
       <div className="desk-num mt-4 flex justify-between text-sm">
         <span className="text-up">P(YES) {pYes == null ? "—" : `${(pYes * 100).toFixed(1)}%`}</span>
