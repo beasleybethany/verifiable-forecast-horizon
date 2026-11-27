@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { ASSETS, type AssetId } from "@/lib/desk/assets";
-import { ema } from "@/lib/desk/forecast";
+import { CRITICAL_FEED_MAX_AGE_SEC, ema } from "@/lib/desk/forecast";
 import { isFreshCriticalFeed } from "@/lib/desk/feed-health";
 import { normalize, type FeedSource, type Tick } from "@/lib/desk/normalizeFeed";
 import type { Candle } from "@/lib/desk/types";
 
-const LIVE_MS = 20000;
+const LIVE_MS = CRITICAL_FEED_MAX_AGE_SEC * 1000;
 const FLOW_MS = 60000;
 const CRYPTO = ASSETS.filter((a) => a.kind === "crypto");
 
