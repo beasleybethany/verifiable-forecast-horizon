@@ -65,6 +65,18 @@ describe("track-record summary", () => {
   });
 
 
+  it("counts reused tickers as separate windows when window_start differs", () => {
+    const result = summarize([
+      row({ ticker: "KXBTC15M-REUSED", minute: 3, window_start: "2026-11-26T12:00:00.000Z", signal: "ENTER YES", side: "YES", entry_price: 0.55, fees: 0.03, net_pnl: 0.42 }),
+      row({ ticker: "KXBTC15M-REUSED", minute: 3, window_start: "2026-11-26T12:15:00.000Z", window_end: "2026-11-26T12:30:00.000Z", captured_at: "2026-11-26T12:18:00.000Z", scheduled_at: "2026-11-26T12:18:00.000Z", signal: "ENTER YES", side: "YES", entry_price: 0.55, fees: 0.03, net_pnl: -0.58 }),
+    ]);
+    expect(result.scored).toBe(2);
+    expect(result.windows).toBe(2);
+    expect(result.trades).toBe(2);
+    expect(result.tradeWins).toBe(1);
+    expect(result.paper).toBeCloseTo(-0.16);
+  });
+
   it("keeps checkpoint accuracy separate from the number of evaluated windows", () => {
     const rows: RecordRow[] = [];
     // 20 windows with three checkpoints and 45 windows with two checkpoints = 150.
