@@ -6,6 +6,7 @@ import { DEFAULT_CONFIG, NO_GUARDS, forecast, hasFreshMarketQuote, type Forecast
 import type { Candle, MarketView } from "@/lib/desk/types";
 import { getCandles } from "@/lib/desk.functions";
 import { supabase } from "@/integrations/supabase/client";
+import type { Tables } from "@/integrations/supabase/types";
 import { useBackendStream } from "@/hooks/useBackendStream";
 import { useSpotFeeds, type SpotView } from "@/hooks/useSpotFeeds";
 import { DeskHeader } from "@/components/desk/DeskHeader";
@@ -149,7 +150,7 @@ function Desk() {
       // Read oldest-first so new captures append after already-read pages instead of
       // shifting offset pagination while the independent worker inserts new records.
       const pageSize = 500;
-      const allRows: NonNullable<Awaited<ReturnType<typeof supabase.from<"records">["select"]>>["data"]> = [];
+      const allRows: Tables<"records">[] = [];
       for (let from = 0; ; from += pageSize) {
         const { data, error } = await supabase
           .from("records")
