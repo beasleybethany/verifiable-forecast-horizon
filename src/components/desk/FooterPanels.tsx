@@ -1,17 +1,18 @@
 import { useState } from "react";
 import type { DeskState } from "@/lib/desk/types";
 import type { FeedStatus, SpotView } from "@/hooks/useSpotFeeds";
-import type { Tables } from "@/integrations/supabase/types";
+import type { PublicIncident, PublicAudit } from "@/lib/desk/public-research";
 
-export function FooterPanels({ state, spot, feeds, clockOffset, retry, lastError, incidents, audits }: {
+export function FooterPanels({ state, spot, feeds, clockOffset, retry, lastError, incidents, audits, diagnosticsUnavailable = false }: {
   state: DeskState | null;
   spot: SpotView | undefined;
   feeds: FeedStatus[];
   clockOffset: number;
   retry: number;
   lastError: string | null;
-  incidents: Tables<"incidents">[];
-  audits: Pick<Tables<"oracle_audit">, "id" | "ticker" | "received_at" | "result" | "rules_sha256" | "source_url">[];
+  incidents: PublicIncident[];
+  audits: PublicAudit[];
+  diagnosticsUnavailable?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const diag = {
@@ -33,6 +34,7 @@ export function FooterPanels({ state, spot, feeds, clockOffset, retry, lastError
       </div>
       <div className="desk-card text-xs">
         <div className="desk-label mb-1">Backend snapshot</div>
+        {diagnosticsUnavailable && <p role="status" className="mb-2 text-wa">Research diagnostics refresh unavailable.</p>}
         <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} className="rounded-md border border-border px-2 py-1 text-[11px] hover:bg-secondary">
           {open ? "Hide diagnostics" : "Show diagnostics"}
         </button>

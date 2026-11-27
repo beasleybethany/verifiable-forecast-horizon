@@ -2,11 +2,10 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 import { ASSETS, getAsset, type AssetId } from "@/lib/desk/assets";
-import { DEFAULT_CONFIG, NO_GUARDS, forecast, hasFreshMarketQuote, type ForecastResult, type LiveInput } from "@/lib/desk/forecast";
+import { DEFAULT_CONFIG, NO_GUARDS, forecast, type ForecastResult, type LiveInput } from "@/lib/desk/forecast";
 import type { Candle, MarketView } from "@/lib/desk/types";
 import { getCandles } from "@/lib/desk.functions";
-import { supabase } from "@/integrations/supabase/client";
-import type { Tables } from "@/integrations/supabase/types";
+import { getPublicTrackRecords, getPublicDiagnostics } from "@/lib/desk-data.functions";
 import { useBackendStream } from "@/hooks/useBackendStream";
 import { useSpotFeeds, type SpotView } from "@/hooks/useSpotFeeds";
 import { DeskHeader } from "@/components/desk/DeskHeader";
@@ -18,6 +17,7 @@ import { AssistantPanel } from "@/components/desk/AssistantPanel";
 import { TrackRecord } from "@/components/desk/TrackRecord";
 import { FooterPanels } from "@/components/desk/FooterPanels";
 import { useSignalNotifier } from "@/hooks/useSignalNotifier";
+import { evaluateForecastPair } from "@/lib/desk/forecast-pair";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -114,57 +114,31 @@ function Desk() {
   const now = stream.now;
   const manualYes = (() => { const n = Number(manual); return manual !== "" && n >= 1 && n <= 99 ? n / 100 : null; })();
 
-  const forecasts = useMemo(() => {
-    const out: Partial<Record<AssetId, ForecastResult>> = {};
+  const { forecasts, canonicalForecasts } = useMemo(() => {
+    const forecasts: Partial<Record<AssetId, ForecastResult>> = {};
+    const canonicalForecasts: Partial<Record<AssetId, ForecastResult>> = {};
     for (const m of markets) {
-      const computed = forecast({
+      const pair = evaluateForecastPair({
         market: m,
-        config: { ...DEFAULT_CONFIG, previewMode: preview, manualYesPrice: m.asset === asset ? manualYes : null },
         live: toLive(spots[m.asset], closedByAsset[m.asset]),
         guards: guards[m.asset] ?? NO_GUARDS,
         now,
-      });
-      out[m.asset] = hasFreshMarketQuote(m.fetchedAt, now) ? computed : {
-        ...computed,
-        edgeYes: null,
-        edgeNo: null,
-        netEdge: null,
-        side: null,
-        signal: "NO SIGNAL",
-        gate: "feed",
-        quality: "LOW",
-        reason: "Kalshi market quote older than four seconds",
-      };
+      }, preview, m.asset === asset ? manualYes : null);
+      forecasts[m.asset] = pair.display;
+      canonicalForecasts[m.asset] = pair.canonical;
     }
-    return out;
+    return { forecasts, canonicalForecasts };
   }, [markets, spots, closedByAsset, guards, now, preview, manualYes, asset]);
 
   const cfg = getAsset(asset);
   const market = markets.find((m) => m.asset === asset);
   const f = forecasts[asset] ?? forecast({ market: null, config: DEFAULT_CONFIG, live: EMPTY_LIVE, guards: NO_GUARDS, now });
 
-  useSignalNotifier(markets, forecasts, alerts, sound);
+  useSignalNotifier(markets, canonicalForecasts, alerts, sound);
 
   const records = useQuery({
     queryKey: ["records"],
-    queryFn: async () => {
-      // Read oldest-first so new captures append after already-read pages instead of
-      // shifting offset pagination while the independent worker inserts new records.
-      const pageSize = 500;
-      const allRows: Tables<"records">[] = [];
-      for (let from = 0; ; from += pageSize) {
-        const { data, error } = await supabase
-          .from("records")
-          .select("*")
-          .order("captured_at", { ascending: true })
-          .order("id", { ascending: true })
-          .range(from, from + pageSize - 1);
-        if (error) throw error;
-        allRows.push(...(data ?? []));
-        if (!data || data.length < pageSize) break;
-      }
-      return allRows.reverse();
-    },
+    queryFn: () => getPublicTrackRecords(),
     // Full-history reads are heavier than the previous capped query; avoid polling
     // the entire table every ten seconds while still keeping the log reasonably fresh.
     refetchInterval: 60000,
@@ -172,13 +146,7 @@ function Desk() {
   });
   const diagnostics = useQuery({
     queryKey: ["diagnostics"],
-    queryFn: async () => {
-      const [inc, aud] = await Promise.all([
-        supabase.from("incidents").select("*").order("occurred_at", { ascending: false }).limit(20),
-        supabase.from("oracle_audit").select("id, ticker, received_at, result, rules_sha256, source_url").order("received_at", { ascending: false }).limit(10),
-      ]);
-      return { incidents: inc.data ?? [], audits: aud.data ?? [] };
-    },
+    queryFn: () => getPublicDiagnostics(),
     refetchInterval: 30000,
   });
 
@@ -199,10 +167,10 @@ function Desk() {
       </section>
       <CandleChart candles={chartCandles} reference={market?.reference ?? null} live={spots[asset]?.median ?? null} decimals={cfg.decimals} note={chartNote} />
       <ContractsTable markets={markets} forecasts={forecasts} now={now} onSelect={chooseAsset} selected={asset} />
-      <TrackRecord rows={records.data ?? []} asset={asset} onlyAsset={onlyAsset} onOnlyAsset={setOnlyAsset} clearedAt={clearedAt}
+      <TrackRecord unavailable={records.isError} rows={records.data ?? []} asset={asset} onlyAsset={onlyAsset} onOnlyAsset={setOnlyAsset} clearedAt={clearedAt}
         onClear={() => { const t = Date.now(); setClearedAt(t); localStorage.setItem("desk.clearedAt", String(t)); }} />
       <FooterPanels state={stream.state} spot={spots[asset]} feeds={feeds} clockOffset={stream.clockOffset} retry={stream.retry} lastError={stream.lastError}
-        incidents={diagnostics.data?.incidents ?? []} audits={diagnostics.data?.audits ?? []} />
+        diagnosticsUnavailable={diagnostics.isError} incidents={diagnostics.data?.incidents ?? []} audits={diagnostics.data?.audits ?? []} />
       <AssistantPanel />
     </main>
   );

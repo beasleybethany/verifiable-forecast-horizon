@@ -1,7 +1,8 @@
-import { FEATURE_NAMES } from "./features";
+import { FEATURE_NAMES, FEATURE_VERSION } from "./features";
 import { describe, expect, it } from "vitest";
-import { DEFAULT_CONFIG, MARKS, NO_GUARDS, dueMark, dueMarksForCapture, ev, forecast, hasFreshMarketQuote, kalshiTakerFee, verifyRules, type Guards, type LiveInput, type MarketInput } from "./forecast";
+import { DEFAULT_CONFIG, MARKS, NO_GUARDS, dueMark, dueMarksForCapture, ev, feeFor, forecast, hasFreshMarketQuote, kalshiTakerFee, verifyRules, type Guards, type LiveInput, type MarketInput } from "./forecast";
 import type { Bar } from "./features";
+import { evaluateForecastPair } from "./forecast-pair";
 
 const now = Date.UTC(2026, 10, 17, 14, 26, 0); // 4:00 left in a 14:15–14:30 window
 const market: MarketInput = {
@@ -32,7 +33,7 @@ const D = FEATURE_NAMES.length;
 const guards: Guards = {
   ...NO_GUARDS, feeVerified: true, modelNote: "test",
   model: { id: "m1", version: "test", status: "current_production", validated: true, brier: 0.24,
-    params: { featureVersion: "test", mean: Array(D).fill(0), std: Array(D).fill(1), w: Array(D).fill(0), b: 0, iso: { x: [], y: [] }, regime: { sigma: [0, 1], vol30: [0, 1] } } as never },
+    params: { featureVersion: FEATURE_VERSION, featureNames: [...FEATURE_NAMES], mean: Array(D).fill(0), std: Array(D).fill(1), w: Array(D).fill(0), b: 0, iso: { x: [0, 1], y: [0, 1] }, regime: { sigma: [0, 1], vol30: [0, 1] } } },
 };
 const run = (o: Partial<Parameters<typeof forecast>[0]> = {}) => forecast({ market, config: DEFAULT_CONFIG, live, guards, now, ...o });
 
@@ -162,5 +163,73 @@ describe("research rules v2", () => {
     expect(f.quality).toBe("LOW");
     expect(f.signal).toBe("NO SIGNAL");
     expect(f.gate).toBe("feed");
+  });
+});
+
+describe("stored model integrity", () => {
+  it.each([null, {}, { mean: [] }, { ...guards.model!.params, featureNames: [...FEATURE_NAMES].reverse() },
+    { ...guards.model!.params, iso: null }, { ...guards.model!.params, regime: null }])("fails closed without false model metadata", (params) => {
+    const f = run({ guards: { ...guards, model: { ...guards.model!, params: params as never } } });
+    expect(f.signal).toBe("NO SIGNAL");
+    expect(f.gate).toBe("validation");
+    expect(f.modelVersion).toBe("baseline-gauss");
+    expect(f.modelId).toBeNull();
+    expect(f.modelValidated).toBe(false);
+    expect(f.pUpCalibrated).toBeNull();
+    expect(f.contrib).toBeNull();
+    expect(f.regimeVol).toBeNull();
+    expect(f.regimeLiq).toBeNull();
+  });
+  it("reports only a model actually scored", () => {
+    const f = run();
+    expect(f.modelId).toBe("m1");
+    expect(f.modelValidated).toBe(true);
+    expect(f.pUpCalibrated).toBe(0.5);
+    expect(run({ market: null }).modelValidated).toBe(false);
+  });
+});
+
+describe("unverified fees fail closed", () => {
+  it("never substitutes a fee allowance", () => {
+    expect(feeFor(0.3, false)).toBeNull();
+    expect(feeFor(0.3, true)).toBe(kalshiTakerFee(0.3));
+    for (const value of [null, NaN, Infinity, -0.1, 0, 1, 1.1]) {
+      expect(feeFor(value, true)).toBeNull();
+    }
+  });
+  it.each([false, true])("withholds fees, edges and signals in preview=%s", (previewMode) => {
+    const result = run({ guards: { ...guards, feeVerified: false }, config: { ...DEFAULT_CONFIG, previewMode } });
+    expect(result.signal).toBe("NO SIGNAL");
+    expect(result.reason).toContain("fee schedule unverified");
+    expect(result.feeSource).toBe("unavailable");
+    expect(result.yesFee).toBeNull();
+    expect(result.noFee).toBeNull();
+    expect(result.edgeYes).toBeNull();
+    expect(result.edgeNo).toBeNull();
+    expect(result.netEdge).toBeNull();
+    expect(result.side).toBeNull();
+    expect(result.pUp).not.toBeNull();
+  });
+});
+
+describe("hypothetical forecast isolation", () => {
+  it("does not turn preview window bypass into a notification signal", () => {
+    const early = Date.UTC(2026, 10, 17, 14, 20, 0);
+    const pair = evaluateForecastPair({ market: { ...market, fetchedAt: early }, live, guards, now: early }, true, null);
+    expect(pair.display.signal).toBe("ENTER YES");
+    expect(pair.canonical.signal).toBe("NO SIGNAL");
+    expect(pair.canonical.gate).toBe("window");
+  });
+  it("does not allow a manual price to change the canonical forecast", () => {
+    const args = { market: { ...market, fetchedAt: now, yesAsk: 0.48, noAsk: 0.53 }, live, guards, now };
+    const pair = evaluateForecastPair(args, false, 0.1);
+    expect(pair.display.signal).toBe("ENTER YES");
+    expect(pair.canonical.signal).toBe("NO EDGE");
+    expect(pair.canonical).toEqual(evaluateForecastPair(args, false, null).canonical);
+  });
+  it("blocks stale quotes for both canonical and preview forecasts", () => {
+    const pair = evaluateForecastPair({ market: { ...market, fetchedAt: now - 4001 }, live, guards, now }, true, 0.1);
+    expect(pair.display.signal).toBe("NO SIGNAL");
+    expect(pair.canonical.signal).toBe("NO SIGNAL");
   });
 });
