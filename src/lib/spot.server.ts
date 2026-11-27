@@ -39,6 +39,14 @@ export async function krakenBars(asset: AssetConfig, now: number): Promise<{ bar
   return { bars, current, filled };
 }
 
+export async function krakenBarsResult(asset: AssetConfig, now: number): Promise<{ value: { bars: Bar[]; current: Bar | null; filled: number }; error: string | null }> {
+  try {
+    return { value: await krakenBars(asset, now), error: null };
+  } catch (error) {
+    return { value: { bars: [], current: null, filled: 0 }, error: error instanceof Error ? error.message : String(error) };
+  }
+}
+
 export interface SpotQuote { source: string; price: number; latencyMs: number }
 
 export async function restSpot(asset: AssetConfig): Promise<{ quotes: SpotQuote[]; failed: string[] }> {
@@ -96,13 +104,7 @@ export function spotFeedList(
 
 /** Server-side evidence for one crypto asset at a checkpoint: 3-exchange composite + Kraken closed bars. */
 export async function serverEvidence(asset: AssetConfig, now: number): Promise<Evidence> {
-  const [spot, barsResult] = await Promise.all([
-    restSpot(asset),
-    krakenBars(asset, now).then(
-      (value) => ({ value, error: null as string | null }),
-      (error: unknown) => ({ value: { bars: [] as Bar[], current: null, filled: 0 }, error: error instanceof Error ? error.message : String(error) }),
-    ),
-  ]);
+  const [spot, barsResult] = await Promise.all([restSpot(asset), krakenBarsResult(asset, now)]);
   const kb = barsResult.value;
   const vals = spot.quotes.map((q) => q.price);
   const med = median(vals);
