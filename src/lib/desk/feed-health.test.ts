@@ -18,4 +18,18 @@ describe("feed health display classification", () => {
     expect(classifyFeedHealth(undefined)).toEqual({ status: "unavailable", label: "Unavailable" });
     expect(classifyFeedHealth({ healthy: false, feedsLive: 0, feedsTotal: 3 })).toEqual({ status: "unavailable", label: "Unavailable" });
   });
+
+  it("labels malformed, negative, fractional, or impossible feed counts unavailable", () => {
+    const invalid = [
+      { healthy: true, feedsLive: Number.NaN, feedsTotal: 3 },
+      { healthy: true, feedsLive: 2, feedsTotal: Number.POSITIVE_INFINITY },
+      { healthy: true, feedsLive: -1, feedsTotal: 3 },
+      { healthy: true, feedsLive: 1.5, feedsTotal: 3 },
+      { healthy: true, feedsLive: 4, feedsTotal: 3 },
+      { healthy: true, feedsLive: 1, feedsTotal: 0 },
+    ];
+    for (const input of invalid) {
+      expect(classifyFeedHealth(input)).toEqual({ status: "unavailable", label: "Unavailable" });
+    }
+  });
 });
