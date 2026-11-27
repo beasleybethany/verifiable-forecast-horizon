@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ASSETS, type AssetId } from "@/lib/desk/assets";
 import { ema } from "@/lib/desk/forecast";
+import { isFreshCriticalFeed } from "@/lib/desk/feed-health";
 import { normalize, type FeedSource, type Tick } from "@/lib/desk/normalizeFeed";
 import type { Candle } from "@/lib/desk/types";
 
@@ -97,7 +98,7 @@ export function useSpotFeeds(candlesByAsset: Partial<Record<AssetId, Candle[]>>)
       if (!Number.isFinite(t.price) || t.price <= 0) return;
       const s = get(t.symbol);
       const now = Date.now();
-      s.last[t.source] = { price: t.price, at: t.eventAt || now, recvAt: now };
+      s.last[t.source] = { price: t.price, at: t.eventAt, recvAt: now };
       s.trades.push(t);
       const live = Object.values(s.last).filter((x) => x && now - x.recvAt < LIVE_MS).map((x) => x!.price);
       const med = median(live);
@@ -150,11 +151,12 @@ export function useSpotFeeds(candlesByAsset: Partial<Record<AssetId, Candle[]>>)
         s.trades = s.trades.filter((t) => now - t.eventAt < FLOW_MS || now - t.eventAt < 0);
         s.composite = s.composite.filter((c) => now - c.at < 60000);
         const srcs: SourceView[] = (Object.entries(s.last) as [FeedSource, { price: number; at: number; recvAt: number }][]).map(([source, v]) => ({
-          source, price: v.price, ageMs: now - v.recvAt, latencyMs: v.at ? Math.max(0, v.recvAt - v.at) : null, live: now - v.recvAt < LIVE_MS,
+          source, price: v.price, ageMs: now - v.recvAt, latencyMs: v.recvAt - v.at,
+          live: now - v.recvAt >= 0 && now - v.recvAt < LIVE_MS,
         }));
         const live = srcs.filter((x) => x.live).map((x) => x.price);
         const criticalFeedsLive = ["coinbase", "kraken"].every((source) =>
-          srcs.some((x) => x.source === source && x.live && Number.isFinite(x.ageMs) && x.ageMs >= 0),
+          srcs.some((x) => x.source === source && isFreshCriticalFeed(x, LIVE_MS, 4000)),
         );
         const med = median(live);
         const buy = s.trades.filter((t) => t.side === "buy").reduce((x, t) => x + t.qty, 0);
