@@ -46,7 +46,7 @@ export async function recordCheckpoints(admin: Admin, views: MarketView[], now: 
     // Re-evaluate the five-second grace against when provider evidence actually finished.
     // The earlier worker timestamp is only a scheduling hint, never proof of capture time.
     // Only grade the marks frozen at invocation start, never marks that became due mid-fetch.
-    for (const { minute, scheduledAt, missed } of dueMarksForCapture(v.windowStart, dueMinutesAtStart.get(v.ticker) ?? [], now, capturedAt)) {
+    for (const { minute, scheduledAt, missed } of dueMarksForCapture(v.windowStart, dueMinutesAtStart.get(v.ticker) ?? [], now, capturedAt, 5000, !!e)) {
       const base = {
         ticker: v.ticker, asset: v.asset, kind: "prediction", minute,
         window_start: iso(v.windowStart), window_end: iso(v.windowEnd), scheduled_at: iso(scheduledAt), captured_at: iso(capturedAt),
