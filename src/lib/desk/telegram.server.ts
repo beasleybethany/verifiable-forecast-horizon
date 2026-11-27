@@ -164,8 +164,8 @@ async function dispatchOne(
 }
 
 /**
- * Called by getDeskState with a 30-second throttle. This is dashboard/server-request
- * driven, not an independent 24/7 scheduler. It skips entirely until fresh secrets exist.
+ * Called only by the authenticated background worker after its health and
+ * freshness gates pass; dashboard state reads do not dispatch Telegram alerts.
  */
 export async function maybeDispatchTelegramAlerts(
   admin: Admin,
