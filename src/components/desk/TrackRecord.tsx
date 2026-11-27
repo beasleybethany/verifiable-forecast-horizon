@@ -100,7 +100,12 @@ export function TrackRecord({ rows, asset, onlyAsset, onOnlyAsset, onClear, clea
       </div>
       <div className="desk-card overflow-hidden p-0 lg:col-span-2">
         <div className="flex flex-wrap items-center justify-between gap-2 px-4 pt-3">
-          <div className="desk-label">Prediction log</div>
+          <div>
+            <div className="desk-label">Prediction log</div>
+            <p className="mt-1 text-[10px] text-muted-foreground">
+              Showing up to the latest 500 server records. Summary totals and CSV export reflect only the rows loaded here.
+            </p>
+          </div>
           <div className="flex items-center gap-2">
             <label className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
               <input type="checkbox" className="accent-wa" checked={onlyAsset} onChange={(e) => onOnlyAsset(e.target.checked)} />
