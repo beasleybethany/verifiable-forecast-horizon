@@ -81,14 +81,26 @@ describe("track-record summary", () => {
 
   it("calculates paper-trade win rate only from officially settled rows with PnL", () => {
     const result = summarize([
-      row({ net_pnl: 0.42 }),
-      row({ ticker: "KXBTC15M-LOSS", direction: "DOWN", net_pnl: -0.58 }),
-      row({ ticker: "KXBTC15M-PENDING", official_result: "PENDING", net_pnl: null }),
+      row({ side: "YES", net_pnl: 0.42 }),
+      row({ ticker: "KXBTC15M-LOSS", direction: "DOWN", side: "NO", net_pnl: -0.58 }),
+      row({ ticker: "KXBTC15M-PENDING", side: "YES", official_result: "PENDING", net_pnl: null }),
     ]);
     expect(result.trades).toBe(2);
     expect(result.tradeWins).toBe(1);
     expect(result.tradeWinRate).toBeCloseTo(0.5);
     expect(result.paper).toBeCloseTo(-0.16);
+  });
+
+  it("excludes settled rows without a recorded position or outside prediction records", () => {
+    const result = summarize([
+      row({ net_pnl: 0.5 }), // no side: not a position
+      row({ kind: "paper", side: "YES", net_pnl: 0.4 }),
+      row({ side: "NO", net_pnl: -0.6 }),
+    ]);
+    expect(result.trades).toBe(1);
+    expect(result.tradeWins).toBe(0);
+    expect(result.tradeWinRate).toBe(0);
+    expect(result.paper).toBeCloseTo(-0.6);
   });
 
   it("shows no paper-trade win rate when no trade has settled", () => {
