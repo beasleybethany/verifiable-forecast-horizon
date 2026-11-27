@@ -1,3 +1,4 @@
+import { FEATURE_NAMES } from "./features";
 import { describe, expect, it } from "vitest";
 import { DEFAULT_CONFIG, MARKS, NO_GUARDS, dueMark, dueMarksForCapture, ev, forecast, hasFreshMarketQuote, kalshiTakerFee, verifyRules, type Guards, type LiveInput, type MarketInput } from "./forecast";
 import type { Bar } from "./features";
@@ -27,7 +28,7 @@ const live: LiveInput = {
   bars,
 };
 // Neutral validated model (all weights 0) so P(UP) = 0.5 and only the gates decide the call.
-const D = 32;
+const D = FEATURE_NAMES.length;
 const guards: Guards = {
   ...NO_GUARDS, feeVerified: true, modelNote: "test",
   model: { id: "m1", version: "test", status: "current_production", validated: true, brier: 0.24,
