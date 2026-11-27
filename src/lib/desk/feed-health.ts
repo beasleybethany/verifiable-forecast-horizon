@@ -30,7 +30,7 @@ export function classifyFeedHealth(spot: FeedHealthInput | null | undefined): { 
 /** A recent socket receipt is not proof of a recent exchange event. */
 export function isFreshCriticalFeed(
   feed: { ageMs: number; latencyMs: number | null },
-  maxAgeMs = 20_000,
+  maxAgeMs = 4_000,
   maxLatencyMs = 4_000,
 ): boolean {
   return Number.isFinite(feed.ageMs) &&
