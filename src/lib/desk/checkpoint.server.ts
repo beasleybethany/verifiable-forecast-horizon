@@ -109,6 +109,8 @@ export async function recordCheckpoints(admin: Admin, views: MarketView[], now: 
         ticker: v.ticker, asset: v.asset, kind: "prediction", minute,
         window_start: iso(v.windowStart), window_end: iso(v.windowEnd), scheduled_at: iso(scheduledAt), captured_at: iso(capturedAt),
         yes_ask: v.yesAsk, no_ask: v.noAsk, reference: v.reference, rules_sha256: v.rulesSha256,
+        // Every row in a bulk upsert must supply the NOT NULL validation flag.
+        model_validated: false,
       };
       const g = guards[v.asset];
       const captureIssue = classifyCheckpointCapture(missed, !!e, !!g);
@@ -134,7 +136,7 @@ export async function recordCheckpoints(admin: Admin, views: MarketView[], now: 
         entry_price: enter ? (f.side === "YES" ? f.yesCost : f.noCost) : null,
         fees: enter ? (f.side === "YES" ? f.yesFee : f.noFee) : null,
         spot: e.live.median, p_up_calibrated: f.pUpCalibrated, p_up_baseline: f.pUpBaseline,
-        model_id: f.modelId, model_version: f.modelVersion, model_validated: f.modelValidated,
+        model_id: f.modelId, model_version: f.modelVersion, model_validated: f.modelValidated === true,
         features: f.features ? { ...f.features, contrib: f.contrib } : null,
         regime_vol: f.regimeVol, regime_liq: f.regimeLiq, would_side: f.side, would_edge: f.netEdge,
         inputs: { sources: e.quotes, secondsLeft: f.secondsLeft, pUp: f.pUp, bars: e.live.bars.length, lastBarT: e.live.bars.at(-1)?.t ?? null, feeSource: f.feeSource },
