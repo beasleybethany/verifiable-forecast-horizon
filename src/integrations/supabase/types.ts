@@ -741,6 +741,10 @@ export type Database = {
         Args: { p_name: string; p_owner_token: string }
         Returns: boolean
       }
+      renew_worker_lease: {
+        Args: { p_name: string; p_owner_token: string; p_ttl_seconds: number }
+        Returns: boolean
+      }
       review_stats: { Args: { p_end: string; p_start: string }; Returns: Json }
     }
     Enums: {

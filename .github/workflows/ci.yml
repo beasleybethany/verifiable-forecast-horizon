@@ -188,3 +188,9 @@ jobs:
           PGPASSWORD: postgres
         run: |
           psql -h 127.0.0.1 -U postgres -d forecast_ci -v ON_ERROR_STOP=1 -f ops/security/verify-private-research.sql
+
+      - name: Verify renewable worker lease
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -h 127.0.0.1 -U postgres -d forecast_ci -v ON_ERROR_STOP=1 -f ops/security/verify-lease-renewal.sql
