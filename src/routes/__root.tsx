@@ -11,6 +11,7 @@ import {
 import { useEffect, type ReactNode } from "react";
 
 import appCss from "../styles.css?url";
+import { publicBuildRevision } from "../lib/build-revision";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 
 function NotFoundComponent() {
@@ -81,6 +82,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
+      { name: "forecast-build-revision", content: publicBuildRevision() },
       { title: "Kalshi Edge Research Desk" },
       { name: "description", content: "Read-only research desk for Kalshi 15-minute prediction markets." },
       { name: "theme-color", content: "#0e1319" },
