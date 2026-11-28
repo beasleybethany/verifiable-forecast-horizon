@@ -35,3 +35,4 @@ use the editor.
 - Checkpoint records and settlements are written only server-side (service role) inside `getDeskState`; tables are public-read, no client writes, so the log stays verifiable.
 - Live crypto spot comes from public exchange websockets in the browser (`useSpotFeeds`); commodities have no spot feed until a provider is connected.
 - Research assistant calls AI providers only from `src/lib/assistant/llm.server.ts` (first configured key wins: OpenAI → Anthropic → DeepSeek → Gemini → Groq → OpenRouter); its snapshot uses public research tables only (never worker_runs/audit/error data), ≤8 messages, ≤400 tokens, per-IP rate limit, no order endpoints — the endpoint is public, so it must not leak internal state.
+- Background worker runs every minute via the managed schedule "desk-minute-worker" → POST /api/public/worker (cron-auth); it must not depend on any browser being open.
