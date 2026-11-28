@@ -193,7 +193,7 @@ function Desk() {
         onSound={() => setSound((v) => { localStorage.setItem("desk.sound", v ? "0" : "1"); return !v; })}
         notifications={alerts} notificationPermission={notificationPermission} onNotifications={() => void toggleNotifications()} />
       <WorkerHeartbeat />
-      <MinuteSignals />
+      <MinuteSignals markets={markets} now={now} />
       <TelemetryGrid asset={cfg} spot={spots[asset]} market={market} now={now} />
       <section className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-4">
         <DecisionBanner f={f} preview={preview} onPreview={setPreview} />
