@@ -60,7 +60,7 @@ export function OwnerResearchConsole() {
       <summary className="cursor-pointer text-sm">Owner sign-in</summary>
       <form onSubmit={signIn} className="mt-2 flex flex-wrap items-end gap-2">
         <label className="grid gap-1 text-xs">Email<input type="email" required autoComplete="email" value={email} onChange={e=>setEmail(e.target.value)} className="rounded border border-border bg-background px-2 py-1 text-sm"/></label>
-        <button type="submit" disabled={busy} className="rounded border border-border px-3 py-1 text-sm">{busy?"Sending…":"Send sign-in link"}</button>
+        <button type="submit" aria-label={busy ? "Sending sign-in link" : "Send sign-in link"} disabled={busy} className="rounded border border-border px-3 py-1 text-sm">{busy?"Sending…":"Send sign-in link"}</button>
       </form>
     </details> : <div className="flex flex-wrap items-center gap-2">
       {owner&&<button type="button" aria-expanded={expanded} onClick={()=>setExpanded(v=>!v)} className="rounded border border-border px-3 py-1 text-sm">Trading · research only</button>}
