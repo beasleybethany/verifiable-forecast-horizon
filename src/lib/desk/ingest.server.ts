@@ -4,7 +4,8 @@ import { verifyRules } from "./forecast";
 import { kalshiGet } from "../kalshi.server";
 import { coinbaseRange } from "../spot.server";
 import { rulesHash, num, type RawMarket } from "./markets.server";
-import { runIngestionJobs, isDeferredCoinbaseSkip } from "./ingestion-pool";
+import { runIngestionJobs } from "./ingestion-pool";
+import { ingestionHealth, requestOutcome } from "./ingestion-health";
 import { orderHistoryJobs, shouldQueueBackfill, type HistoryLane } from "./history-order";
 import type { Candle } from "./types";
 import { logChecks, type Admin, type Check } from "./server/admin";
@@ -85,19 +86,15 @@ export async function runIngest(admin: Admin, now: number) {
   } else if (!deferCoinbase && cbResults.length && cbResults.every(r => r.status === "fulfilled")) {
     await logChecks(admin, [{ fingerprint: HISTORY_COOLDOWN_KEY, ok: true, category: "provider_history_cooldown", severity: "low", message: "Coinbase historical requests succeeded", evidence: { at: now } }]);
   }
-  const rejectMessage = (r: PromiseSettledResult<number>) =>
-    r.status === "rejected" ? String((r.reason as Error)?.message ?? r.reason) : "";
-  results.forEach((r, i) => {
-    const j = orderedJobs[i]!;
-    const src = j.kind === "cb" ? "coinbase_candles" : "kalshi_settled";
-    const msg = rejectMessage(r);
-    // A job the scheduler skipped during a known provider cooldown was never sent,
-    // so it is not a failed provider request. Candle freshness is reported honestly
-    // by the separate stale_data check instead of being asserted here.
-    const skipped = isDeferredCoinbaseSkip(j.kind, msg, deferCoinbase);
-    checks.push({ fingerprint: `ingest:${src}:${j.asset.id}`, ok: r.status === "fulfilled" || skipped, category: skipped ? "ingest_skipped" : "ingest", severity: "low", asset: j.asset.id,
-      message: skipped ? `${src} request skipped: ${msg}` : `${src} fetch failed: ${msg}`, repair: "Retried automatically next minute", evidence: { at: new Date(now).toISOString() } });
-  });
+  const outcomes=results.map((r,i)=>requestOutcome({kind:orderedJobs[i]!.kind,asset:orderedJobs[i]!.asset.id},r,deferCoinbase));
+  // A deferred request is not a success and must not resolve an earlier provider error.
+  for (const outcome of outcomes) {
+    if(outcome.status==="deferred")continue;
+    const src=outcome.provider==="coinbase"?"coinbase_candles":"kalshi_settled";
+    checks.push({fingerprint:`ingest:${src}:${outcome.asset}`,ok:outcome.status==="succeeded",category:"ingest",severity:"low",asset:outcome.asset,
+      message:outcome.status==="succeeded"?`${src} request completed`:`${src} request failed${outcome.httpStatus?": HTTP "+outcome.httpStatus:""}`,
+      repair:"Retry on scheduled worker subject to provider cooldown",evidence:{at:new Date(now).toISOString(),status:outcome.status,rows:outcome.rows,httpStatus:outcome.httpStatus??null}});
+  }
   for (let i = 0; i < candleRows.length; i += 1000) {
     const { error: e } = await admin.from("candles").upsert(candleRows.slice(i, i + 1000) as never, { onConflict: "asset,source,t", ignoreDuplicates: true });
     if (e) throw new Error(`candles upsert: ${e.message}`);
@@ -106,5 +103,10 @@ export async function runIngest(admin: Admin, now: number) {
     const { error: e } = await admin.from("kalshi_windows").upsert(windowRows as never, { onConflict: "ticker", ignoreDuplicates: true });
     if (e) throw new Error(`windows upsert: ${e.message}`);
   }
-  return { candles: candleRows.length, windows: windowRows.length, requests: jobs.length, checks };
+  // The provider response is not proof of persistence or freshness. Re-read
+  // Coinbase-only stored bounds after the writes; unavailable evidence fails closed.
+  const persisted=await admin.rpc("ingest_bounds");
+  const stored=persisted.error?null:(persisted.data as unknown as Partial<Bounds>|null)?.candles??null;
+  const health=ingestionHealth(CRYPTO.map(a=>a.id),outcomes,stored,Date.now());
+  return { candles: candleRows.length, windows: windowRows.length, requests: jobs.length, checks, health };
 }
