@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { playResearchChime } from "@/lib/desk/research-audio";
 import { getAsset, type AssetId } from "@/lib/desk/assets";
 import type { ForecastResult } from "@/lib/desk/forecast";
 import type { MarketView } from "@/lib/desk/types";
@@ -19,23 +20,6 @@ async function showSignalNotification(title: string, options: NotificationOption
     }
   }
   try { new Notification(title, options); } catch { /* Browser may block page notifications. */ }
-}
-
-function playAlertTone(up: boolean) {
-  try {
-    const context = new AudioContext();
-    const oscillator = context.createOscillator();
-    const gain = context.createGain();
-    oscillator.frequency.value = up ? 880 : 440;
-    gain.gain.setValueAtTime(0.08, context.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.0001, context.currentTime + 0.35);
-    oscillator.connect(gain).connect(context.destination);
-    oscillator.start();
-    oscillator.stop(context.currentTime + 0.36);
-    oscillator.onended = () => void context.close();
-  } catch {
-    // Audio may be unavailable or blocked by the browser.
-  }
 }
 
 /**
@@ -76,7 +60,7 @@ export function useSignalNotifier(
       const isNewEntry = isNewEnterSignal(prior, signal);
 
       if (isNewEntry) {
-        if (sound) playAlertTone(signal === "ENTER YES");
+        if (sound) void playResearchChime();
         if (enabled) {
           const edge = result?.netEdge;
           const edgeText = edge == null ? "Net edge unavailable" : `Net edge: ${(edge * 100).toFixed(1)}%`;
