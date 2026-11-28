@@ -4,8 +4,8 @@ import { verifyRules } from "./forecast";
 import { kalshiGet } from "../kalshi.server";
 import { coinbaseRange } from "../spot.server";
 import { rulesHash, num, type RawMarket } from "./markets.server";
-import { runIngestionJobs } from "./ingestion-pool";
-import { orderHistoryJobs, type HistoryLane } from "./history-order";
+import { runIngestionJobs, isDeferredCoinbaseSkip } from "./ingestion-pool";
+import { orderHistoryJobs, shouldQueueBackfill, type HistoryLane } from "./history-order";
 import type { Candle } from "./types";
 import { logChecks, type Admin, type Check } from "./server/admin";
 import { HISTORY_COOLDOWN_KEY, ProviderHttpError, cooldownDeadline, persistedCooldown } from "./history-cooldown";
@@ -21,13 +21,21 @@ export async function runIngest(admin: Admin, now: number) {
   if (error) throw new Error(`ingest_bounds: ${error.message}`);
   const b = (data ?? { candles: {}, windows: {} }) as unknown as Bounds;
   const horizon = now - HISTORY_DAYS * 86400_000;
+  // Freshness first: while any asset's recent candles are behind, the backfill lane is
+  // held so it cannot compete with keeping the live candle stream current.
+  const recentBehind = CRYPTO.some((a) => {
+    const row = b.candles[a.id];
+    const max = row ? Date.parse(row.max) : null;
+    return max == null || now - max > 2 * 60_000;
+  });
+  const queueBackfill = shouldQueueBackfill(recentBehind);
   const jobs: { kind: "cb" | "kw"; asset: (typeof CRYPTO)[number]; start?: number; end?: number; path?: string; historyLane?: HistoryLane }[] = [];
   for (const a of CRYPTO) {
     const cb = b.candles[a.id];
     const max = cb ? Date.parse(cb.max) : null;
     const min = cb ? Date.parse(cb.min) : null;
     if (max == null || now - max > 2 * 60_000) jobs.push({ kind: "cb", asset: a, historyLane: "recent", start: Math.max(max != null ? max + 60_000 : now - CHUNK, now - CHUNK), end: now });
-    if (min == null || min > horizon + 60_000) {
+    if (queueBackfill && (min == null || min > horizon + 60_000)) {
       const end = min ?? now - CHUNK;
       jobs.push({ kind: "cb", asset: a, historyLane: "backfill", start: end - CHUNK, end });
     }
@@ -77,11 +85,18 @@ export async function runIngest(admin: Admin, now: number) {
   } else if (!deferCoinbase && cbResults.length && cbResults.every(r => r.status === "fulfilled")) {
     await logChecks(admin, [{ fingerprint: HISTORY_COOLDOWN_KEY, ok: true, category: "provider_history_cooldown", severity: "low", message: "Coinbase historical requests succeeded", evidence: { at: now } }]);
   }
+  const rejectMessage = (r: PromiseSettledResult<number>) =>
+    r.status === "rejected" ? String((r.reason as Error)?.message ?? r.reason) : "";
   results.forEach((r, i) => {
     const j = orderedJobs[i]!;
     const src = j.kind === "cb" ? "coinbase_candles" : "kalshi_settled";
-    checks.push({ fingerprint: `ingest:${src}:${j.asset.id}`, ok: r.status === "fulfilled", category: "ingest", severity: "low", asset: j.asset.id,
-      message: `${src} fetch failed: ${r.status === "rejected" ? String((r.reason as Error)?.message ?? r.reason) : ""}`, repair: "Retried automatically next minute", evidence: { at: new Date(now).toISOString() } });
+    const msg = rejectMessage(r);
+    // A job the scheduler skipped during a known provider cooldown was never sent,
+    // so it is not a failed provider request. Candle freshness is reported honestly
+    // by the separate stale_data check instead of being asserted here.
+    const skipped = isDeferredCoinbaseSkip(j.kind, msg, deferCoinbase);
+    checks.push({ fingerprint: `ingest:${src}:${j.asset.id}`, ok: r.status === "fulfilled" || skipped, category: skipped ? "ingest_skipped" : "ingest", severity: "low", asset: j.asset.id,
+      message: skipped ? `${src} request skipped: ${msg}` : `${src} fetch failed: ${msg}`, repair: "Retried automatically next minute", evidence: { at: new Date(now).toISOString() } });
   });
   for (let i = 0; i < candleRows.length; i += 1000) {
     const { error: e } = await admin.from("candles").upsert(candleRows.slice(i, i + 1000) as never, { onConflict: "asset,source,t", ignoreDuplicates: true });

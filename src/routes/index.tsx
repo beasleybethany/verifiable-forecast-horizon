@@ -11,6 +11,7 @@ import { useBackendStream } from "@/hooks/useBackendStream";
 import { useSpotFeeds, type SpotView } from "@/hooks/useSpotFeeds";
 import { DeskHeader } from "@/components/desk/DeskHeader";
 import { WorkerHeartbeat } from "@/components/desk/WorkerHeartbeat";
+import { OwnerResearchConsole } from "@/components/desk/OwnerResearchConsole";
 import { MinuteSignals } from "@/components/desk/MinuteSignals";
 import { DecisionBanner, IndicatorsCard, MarketSizingCard, TelemetryGrid } from "@/components/desk/Panels";
 import { CandleChart } from "@/components/desk/CandleChart";
@@ -192,6 +193,7 @@ function Desk() {
       <DeskHeader asset={asset} onAsset={chooseAsset} status={stream.status} auth={stream.state?.kalshiAuth ?? null} sound={sound}
         onSound={() => setSound((v) => { localStorage.setItem("desk.sound", v ? "0" : "1"); return !v; })}
         notifications={alerts} notificationPermission={notificationPermission} onNotifications={() => void toggleNotifications()} />
+      <OwnerResearchConsole />
       <WorkerHeartbeat />
       <MinuteSignals markets={markets} now={now} />
       <TelemetryGrid asset={cfg} spot={spots[asset]} market={market} now={now} />

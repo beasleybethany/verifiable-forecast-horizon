@@ -23,3 +23,9 @@ export function orderHistoryJobs<T extends HistoryJob>(jobs: readonly T[], asset
   let i = 0;
   return jobs.map(j => j.kind === "cb" ? cb[i++]! : j);
 }
+
+/** Freshness first: while any asset's recent candles are behind, the backfill lane
+ * must not compete with the recent lane for the provider's rate limit. */
+export function shouldQueueBackfill(recentBehind: boolean): boolean {
+  return !recentBehind;
+}
