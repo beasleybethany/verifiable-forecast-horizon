@@ -22,6 +22,11 @@ vi.mock("@/integrations/supabase/client", () => ({
 }));
 vi.mock("@/lib/owner-research.functions", () => ({ getOwnerResearchStatus: mocks.ownerStatus }));
 vi.mock("@/lib/desk.functions", () => ({ getCandles: vi.fn() }));
+// Public research reads are server RPCs, not part of this browser-only test.
+vi.mock("@/lib/desk-data.functions", () => ({
+  getPublicTrackRecords: vi.fn().mockResolvedValue([]),
+  getPublicDiagnostics: vi.fn().mockResolvedValue({ incidents: [], audits: [] }),
+}));
 vi.mock("@/lib/worker-heartbeat.functions", () => ({ getWorkerHeartbeat: vi.fn() }));
 vi.mock("@/lib/minute-signals.functions", () => ({ getMinuteSignals: vi.fn() }));
 vi.mock("@/lib/assistant.functions", () => ({ askDeskAssistant: vi.fn() }));
