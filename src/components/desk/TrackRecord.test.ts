@@ -15,10 +15,8 @@ function row(overrides: Partial<RecordRow> = {}): RecordRow {
     captured_at: "2026-11-26T12:03:00.000Z",
     window_start: "2026-11-26T12:00:00.000Z",
     window_end: "2026-11-26T12:15:00.000Z",
-    scheduled_at: "2026-11-26T12:03:00.000Z",
     signal: "NO SIGNAL",
     model_version: "baseline-gauss",
-    quantity: 1,
     probability: null,
     edge: null,
     entry_price: null,
@@ -27,26 +25,12 @@ function row(overrides: Partial<RecordRow> = {}): RecordRow {
     no_ask: null,
     spot: null,
     reference: null,
-    settled_at: "2026-11-26T12:15:01.000Z",
     net_pnl: null,
     inputs: null,
-    p_up_calibrated: null,
-    p_up_baseline: null,
-    model_id: null,
-    model_validated: false,
-    features: null,
-    regime_vol: null,
-    regime_liq: null,
-    gate: null,
-    would_side: null,
-    would_edge: null,
-    outcome_class: null,
-    reason: null,
-    quality: null,
     side: null,
     rules_sha256: null,
     ...overrides,
-  } as RecordRow;
+  };
 }
 
 describe("track-record summary", () => {
@@ -68,7 +52,7 @@ describe("track-record summary", () => {
   it("counts reused tickers as separate windows when window_start differs", () => {
     const result = summarize([
       row({ ticker: "KXBTC15M-REUSED", minute: 3, window_start: "2026-11-26T12:00:00.000Z", signal: "ENTER YES", side: "YES", entry_price: 0.55, fees: 0.03, net_pnl: 0.42 }),
-      row({ ticker: "KXBTC15M-REUSED", minute: 3, window_start: "2026-11-26T12:15:00.000Z", window_end: "2026-11-26T12:30:00.000Z", captured_at: "2026-11-26T12:18:00.000Z", scheduled_at: "2026-11-26T12:18:00.000Z", signal: "ENTER YES", side: "YES", entry_price: 0.55, fees: 0.03, net_pnl: -0.58 }),
+      row({ ticker: "KXBTC15M-REUSED", minute: 3, window_start: "2026-11-26T12:15:00.000Z", window_end: "2026-11-26T12:30:00.000Z", captured_at: "2026-11-26T12:18:00.000Z", signal: "ENTER YES", side: "YES", entry_price: 0.55, fees: 0.03, net_pnl: -0.58 }),
     ]);
     expect(result.scored).toBe(2);
     expect(result.windows).toBe(2);
