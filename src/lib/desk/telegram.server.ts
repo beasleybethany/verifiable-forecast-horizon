@@ -1,5 +1,6 @@
 // Server-only Telegram research alerts. Never import this module into browser code.
 import { getAsset } from "./assets";
+import { hasVerifiedContractFee } from "./contract-fees";
 import { DEFAULT_CONFIG, forecast, hasFreshMarketQuote, MIN_NET_EDGE, NO_GUARDS, type Guards } from "./forecast";
 import type { MarketView } from "./types";
 import type { Admin } from "./server/admin";
@@ -54,6 +55,7 @@ export function isEligibleTelegramSignal(
     getAsset(market.asset).kind === "crypto" &&
     market.mappingVerified &&
     guards.feeVerified &&
+    hasVerifiedContractFee(market.feeEvidence, market, observedAt) &&
     !!guards.model?.validated &&
     guards.model.status === "current_production" &&
     result.modelValidated &&

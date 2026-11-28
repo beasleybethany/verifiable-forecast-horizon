@@ -2,6 +2,7 @@
 // Shared by the live browser view and the server checkpoint recorder so both apply identical gates.
 import { buildFeatures, normCdf, type Bar, type Features } from "./features";
 import { scoreValidatedModel, regimeOf, type ModelParams } from "./model";
+import { hasVerifiedContractFee, type ContractFeeEvidence } from "./contract-fees";
 
 export { normCdf };
 export const BASELINE_VERSION = "baseline-gauss";
@@ -16,6 +17,7 @@ export const LIVE_ACCURACY = { window: 100, minSamples: 30, minAccuracy: 0.5 } a
 
 export interface MarketInput {
   ticker: string;
+  feeEvidence?: ContractFeeEvidence | null;
   windowStart: number;
   windowEnd: number;
   reference: number | null;
@@ -39,6 +41,8 @@ export interface ActiveModel { id: string; version: string; status: string; vali
 
 export interface Guards {
   model: ActiveModel | null;
+  /** Distinguish a rejected stored model from genuine absence of a model. */
+  modelRejected?: boolean;
   modelNote: string; // why there is (or is not) a validated model
   blockingError: string | null;
   driftAlert: string | null;
@@ -173,9 +177,10 @@ function fmtSec(s: number) {
 export function forecast(input: { market: MarketInput | null; config: ForecastConfig; live: LiveInput; guards: Guards; now: number }): ForecastResult {
   const { market, config, live, guards, now } = input;
   const model = guards.model;
+  const feesVerified = guards.feeVerified === true && !!market && hasVerifiedContractFee(market.feeEvidence, market, now);
   const base: ForecastResult = {
     pYes: null, pUp: null, pUpCalibrated: null, pUpBaseline: null, features: null, contrib: null, regimeVol: null, regimeLiq: null,
-    yesFee: null, noFee: null, feeSource: guards.feeVerified === true ? "verified schedule" : "unavailable", yesCost: null, noCost: null,
+    yesFee: null, noFee: null, feeSource: feesVerified ? "verified schedule" : "unavailable", yesCost: null, noCost: null,
     extraCost: config.extraCost, edgeYes: null, edgeNo: null, netEdge: null, side: null, signal: "NO SIGNAL", gate: null,
     reason: "Waiting for verified market and feed evidence", quality: quality(live), secondsLeft: 0, inTargetWindow: false,
     modelVersion: BASELINE_VERSION, modelId: null, modelValidated: false,
@@ -189,6 +194,7 @@ export function forecast(input: { market: MarketInput | null; config: ForecastCo
   if (!market.mappingVerified || !market.yesDirection) return no(out, "rules", "Contract rules SHA-256 / YES mapping unverified");
   if (market.reference == null || !Number.isFinite(market.reference)) return no(out, "reference", "Official window strike not published yet");
   if (secondsLeft <= 0) return no(out, "closed", "Window closed — awaiting official settlement");
+  if (guards.modelRejected === true) return no(out, "validation", "Stored model or calibration invalid — awaiting retrain");
   if (!live.healthy || live.median == null) return no(out, "feed", "Spot feed stale or incomplete");
   if (out.quality === "LOW") return no(out, "feed", "Data quality LOW — critical feed stale or too few feeds");
 
@@ -198,6 +204,7 @@ export function forecast(input: { market: MarketInput | null; config: ForecastCo
   const pUpBaseline = f.baseP;
   // A malformed persisted model is never scored or labeled as validated.
   const score = model ? scoreValidatedModel(model.params, f.x) : null;
+  if (model && !score) return no(out, "validation", "Stored model or calibration invalid — awaiting retrain");
   const pUpCalibrated = score?.p ?? null;
   const pUp = Math.min(0.99, Math.max(0.01, pUpCalibrated ?? pUpBaseline));
   const pYes = market.yesDirection === "UP" ? pUp : 1 - pUp;
@@ -205,8 +212,8 @@ export function forecast(input: { market: MarketInput | null; config: ForecastCo
 
   const yesCost = config.manualYesPrice ?? market.yesAsk;
   const noCost = market.noAsk ?? (config.manualYesPrice != null ? 1 - config.manualYesPrice : null);
-  const yesFee = feeFor(yesCost, guards.feeVerified);
-  const noFee = feeFor(noCost, guards.feeVerified);
+  const yesFee = feeFor(yesCost, feesVerified);
+  const noFee = feeFor(noCost, feesVerified);
   const edgeYes = yesCost != null && yesFee != null ? ev(pYes, yesCost, yesFee, config.extraCost) : null;
   const edgeNo = noCost != null && noFee != null ? ev(1 - pYes, noCost, noFee, config.extraCost) : null;
   let side: "YES" | "NO" | null = null;
@@ -224,12 +231,11 @@ export function forecast(input: { market: MarketInput | null; config: ForecastCo
   const pct = netEdge == null ? "n/a" : `${netEdge >= 0 ? "+" : ""}${(netEdge * 100).toFixed(1)}%`;
 
   if (!inTargetWindow && !config.previewMode) return no(scored, "window", `Outside 3:00–5:30 actionable window (${fmtSec(secondsLeft)} left) · best net edge ${pct}`);
-  if (model && !score) return no(scored, "validation", "Stored model or calibration invalid — awaiting retrain");
   if (!model || !scored.modelValidated) return no(scored, "validation", `No walk-forward validated model · ${guards.modelNote}`);
   if (guards.blockingError) return no(scored, "anomaly", `High-severity anomaly open: ${guards.blockingError}`);
   if (guards.driftAlert) return no(scored, "drift", `Drift circuit breaker: ${guards.driftAlert}`);
   if (guards.accuracyBreaker) return no(scored, "accuracy", `Live accuracy breaker: ${guards.accuracyBreaker}`);
-  if (guards.feeVerified !== true) return no(scored, "quotes", "Applicable fee schedule unverified — net edge unavailable");
+  if (!feesVerified) return no(scored, "quotes", "Applicable fee schedule unverified — net edge unavailable");
   if (netEdge == null || side == null) return no(scored, "quotes", "Quotes or fees unavailable — cannot price edge");
   if (netEdge < config.minEdge) return { ...scored, signal: "NO EDGE", gate: "edge", reason: `Net edge ${pct} below ${(config.minEdge * 100).toFixed(1)}% minimum` };
   const where = inTargetWindow ? "inside 3:00–5:30 actionable window" : "preview mode · outside target window";

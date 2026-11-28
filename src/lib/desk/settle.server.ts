@@ -7,10 +7,12 @@ import { kalshiGet } from "../kalshi.server";
 import { num, rulesHash, type RawMarket } from "./markets.server";
 import { fmtEt } from "./format";
 import { asJson, iso, type Admin, type Check } from "./server/admin";
+import { settlementProvenanceIssue } from "./settlement-provenance";
+import { persistFencedSettlements } from "./settlement-persistence.server";
 
-const COLS = "id, ticker, asset, minute, missed, signal, gate, reason, direction, side, entry_price, fees, would_side, would_edge, p_up_calibrated, p_up_baseline, yes_ask, no_ask, spot, features, regime_vol, regime_liq, model_version, window_end";
+const COLS = "id, ticker, asset, minute, missed, signal, gate, reason, direction, side, entry_price, fees, would_side, would_edge, p_up_calibrated, p_up_baseline, yes_ask, no_ask, spot, features, regime_vol, regime_liq, model_version, window_start, window_end, rules_sha256, reference";
 
-export async function settlePending(admin: Admin, now: number): Promise<{ settled: number; posts: number; checks: Check[] }> {
+export async function settlePending(admin: Admin, now: number, ownerToken?: string): Promise<{ settled: number; posts: number; checks: Check[] }> {
   const checks: Check[] = [];
   const { data: pending, error } = await admin.from("records").select(COLS).eq("official_result", "PENDING").lt("window_end", iso(now - 20_000)).order("window_end", { ascending: true }).limit(400);
   if (error) throw new Error(`pending: ${error.message}`);
@@ -42,9 +44,17 @@ export async function settlePending(admin: Admin, now: number): Promise<{ settle
     if (!valueOk || !indexOk) continue; // never grade on contradictory evidence
     const dir: Direction = result === "YES" ? v.yesDirection : v.yesDirection === "UP" ? "DOWN" : "UP";
     const sha = await rulesHash(m);
+    const rows = pending.filter((p) => p.ticker === m.ticker).filter((p) => {
+      const issue = settlementProvenanceIssue(p, { ticker: m.ticker, asset: asset.id, rulesHash: sha, strike, openTime: m.open_time, closeTime: m.close_time });
+      checks.push({ fingerprint: `settlement_provenance:${p.id}`, ok: issue === null, category: "settlement_provenance", severity: "high", asset: asset.id, blocks: true,
+        message: issue ?? "Captured contract identity, rules, reference and window match finalized market", evidence: { ticker: p.ticker, record_id: p.id },
+        repair: issue ? "Review captured and official evidence; never rewrite capture history to force a match" : null });
+      return issue === null;
+    });
+    if (!rows.length) continue;
     audits.push({ ticker: m.ticker, source_url: `${r.url.split("?")[0]}/${m.ticker}`, result, rules_sha256: sha, response: asJson(m) });
     windows.push({ ticker: m.ticker, asset: asset.id, series: asset.series, open_time: m.open_time, close_time: m.close_time, strike, result: m.result, expiration_value: expVal, yes_direction: v.yesDirection, rules_sha256: sha });
-    const rows = pending.filter((p) => p.ticker === m.ticker);
+
     const postRows: PostRow[] = [];
     for (const p of rows) {
       const outcome = classifyOutcome(p, result, dir, rows);
@@ -56,12 +66,23 @@ export async function settlePending(admin: Admin, now: number): Promise<{ settle
     settledTickers.push({ m, asset: asset.id, result, dir, strike, rows: postRows });
   }
   if (!updates.length) return { settled: 0, posts: 0, checks };
-  const { data: n, error: upErr } = await admin.rpc("apply_settlements", { p: asJson(updates) });
-  if (upErr) throw new Error(`apply_settlements: ${upErr.message}`);
-  await Promise.all([
-    admin.from("oracle_audit").insert(audits as never),
-    admin.from("kalshi_windows").upsert(windows as never, { onConflict: "ticker" }),
-  ]);
+  let n: number;
+  if (ownerToken) {
+    n = await persistFencedSettlements(admin, ownerToken, updates, audits, windows);
+    // Education posts are a separate derived artifact, not settlement evidence.
+    // On partial/replayed batches do not claim post-mortems for rows not graded here.
+    if (n !== updates.length) return { settled: n, posts: 0, checks };
+  } else {
+    // Temporary browser compatibility until independent scheduling is verified.
+    const { data, error: upErr } = await admin.rpc("apply_settlements", { p: asJson(updates) });
+    if (upErr || typeof data !== "number") throw new Error("Settlement update failed");
+    n = data;
+    const [auditWrite, windowWrite] = await Promise.all([
+      admin.from("oracle_audit").insert(audits as never),
+      admin.from("kalshi_windows").upsert(windows as never, { onConflict: "ticker" }),
+    ]);
+    if (auditWrite.error || windowWrite.error) throw new Error("Settlement evidence persistence failed");
+  }
 
   // Post-mortems with sample-size context from the last 7 days.
   const { data: hist } = await admin.from("records").select("asset, outcome_class, regime_vol").not("outcome_class", "is", null).gte("settled_at", iso(now - 7 * 86400_000)).limit(5000);
@@ -73,5 +94,5 @@ export async function settlePending(admin: Admin, now: number): Promise<{ settle
     return post ? [{ ...post, asset: t.asset, ticker: t.m.ticker, window_end: t.m.close_time, details: asJson(post.details) }] : [];
   });
   if (posts.length) await admin.from("education_posts").upsert(posts as never, { onConflict: "ticker", ignoreDuplicates: true });
-  return { settled: (n as number) ?? updates.length, posts: posts.length, checks };
+  return { settled: n, posts: posts.length, checks };
 }
