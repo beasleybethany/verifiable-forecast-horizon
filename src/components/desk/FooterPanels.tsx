@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { DEFAULT_CONFIG } from "@/lib/desk/forecast";
+import { researchRulesLabel } from "@/lib/desk/research-rules-label";
 import type { DeskState } from "@/lib/desk/types";
 import type { FeedStatus, SpotView } from "@/hooks/useSpotFeeds";
 import type { Tables } from "@/integrations/supabase/types";
@@ -25,7 +27,7 @@ export function FooterPanels({ state, spot, feeds, clockOffset, retry, lastError
     <section className="grid grid-cols-1 gap-3 md:grid-cols-3">
       <div className="desk-card text-xs leading-relaxed">
         <div className="desk-label mb-1">Research rules</div>
-        Minimum net edge: 5 percentage points. Target window: 3–5 minutes remaining. Live execution: disabled. Requires verified YES/NO mapping, official market metadata, fresh feed data, and accurate fees.
+        {researchRulesLabel(DEFAULT_CONFIG)} Public dashboard: read-only. Live execution: disabled. Requires verified YES/NO mapping, official market metadata, fresh feed data, and accurate fees.
       </div>
       <div className="desk-card text-xs leading-relaxed">
         <div className="desk-label mb-1">Data integrity</div>
