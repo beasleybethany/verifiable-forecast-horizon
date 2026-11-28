@@ -185,3 +185,10 @@
 .animate-desk-pulse {
   animation: desk-pulse 1.6s ease-in-out infinite;
 }
+
+/* Device preferences affect presentation only, never research evidence or gates. */
+[data-density="expert"] .desk-card { padding: 0.65rem 0.8rem; }
+[data-density="minimal"] .desk-card { padding: 1.1rem 1.2rem; }
+[data-density="minimal"] .desk-table td { padding: 0.8rem 0.75rem; }
+[data-reduced-motion="true"] *, [data-reduced-motion="true"] *::before, [data-reduced-motion="true"] *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+@media (prefers-reduced-motion: reduce) { .animate-desk-pulse { animation: none; } }

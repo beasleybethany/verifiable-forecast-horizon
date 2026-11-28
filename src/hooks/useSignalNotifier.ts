@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { isQuietTime } from "@/lib/desk/experience-preferences";
 import { getAsset, type AssetId } from "@/lib/desk/assets";
 import type { ForecastResult } from "@/lib/desk/forecast";
 import type { MarketView } from "@/lib/desk/types";
@@ -48,6 +49,7 @@ export function useSignalNotifier(
   forecasts: Partial<Record<AssetId, ForecastResult>>,
   enabled: boolean,
   sound: boolean,
+  quiet = true,
 ) {
   const previous = useRef<Map<string, string>>(new Map());
   const initialized = useRef(false);
@@ -75,7 +77,7 @@ export function useSignalNotifier(
       const prior = previous.current.get(market.ticker);
       const isNewEntry = isNewEnterSignal(prior, signal);
 
-      if (isNewEntry) {
+      if (isNewEntry && !(quiet && isQuietTime(Date.now()))) {
         if (sound) playAlertTone(signal === "ENTER YES");
         if (enabled) {
           const edge = result?.netEdge;
@@ -96,5 +98,5 @@ export function useSignalNotifier(
       const active = new Set(markets.map((market) => market.ticker));
       previous.current = new Map([...previous.current].filter(([ticker]) => active.has(ticker)));
     }
-  }, [markets, forecasts, enabled, sound]);
+  }, [markets, forecasts, enabled, sound, quiet]);
 }
