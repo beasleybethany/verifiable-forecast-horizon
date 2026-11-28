@@ -6,20 +6,24 @@ import { walkForward, MODEL_CONFIG, type Sample } from "./model";
 import { HISTORY_DAYS } from "./ingest.server";
 import { closedMinuteEnd, hasFreshClosedCandle } from "./history-recovery";
 import { pool } from "./pool";
+import { completeTrainingRows } from "./training-read-integrity";
 import { asJson, iso, type Admin } from "./server/admin";
 
 const RETRAIN_MS = 6 * 3600_000;
 const RETRY_MS = 30 * 60_000;
 
 async function loadCandles(admin: Admin, asset: string, from: number, to: number): Promise<Bar[]> {
-  const { count } = await admin.from("candles").select("t", { count: "exact", head: true }).eq("asset", asset).eq("source", "coinbase").gte("t", iso(from)).lt("t", iso(to));
-  const pages = Math.ceil((count ?? 0) / 1000);
+  const { count, error: countError } = await admin.from("candles").select("t", { count: "exact", head: true }).eq("asset", asset).eq("source", "coinbase").gte("t", iso(from)).lt("t", iso(to));
+  if (countError) throw new Error("Historical training count failed");
+  if (count == null || !Number.isSafeInteger(count) || count < 0) throw new Error("Historical training count unavailable");
+  const pages = Math.ceil(count / 1000);
   const res = await pool(Array.from({ length: pages }, (_, i) => i), 6, async (i) => {
     const { data, error } = await admin.from("candles").select("t, o, h, l, c, v").eq("asset", asset).eq("source", "coinbase").gte("t", iso(from)).lt("t", iso(to)).order("t").range(i * 1000, i * 1000 + 999);
     if (error) throw new Error(error.message);
-    return data ?? [];
+    if (data == null) throw new Error("Historical training page missing");
+    return data;
   });
-  const rows = res.flatMap((r) => (r.status === "fulfilled" ? r.value : []));
+  const rows = completeTrainingRows(res, count, 1000, (row) => Date.parse(row.t));
   const bars = rows.map((r) => ({ t: Date.parse(r.t), o: r.o, h: r.h, l: r.l, c: r.c, v: r.v })).sort((a, b) => a.t - b.t);
   const dedup = bars.filter((b, i) => i === 0 || b.t !== bars[i - 1]!.t);
   return fillGaps(dedup).bars;
