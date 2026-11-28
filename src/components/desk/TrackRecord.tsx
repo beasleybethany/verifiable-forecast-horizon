@@ -22,15 +22,16 @@ export function summarize(rows: RecordRow[]) {
     (r.direction === "UP" || r.direction === "DOWN") &&
     (r.official_direction === "UP" || r.official_direction === "DOWN"),
   );
+  const windowKey = (row: RecordRow) => `${row.ticker}:${row.window_start}`;
   const checkpoints = new Map<string, RecordRow>();
   for (const row of settled) {
-    const key = `${row.ticker}:${row.minute}`;
+    const key = `${windowKey(row)}:${row.minute}`;
     const previous = checkpoints.get(key);
     if (!previous || Date.parse(row.captured_at) > Date.parse(previous.captured_at)) checkpoints.set(key, row);
   }
   const scored = [...checkpoints.values()];
   const right = scored.filter((r) => r.direction === r.official_direction).length;
-  const windows = new Set(scored.map((r) => r.ticker)).size;
+  const windows = new Set(scored.map(windowKey)).size;
   // A paper trade exists only when the checkpoint actually recorded an ENTER
   // signal and a complete position (side, entry price and fees). The settlement
   // writer only computes net_pnl for that complete position; mirror that contract
@@ -52,7 +53,7 @@ export function summarize(rows: RecordRow[]) {
   // duplicate captures must not inflate trade count, win rate, or aggregate PnL.
   const latestTrades = new Map<string, RecordRow>();
   for (const row of eligibleTradeRows) {
-    const key = `${row.ticker}:${row.minute}`;
+    const key = `${windowKey(row)}:${row.minute}`;
     const previous = latestTrades.get(key);
     if (!previous || Date.parse(row.captured_at) > Date.parse(previous.captured_at)) latestTrades.set(key, row);
   }
