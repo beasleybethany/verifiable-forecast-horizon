@@ -185,3 +185,64 @@
 .animate-desk-pulse {
   animation: desk-pulse 1.6s ease-in-out infinite;
 }
+
+/* Horizon Observatory — scoped visual system; no market or scoring logic. */
+.horizon-desk {
+  --background: oklch(0.165 0.034 270);
+  --card: oklch(0.235 0.044 270);
+  --foreground: oklch(0.96 0.015 265);
+  --muted-foreground: oklch(0.79 0.035 269);
+  --secondary: oklch(0.295 0.05 270);
+  --border: oklch(0.36 0.05 269);
+  --input: var(--border);
+  --primary: oklch(0.84 0.11 182);
+  --primary-foreground: oklch(0.17 0.035 270);
+  --ring: var(--primary);
+  --radius: 1rem;
+  --horizon-yes: oklch(0.81 0.115 180);
+  --horizon-no: oklch(0.76 0.105 303);
+  min-height: 100vh;
+  background: radial-gradient(ellipse at 85% 0%, oklch(0.31 0.10 285 / 48%), transparent 42rem), var(--background);
+  border-radius: 1.25rem;
+  color: var(--foreground);
+}
+.horizon-desk .desk-card { border-radius: 1rem; padding: 1.1rem; background: var(--card); box-shadow: 0 8px 28px oklch(0.12 0.035 270 / 22%); min-width: 0; }
+.horizon-desk .desk-label { font-size: .75rem; letter-spacing: .09em; }
+.horizon-desk .desk-table th { font-size: .73rem; padding: .8rem .7rem; }
+.horizon-desk .desk-table td { font-size: .82rem; padding: .75rem .7rem; }
+.horizon-desk header h1 { font-size: clamp(1.2rem, 3vw, 1.7rem); font-weight: 700; letter-spacing: -.04em; }
+.horizon-desk header button, .horizon-desk header a { min-height: 44px; }
+.horizon-navigation { display: flex; flex-wrap: wrap; gap: .5rem; padding: .4rem; border: 1px solid var(--border); border-radius: 1rem; background: var(--card); }
+.horizon-navigation a { display: inline-flex; align-items: center; min-height: 44px; padding: .55rem .9rem; border-radius: .7rem; color: var(--foreground); font-size: .87rem; text-decoration: none; }
+.horizon-navigation a:hover { background: var(--secondary); }
+.horizon-navigation a:focus-visible, .horizon-desk button:focus-visible { outline: 2px solid var(--ring); outline-offset: 3px; }
+.horizon-hero { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 1.5rem; padding: clamp(1.1rem, 4vw, 2.7rem); border: 1px solid var(--border); border-radius: 1.65rem; background: linear-gradient(130deg, oklch(0.25 0.05 272), oklch(0.20 0.05 285) 65%, oklch(0.26 0.08 292)); box-shadow: 0 20px 70px oklch(0.12 0.04 270 / 35%); }
+.horizon-hero-copy { align-self: center; min-width: 0; }
+.horizon-eyebrow { color: var(--horizon-yes); display: flex; align-items: center; gap: .55rem; text-transform: uppercase; font-size: .72rem; letter-spacing: .13em; font-weight: 600; }
+.horizon-orbit { width: 1.1rem; height: 1.1rem; border: 1px solid var(--horizon-yes); border-radius: 50%; box-shadow: inset 0 0 0 3px var(--card); background: var(--horizon-yes); }
+.horizon-hero h2 { margin: 1rem 0; font-size: clamp(2rem, 4.8vw, 4.2rem); line-height: 1.03; letter-spacing: -.055em; font-weight: 650; }
+.horizon-hero p { font-size: .93rem; line-height: 1.55; color: var(--muted-foreground); }
+.horizon-instrument { display: grid; grid-template-columns: minmax(0, .65fr) minmax(0, 1.35fr); gap: .8rem; margin-top: 1.5rem; border-block: 1px solid var(--border); padding: 1rem 0; }
+.horizon-instrument span, .horizon-dial-text span { display: block; font-size: .76rem; color: var(--muted-foreground); }
+.horizon-instrument strong { display: block; margin-top: .35rem; font-size: .96rem; font-weight: 600; }
+.horizon-state { display: flex; align-items: flex-start; gap: .75rem; padding: 1rem 0 0; }
+.horizon-state-dot { flex: 0 0 .65rem; width: .65rem; height: .65rem; margin-top: .45rem; border: 2px solid var(--horizon-yes); border-radius: 50%; }
+.horizon-state strong { font-size: .93rem; }
+.horizon-state p { font-size: .8rem; }
+.horizon-probability { padding: 1.25rem; border-radius: 1.2rem; border: 1px solid var(--border); background: oklch(0.17 0.04 274 / 72%); display: flex; flex-direction: column; align-items: center; justify-content: center; min-width: 0; }
+.horizon-dial { position: relative; width: min(100%, 250px); aspect-ratio: 1; margin: 1rem auto; }
+.horizon-dial svg { width: 100%; height: 100%; display: block; }
+.horizon-dial-text { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: center; align-items: center; }
+.horizon-dial-text strong { font-size: clamp(1.7rem, 5vw, 2.75rem); letter-spacing: -.06em; font-weight: 650; }
+.horizon-dial-text small { color: var(--muted-foreground); font-size: .72rem; }
+.horizon-probability-key { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; width: 100%; }
+.horizon-probability-key div { display: flex; gap: .35rem; align-items: center; flex-wrap: wrap; font-size: .78rem; color: var(--muted-foreground); }
+.horizon-probability-key strong { color: var(--foreground); margin-left: auto; font-size: .95rem; }
+.horizon-legend { width: .65rem; height: .65rem; border-radius: 50%; }
+.horizon-yes { background: var(--horizon-yes); } .horizon-no { background: var(--horizon-no); }
+.horizon-probability > p { font-size: .77rem; margin-top: .85rem; text-align: center; }
+.horizon-section { display: grid; gap: .85rem; min-width: 0; }
+.horizon-section-heading { padding: .8rem .25rem .1rem; }
+.horizon-section-heading span { font-size: .73rem; font-weight: 600; color: var(--horizon-yes); letter-spacing: .12em; }
+.horizon-section-heading h2 { font-size: clamp(1.4rem, 3vw, 2rem); letter-spacing: -.035em; font-weight: 600; }
+@media (max-width: 780px) { .horizon-hero { grid-template-columns: 1fr; gap: 1rem; } .horizon-navigation a { flex: 1 1 auto; justify-content: center; } .horizon-probability { padding: 1rem; } }

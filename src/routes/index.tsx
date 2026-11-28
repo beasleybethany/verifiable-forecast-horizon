@@ -19,6 +19,7 @@ import { AssistantPanel } from "@/components/desk/AssistantPanel";
 import { TrackRecord, TrackRecordAvailability } from "@/components/desk/TrackRecord";
 import { FooterPanels } from "@/components/desk/FooterPanels";
 import { useSignalNotifier } from "@/hooks/useSignalNotifier";
+import { HorizonObservatory } from "@/components/desk/HorizonObservatory";
 import { ResearchPreferencesPanel } from "@/components/desk/ResearchPreferencesPanel";
 import { DEFAULT_PREFERENCES, isResearchQuietTime, parseResearchPreferences, type ResearchPreferences } from "@/lib/desk/research-preferences";
 
@@ -172,31 +173,49 @@ function Desk() {
   const chartNote = cfg.kind === "commodity" ? `No spot price feed connected for ${cfg.label}. Kalshi quotes stay live; settlement uses ${cfg.settlementIndex}.` : null;
 
   return (
-    <main data-research-motion={preferences.reducedMotion ? "reduced" : "normal"} className="mx-auto w-full max-w-7xl space-y-3 px-3 py-4 sm:px-5">
+    <main data-research-motion={preferences.reducedMotion ? "reduced" : "normal"} className="horizon-desk mx-auto w-full max-w-[1440px] space-y-5 px-3 py-5 sm:px-6">
       <style>{`[data-research-motion="reduced"] *, [data-research-motion="reduced"] *::before, [data-research-motion="reduced"] *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; } @media (prefers-reduced-motion: reduce) { [data-research-motion] * { animation: none !important; transition: none !important; scroll-behavior: auto !important; } }`}</style>
       <DeskHeader asset={asset} onAsset={chooseAsset} status={stream.status} auth={stream.state?.kalshiAuth ?? null} sound={sound}
         onSound={() => setSound((v) => { localStorage.setItem("desk.sound", v ? "0" : "1"); return !v; })}
         notifications={alerts} notificationPermission={notificationPermission} onNotifications={() => void toggleNotifications()} />
+      <nav className="horizon-navigation" aria-label="Research sections">
+        <a href="#overview">Overview</a><a href="#market-context">Market context</a><a href="#research-evidence">Evidence archive</a><a href="#research-assistant">AI assistant</a><a href="#experience">Audio &amp; display</a>
+      </nav>
+      <div id="overview" className="scroll-mt-4">
+        <HorizonObservatory asset={cfg.label} ticker={market?.ticker} forecast={f} preview={preview || manualYes !== null}
+          current={stream.status === "healthy" && !!market?.mappingVerified && market != null && hasFreshMarketQuote(market.fetchedAt, now) && f.quality !== "LOW" && !preview && manualYes === null} />
+      </div>
+      <div id="experience" className="scroll-mt-4">
       <ResearchPreferencesPanel preferences={preferences} onChange={updatePreferences} onPreset={() => { setSound(true); try { localStorage.setItem("desk.sound", "1"); } catch { /* Session-only preference. */ } }} summary={summary} />
+      </div>
       {quiet && <p className="text-xs text-muted-foreground">Quiet hours active — automatic browser alerts muted.</p>}
-      <OwnerResearchConsole />
       <WorkerHeartbeat />
-      <MinuteSignals markets={markets} now={now} />
+      <section id="market-context" className="horizon-section scroll-mt-4" aria-labelledby="market-context-title">
+      <div className="horizon-section-heading"><span>01 / MARKET CONTEXT</span><h2 id="market-context-title">Market lens</h2></div>
       <TelemetryGrid asset={cfg} spot={spots[asset]} market={market} now={now} />
-      <section className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-4">
         <DecisionBanner f={f} preview={preview} onPreview={setPreview} />
         <MarketSizingCard market={market} f={f} manual={manual} onManual={setManual} bankroll={bankroll} onBankroll={setBankroll} />
         {preferences.density !== "minimal" && <IndicatorsCard asset={cfg} spot={spots[asset]} market={market} f={f} />}
-      </section>
+      </div>
       {preferences.density !== "minimal" && <CandleChart candles={chartCandles} reference={market?.reference ?? null} live={spots[asset]?.median ?? null} decimals={cfg.decimals} note={chartNote} />}
+      <MinuteSignals markets={markets} now={now} />
       <ContractsTable markets={markets} forecasts={forecasts} now={now} onSelect={chooseAsset} selected={asset} />
+      </section>
+      <section id="research-evidence" className="horizon-section scroll-mt-4" aria-labelledby="research-evidence-title">
+      <div className="horizon-section-heading"><span>02 / RESEARCH EVIDENCE</span><h2 id="research-evidence-title">Accountability archive</h2></div>
       <TrackRecordAvailability status={records.status} retrying={records.isFetching} onRetry={() => void records.refetch()}>
         <TrackRecord rows={records.data ?? []} asset={asset} onlyAsset={onlyAsset} onOnlyAsset={setOnlyAsset} clearedAt={clearedAt}
           onClear={() => { const t = Date.now(); setClearedAt(t); localStorage.setItem("desk.clearedAt", String(t)); }} />
       </TrackRecordAvailability>
       {preferences.density === "expert" ? <FooterPanels state={stream.state} spot={spots[asset]} feeds={feeds} clockOffset={stream.clockOffset} retry={stream.retry} lastError={stream.lastError}
         incidents={diagnostics.data?.incidents ?? []} audits={diagnostics.data?.audits ?? []} diagnosticsUnavailable={diagnostics.isError} /> : <details className="rounded-lg border border-border p-3"><summary className="cursor-pointer text-sm">Research rules and diagnostics</summary><FooterPanels state={stream.state} spot={spots[asset]} feeds={feeds} clockOffset={stream.clockOffset} retry={stream.retry} lastError={stream.lastError} incidents={diagnostics.data?.incidents ?? []} audits={diagnostics.data?.audits ?? []} diagnosticsUnavailable={diagnostics.isError} /></details>}
-      <AssistantPanel />
+      </section>
+      <section id="research-assistant" className="horizon-section scroll-mt-4" aria-labelledby="research-assistant-title">
+        <div className="horizon-section-heading"><span>03 / ASK THE DESK</span><h2 id="research-assistant-title">Research copilot</h2></div>
+        <AssistantPanel />
+      </section>
+      <OwnerResearchConsole />
     </main>
   );
 }

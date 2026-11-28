@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { playResearchChime } from "@/lib/desk/research-audio";
 import { ACCESSIBLE_PRESET, type ResearchPreferences } from "@/lib/desk/research-preferences";
 
 export function ResearchPreferencesPanel({ preferences, onChange, onPreset, summary }: {
@@ -9,6 +10,7 @@ export function ResearchPreferencesPanel({ preferences, onChange, onPreset, summ
 }) {
   const [speechSupported, setSpeechSupported] = useState(false);
   const [speechStatus, setSpeechStatus] = useState("");
+  const [audioStatus, setAudioStatus] = useState("");
   useEffect(() => {
     setSpeechSupported("speechSynthesis" in window && "SpeechSynthesisUtterance" in window);
     return () => { if ("speechSynthesis" in window) window.speechSynthesis.cancel(); };
@@ -63,6 +65,10 @@ export function ResearchPreferencesPanel({ preferences, onChange, onPreset, summ
       <div className="flex flex-wrap gap-2">
         <button type="button" disabled={!speechSupported || !preferences.spoken} className="min-h-11 rounded border border-border px-3 text-sm disabled:opacity-50" onClick={read}>Read current research summary</button>
         <button type="button" disabled={!speechSupported} className="min-h-11 rounded border border-border px-3 text-sm disabled:opacity-50" onClick={stop}>Stop speech</button>
+      </div>
+      <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-border pt-3">
+        <button type="button" className="min-h-11 rounded border border-border px-3 text-sm" onClick={() => { void playResearchChime().then(ok => setAudioStatus(ok ? "Neutral research cue played." : "Audio unavailable or blocked by browser.")); }}>Preview research audio</button>
+        <span className="text-xs text-muted-foreground" role="status">{audioStatus}</span>
       </div>
       <p role="status" className="mt-1 text-xs text-muted-foreground">{!speechSupported ? "Speech is unavailable on this browser." : speechStatus}</p>
     </details>

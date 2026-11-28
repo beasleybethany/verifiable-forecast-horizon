@@ -23,12 +23,12 @@ export function DeskHeader(props: {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <h1 className="text-lg font-semibold tracking-tight sm:text-xl">Kalshi Edge Research Desk</h1>
-          <p className="text-xs text-muted-foreground">Live evidence when available · Read-only research desk · No real-money execution</p>
+          <p className="text-xs text-muted-foreground">Horizon Observatory · Live evidence when available · Read-only research · No real-money execution</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <span
             className={cn(
-              "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs",
+              "inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs",
               auth === "authenticated" ? "border-up/40 text-up" : auth == null ? "border-border text-muted-foreground" : "border-dn/40 text-dn",
             )}
             title="Kalshi requests are signed with your API key; no orders are ever placed"
@@ -48,18 +48,18 @@ export function DeskHeader(props: {
             <span className={cn("size-1.5 rounded-full bg-current", status !== "stale" && "animate-desk-pulse")} />
             {STATUS_TEXT[status]}
           </span>
-          <a href="https://t.me/Kalshiresearchedgebot" target="_blank" rel="noopener noreferrer" aria-label="Open Kalshi Edge Research Telegram bot" className="inline-flex items-center gap-1.5 rounded-full border border-border px-2.5 py-1 text-xs text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring">
+          <a href="https://t.me/Kalshiresearchedgebot" target="_blank" rel="noopener noreferrer" aria-label="Open Kalshi Edge Research Telegram bot" className="inline-flex items-center gap-1.5 rounded-lg border border-border px-3 py-2 text-xs text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring">
             <Send className="size-3.5" aria-hidden />
             Telegram Bot
           </a>
-          <a href="/methodology" className="inline-flex items-center rounded-full border border-border px-2.5 py-1 text-xs text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring">
+          <a href="/methodology" className="inline-flex items-center rounded-lg border border-border px-3 py-2 text-xs text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring">
             Methodology
           </a>
           <button
             type="button"
             onClick={onSound}
             aria-pressed={sound}
-            className="inline-flex items-center gap-1.5 rounded-full border border-border px-2.5 py-1 text-xs text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-border px-3 py-2 text-xs text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
           >
             {sound ? <Volume2 className="size-3.5" aria-hidden /> : <VolumeX className="size-3.5" aria-hidden />}
             Sound {sound ? "On" : "Off"}
@@ -70,7 +70,7 @@ export function DeskHeader(props: {
             aria-pressed={notifications}
             disabled={notificationPermission === "unsupported" || notificationPermission === "denied"}
             title="On iPhone, add this app to your Home Screen first. Browser alerts require the dashboard to keep running; they are not push alerts after the app is closed."
-            className="inline-flex items-center gap-1.5 rounded-full border border-border px-2.5 py-1 text-xs text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-border px-3 py-2 text-xs text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-50"
           >
             {notifications ? <Bell className="size-3.5" aria-hidden /> : <BellOff className="size-3.5" aria-hidden />}
             {notificationPermission === "unsupported" ? "Alerts Unavailable" : notificationPermission === "denied" ? "Alerts Blocked" : notifications ? "Alerts On" : "Enable Lock-Screen Alerts"}
@@ -85,7 +85,7 @@ export function DeskHeader(props: {
             onClick={() => onAsset(a.id)}
             aria-current={a.id === asset ? "true" : undefined}
             className={cn(
-              "desk-num shrink-0 rounded-md border px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-ring",
+              "desk-num shrink-0 rounded-xl border px-4 py-2.5 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-ring",
               a.id === asset ? "border-muted-foreground bg-secondary text-foreground" : "border-border text-muted-foreground hover:text-foreground",
             )}
           >
