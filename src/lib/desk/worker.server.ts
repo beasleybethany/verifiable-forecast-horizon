@@ -10,7 +10,7 @@ import { runAudit } from "./audit.server";
 import { runTrain } from "./train.server";
 import { maybeDispatchTelegramAlerts } from "./telegram.server";
 import { getAdmin, iso, logChecks } from "./server/admin";
-import { runWorkerTask, type TaskResult } from "./worker-task.server";
+import { runWorkerTask, WorkerStageFailure, type TaskResult } from "./worker-task.server";
 import { hasBlockingFailedChecks, hasFailedChecks, shouldDispatchWorkerAlerts } from "./worker-gates";
 
 const LEASE_NAME = "kalshi-desk-minute-worker";
@@ -75,10 +75,11 @@ export async function runDeskWorker(trigger = "cron") {
     const ingestion = await run("ingest", async () => {
       const ingested = await runIngest(admin, Date.now());
       await logChecks(admin, ingested.checks);
-      if (hasFailedChecks(ingested.checks)) {
-        throw new Error("One or more market-data ingestion requests failed; alert evaluation is disabled");
+      const evidence={candles:ingested.candles,windows:ingested.windows,requests:ingested.requests,health:ingested.health};
+      if (hasFailedChecks(ingested.checks) || !ingested.health.healthy) {
+        throw new WorkerStageFailure("Market-data ingestion unhealthy: "+ingested.health.status+"; alert evaluation is disabled",evidence);
       }
-      return { candles: ingested.candles, windows: ingested.windows, requests: ingested.requests };
+      return evidence;
     });
 
     const minute = new Date(startedAt).getUTCMinutes();
