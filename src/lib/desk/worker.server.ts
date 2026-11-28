@@ -3,6 +3,7 @@
 import { loadMarkets } from "./markets.server";
 import { loadGuards } from "./guards.server";
 import { recordCheckpoints } from "./checkpoint.server";
+import { minuteBucket } from "./minute-signals";
 import { settlePending } from "./settle.server";
 import { runIngest } from "./ingest.server";
 import { runAudit } from "./audit.server";
@@ -53,13 +54,13 @@ export async function runDeskWorker(trigger = "cron") {
       if (!loaded.views.length) throw new Error(errors.join("; ") || "No active Kalshi markets were loaded");
       marketLoadComplete = errors.length === 0;
       context.guards = guards;
-      const cp = await recordCheckpoints(admin, loaded.views, Date.now(), guards);
+      const cp = await recordCheckpoints(admin, loaded.views, Date.now(), guards, minuteBucket(startedAt));
       const marketChecks = errors.map((message) => ({ fingerprint: `market_load:${message.split(":")[0]}`, ok: false, category: "market_load", severity: "medium" as const, message, evidence: { at: iso(Date.now()) } }));
       await logChecks(admin, [...cp.checks, ...marketChecks]);
       if (hasBlockingFailedChecks(cp.checks)) {
         throw new Error("One or more Kalshi contract mappings failed verification; checkpoint stage is blocked and alert evaluation is disabled");
       }
-      return { markets: context.loaded.views.length, written: cp.written, qualityRecords: cp.quality, marketErrors: errors };
+      return { markets: context.loaded.views.length, written: cp.written, qualityRecords: cp.quality, marketErrors: errors, minuteSignals: cp.minuteSignals };
     });
 
     const settlement = await run("settle", async () => {
