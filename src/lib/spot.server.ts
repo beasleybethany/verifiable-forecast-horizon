@@ -4,13 +4,13 @@ import type { Candle } from "./desk/types";
 import { fillGaps, type Bar } from "./desk/features";
 import type { LiveInput } from "./desk/forecast";
 
-import { ProviderHttpError } from "./desk/history-cooldown";
+import { ProviderHttpError, rateLimitHeaders } from "./desk/history-cooldown";
 
 const T = 6000;
 
 async function j(url: string): Promise<unknown> {
   const r = await fetch(url, { headers: { Accept: "application/json", "User-Agent": "kalshi-edge-desk" }, signal: AbortSignal.timeout(T) });
-  if (!r.ok) throw new ProviderHttpError(new URL(url).host, r.status, r.status === 429 ? r.headers.get("Retry-After") : null);
+  if (!r.ok) throw new ProviderHttpError(new URL(url).host, r.status, r.status === 429 ? r.headers.get("Retry-After") : null, r.status === 429 ? rateLimitHeaders(r.headers) : {});
   return r.json();
 }
 

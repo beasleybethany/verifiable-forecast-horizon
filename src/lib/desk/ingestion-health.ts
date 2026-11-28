@@ -1,13 +1,14 @@
 import { isDeferredCoinbaseSkip } from "./ingestion-pool";
+import { ProviderHttpError } from "./history-cooldown";
 
-export type RequestOutcome = { provider:"coinbase"|"kalshi"; asset:string; status:"succeeded"|"deferred"|"failed"; rows:number; httpStatus?:number };
+export type RequestOutcome = { provider:"coinbase"|"kalshi"; asset:string; status:"succeeded"|"deferred"|"failed"; rows:number; httpStatus?:number; retryAfter?:string|null; responseHeaders?:Record<string,string> };
 export function requestOutcome(job:{kind:"cb"|"kw";asset:string}, result:PromiseSettledResult<number>, deferCoinbase?:string):RequestOutcome {
   const common={provider:job.kind==="cb"?"coinbase" as const:"kalshi" as const,asset:job.asset};
   if(result.status==="fulfilled") return Number.isSafeInteger(result.value)&&result.value>=0 ? {...common,status:"succeeded",rows:result.value} : {...common,status:"failed",rows:0};
   const message=result.reason instanceof Error?result.reason.message:"";
   if(isDeferredCoinbaseSkip(job.kind,message,deferCoinbase))return {...common,status:"deferred",rows:0};
   const match=/\bHTTP ([1-5][0-9]{2})\b/.exec(message);
-  return {...common,status:"failed",rows:0,...(match?{httpStatus:Number(match[1])}:{})};
+  return {...common,status:"failed",rows:0,...(match?{httpStatus:Number(match[1])}:{}),...(result.reason instanceof ProviderHttpError && result.reason.status===429 ? {retryAfter:result.reason.retryAfter,responseHeaders:result.reason.responseHeaders}: {})};
 }
 export const INGEST_FRESH_MS=120_000;
 export function ingestionHealth(assets:readonly string[], requests:readonly RequestOutcome[], stored:unknown, now:number) {
