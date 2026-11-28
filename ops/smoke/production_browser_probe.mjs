@@ -42,10 +42,11 @@ try {
     for(let attempt=0;attempt<30;attempt++){
       await sleep(1000);
       try {
-        state=await evaluate(`(() => ({ title: document.title, ready: document.readyState, main: !!document.querySelector("main"), expected: document.body?.innerText.includes("15-minute closing predictions"), errorPage: document.body?.innerText.includes("This page didn't load") }))()`);
+        state=await evaluate(`(() => ({ title: document.title, ready: document.readyState, main: !!document.querySelector("main"), expected: document.body?.textContent.toLowerCase().includes("15-minute closing predictions"), errorPage: document.body?.innerText.includes("This page didn't load") }))()`);
         if(state.ready==="complete"&&state.main&&state.expected)break;
       }catch{}
     }
+    console.log(JSON.stringify({width,height,renderState:state ? {ready:state.ready,main:state.main,expected:state.expected,errorPage:state.errorPage,kalshiTitle:state.title.toLowerCase().includes("kalshi")} : null,uncaughtExceptions:exceptions.length}));
     if(!state?.main||!state.expected||state.errorPage||!state.title.toLowerCase().includes("kalshi"))throw Error("Expected current-contract research desk did not render");
     await sleep(2000);
     const result=await evaluate(`(() => {
