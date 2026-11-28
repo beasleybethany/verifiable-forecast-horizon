@@ -64,24 +64,25 @@ const clip = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v)
  */
 export function buildFeatures(args: { bars: Bar[]; price: number; strike: number; remMin: number }): FeatureResult {
   const { price, strike } = args;
-  if (!(price > 0) || !(strike > 0)) return { ok: false, reason: "Price or strike unavailable" };
+  if (!Number.isFinite(price) || !Number.isFinite(strike) || price <= 0 || strike <= 0) return { ok: false, reason: "Price or strike unavailable" };
+  if (!Number.isFinite(args.remMin) || args.remMin <= 0) return { ok: false, reason: "Invalid time remaining" };
   if (args.bars.length < LOOKBACK_BARS) return { ok: false, reason: `Need ${LOOKBACK_BARS} one-minute bars, have ${args.bars.length}` };
   const bars = args.bars.slice(-LOOKBACK_BARS);
   for (let i = 0; i < bars.length; i++) {
     const b = bars[i]!;
-    if (![b.c, b.v].every(Number.isFinite) || b.c <= 0 || b.v < 0) return { ok: false, reason: "Corrupted bar (non-finite or non-positive)" };
+    if (!Number.isSafeInteger(b.t) || b.t % 60_000 !== 0 || ![b.c, b.v].every(Number.isFinite) || b.c <= 0 || b.v < 0) return { ok: false, reason: "Corrupted bar (non-finite or non-positive)" };
     if (i > 0 && b.t - bars[i - 1]!.t !== 60_000) return { ok: false, reason: "Missing 1-minute candles in lookback" };
   }
   const closes = bars.map((b) => b.c);
   const rets: number[] = [];
   for (let i = 1; i < closes.length; i++) {
     const r = Math.log(closes[i]! / closes[i - 1]!);
-    if (Math.abs(r) > 0.2) return { ok: false, reason: "Corrupted bar (>20% one-minute move)" };
+    if (!Number.isFinite(r) || Math.abs(r) > 0.2) return { ok: false, reason: "Corrupted bar (>20% one-minute move)" };
     rets.push(r);
   }
   const mean = rets.reduce((a, b) => a + b, 0) / rets.length;
   const sigma = Math.sqrt(rets.reduce((a, b) => a + (b - mean) ** 2, 0) / (rets.length - 1));
-  if (!(sigma > 0)) return { ok: false, reason: "Zero volatility in lookback" };
+  if (!Number.isFinite(sigma) || !(sigma > 0)) return { ok: false, reason: "Zero volatility in lookback" };
   const n = closes.length;
   const mom3 = Math.log(price / closes[n - 1 - 3]!);
   const mom5 = Math.log(price / closes[n - 1 - 5]!);
@@ -94,9 +95,13 @@ export function buildFeatures(args: { bars: Bar[]; price: number; strike: number
   const meanVol = vol30 / 30;
   const volratio = meanVol > 0 ? bars[n - 1]!.v / meanVol : 1;
   const rem = Math.max(args.remMin, 0.05);
-  const z = clip(Math.log(price / strike) / (sigma * Math.sqrt(rem)), -10, 10);
+  const rawZ = Math.log(price / strike) / (sigma * Math.sqrt(rem));
+  if (![mom3, mom5, rsi, emaGap, vol30, volratio, rem, rawZ].every(Number.isFinite)) return { ok: false, reason: "Non-finite derived feature" };
+  const z = clip(rawZ, -10, 10);
   const baseP = normCdf(z);
-  const x = [z, mom3 / sigma, mom5 / sigma, (rsi - 50) / 50, emaGap / sigma, volratio, rem].map((v) => clip(v, -50, 50));
+  const raw = [z, mom3 / sigma, mom5 / sigma, (rsi - 50) / 50, emaGap / sigma, volratio, rem];
+  if (!raw.every(Number.isFinite)) return { ok: false, reason: "Non-finite model feature" };
+  const x = raw.map((v) => clip(v, -50, 50));
   return { ok: true, f: { sigma, mom3, mom5, rsi, emaGap, volratio, vol30, rem, z, baseP, x } };
 }
 
