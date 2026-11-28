@@ -49,22 +49,34 @@ try {
     console.log(JSON.stringify({width,height,renderState:state ? {ready:state.ready,main:state.main,expected:state.expected,errorPage:state.errorPage,kalshiTitle:state.title.toLowerCase().includes("kalshi")} : null,uncaughtExceptions:exceptions.length}));
     if(!state?.main||!state.expected||state.errorPage||!state.title.toLowerCase().includes("kalshi"))throw Error("Expected current-contract research desk did not render");
     await sleep(2000);
-    const result=await evaluate(`(() => {
-      const visible=e=>e.getClientRects().length>0 && getComputedStyle(e).visibility!=="hidden";
-      const name=e=>(e.getAttribute("aria-label")||e.innerText||e.getAttribute("title")||"").trim() || (e.getAttribute("aria-labelledby")||"").split(/\\s+/).map(id=>document.getElementById(id)?.textContent||"").join(" ").trim();
-      return { viewport:document.documentElement.clientWidth, contentWidth:document.documentElement.scrollWidth,
-        language:document.documentElement.lang, unnamedButtons:[...document.querySelectorAll("button")].filter(e=>visible(e)&&!name(e)).length,
-        unnamedLinks:[...document.querySelectorAll("a[href]")].filter(e=>visible(e)&&!name(e)).length,
-        missingImageAlt:[...document.querySelectorAll("img")].filter(e=>visible(e)&&!e.hasAttribute("alt")).length,
-        mainCount:document.querySelectorAll("main").length, tableCount:document.querySelectorAll("table").length };
-    })()`);
-    // Public anonymous browser only: log structural identifiers, not page content or values.
-    const diagnostic=await evaluate(`(() => Array.from(document.querySelectorAll("button")).filter(e=>e.getClientRects().length>0 && getComputedStyle(e).visibility!=="hidden" && !(e.getAttribute("aria-label")||e.innerText||e.getAttribute("title")||"").trim() && !(e.getAttribute("aria-labelledby")||"").split(/\\s+/).map(id=>document.getElementById(id)?.textContent||"").join(" ").trim()).map(e=>({tag:e.tagName,type:e.type,className:e.className,section:e.closest("section")?.getAttribute("aria-label"),closedDetails:!!e.closest("details:not([open])"),textLength:e.textContent?.trim().length,innerTextLength:e.innerText?.trim().length,checkVisibility:e.checkVisibility?.({contentVisibilityAuto:true,visibilityProperty:true}),html:e.outerHTML.replace(/value="[^"]*"/g,'value="[redacted]"').slice(0,500)})))()`);
-    const ax=await call("Accessibility.getFullAXTree");
-    const unnamedAX=ax.nodes.filter(n=>!n.ignored&&n.role?.value==="button"&&!String(n.name?.value??"").trim());
-    console.log(JSON.stringify({width,height,unnamedButtonDiagnostics:diagnostic,unnamedAXButtons:unnamedAX.map(n=>({backendDOMNodeId:n.backendDOMNodeId,role:n.role?.value}))}));
-    console.log(JSON.stringify({width,height,mobile,...result,uncaughtExceptions:exceptions.length}));
-    if(!result.language||result.mainCount!==1||!result.tableCount||result.contentWidth>result.viewport+2||result.unnamedButtons||result.unnamedLinks||result.missingImageAlt||exceptions.length) throw Error("Browser smoke or basic accessibility checks failed");
+    // Use Chromium's actual accessible-name computation, not innerText from collapsed details.
+    for(const expanded of [false,true]) {
+      if(expanded) await evaluate(`(() => {const d=document.querySelector('section[aria-label="Owner access"] details');if(d)d.open=true;return !!d;})()`);
+      const result=await evaluate(`(() => {
+        const visible=e=>e.getClientRects().length>0 && getComputedStyle(e).visibility!=="hidden" && (e.checkVisibility?.({contentVisibilityAuto:true,visibilityProperty:true}) ?? true) && !e.closest("details:not([open])");
+        return { viewport:document.documentElement.clientWidth, contentWidth:document.documentElement.scrollWidth,
+          language:document.documentElement.lang,
+          visibleButtons:[...document.querySelectorAll("button")].filter(visible).length,
+          missingImageAlt:[...document.querySelectorAll("img")].filter(e=>visible(e)&&!e.hasAttribute("alt")).length,
+          mainCount:document.querySelectorAll("main").length,tableCount:document.querySelectorAll("table").length };
+      })()`);
+      const ax=await call("Accessibility.getFullAXTree");
+      const controls=ax.nodes.filter(n=>!n.ignored&&["button","link"].includes(n.role?.value));
+      const unnamed=controls.filter(n=>!String(n.name?.value??"").trim());
+      const unnamedDiagnostics=[];
+      for(const n of unnamed) {
+        let descriptor={role:n.role?.value,backendDOMNodeId:n.backendDOMNodeId};
+        if(n.backendDOMNodeId)try {
+          const d=await call("DOM.describeNode",{backendNodeId:n.backendDOMNodeId});
+          descriptor={...descriptor,tag:d.node.nodeName,attributes:(d.node.attributes??[]).filter((_,i,a)=>i%2===0?["id","type","class","role"].includes(a[i]):["id","type","class","role"].includes(a[i-1]))};
+        }catch{}
+        unnamedDiagnostics.push(descriptor);
+      }
+      const unnamedButtons=unnamed.filter(n=>n.role?.value==="button").length;
+      const unnamedLinks=unnamed.filter(n=>n.role?.value==="link").length;
+      console.log(JSON.stringify({width,height,mobile,expanded,...result,axControls:controls.length,unnamedButtons,unnamedLinks,unnamedDiagnostics,uncaughtExceptions:exceptions.length}));
+      if(!result.language||result.mainCount!==1||!result.tableCount||!result.visibleButtons||!controls.length||result.contentWidth>result.viewport+2||unnamedButtons||unnamedLinks||result.missingImageAlt||exceptions.length)throw Error("Browser smoke or basic accessibility checks failed");
+    }
   }
   console.log("PASS: Desktop and emulated mobile render, no document overflow, basic accessible names and image alt checks, no uncaught JS exceptions. Not WCAG certification or exact SHA attestation.");
 } finally {ws?.close();chrome.kill();await sleep(500);await rm(profile,{recursive:true,force:true});}
