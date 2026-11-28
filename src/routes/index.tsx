@@ -15,7 +15,7 @@ import { DecisionBanner, IndicatorsCard, MarketSizingCard, TelemetryGrid } from 
 import { CandleChart } from "@/components/desk/CandleChart";
 import { ContractsTable } from "@/components/desk/ContractsTable";
 import { AssistantPanel } from "@/components/desk/AssistantPanel";
-import { TrackRecord } from "@/components/desk/TrackRecord";
+import { TrackRecord, TrackRecordAvailability } from "@/components/desk/TrackRecord";
 import { FooterPanels } from "@/components/desk/FooterPanels";
 import { useSignalNotifier } from "@/hooks/useSignalNotifier";
 
@@ -160,8 +160,9 @@ function Desk() {
           .order("id", { ascending: true })
           .range(from, from + pageSize - 1);
         if (error) throw error;
-        allRows.push(...(data ?? []));
-        if (!data || data.length < pageSize) break;
+        if (!data) throw new Error("Prediction history response unavailable");
+        allRows.push(...data);
+        if (data.length < pageSize) break;
       }
       return allRows.reverse();
     },
@@ -199,8 +200,10 @@ function Desk() {
       </section>
       <CandleChart candles={chartCandles} reference={market?.reference ?? null} live={spots[asset]?.median ?? null} decimals={cfg.decimals} note={chartNote} />
       <ContractsTable markets={markets} forecasts={forecasts} now={now} onSelect={chooseAsset} selected={asset} />
-      <TrackRecord rows={records.data ?? []} asset={asset} onlyAsset={onlyAsset} onOnlyAsset={setOnlyAsset} clearedAt={clearedAt}
-        onClear={() => { const t = Date.now(); setClearedAt(t); localStorage.setItem("desk.clearedAt", String(t)); }} />
+      <TrackRecordAvailability status={records.status} retrying={records.isFetching} onRetry={() => void records.refetch()}>
+        <TrackRecord rows={records.data ?? []} asset={asset} onlyAsset={onlyAsset} onOnlyAsset={setOnlyAsset} clearedAt={clearedAt}
+          onClear={() => { const t = Date.now(); setClearedAt(t); localStorage.setItem("desk.clearedAt", String(t)); }} />
+      </TrackRecordAvailability>
       <FooterPanels state={stream.state} spot={spots[asset]} feeds={feeds} clockOffset={stream.clockOffset} retry={stream.retry} lastError={stream.lastError}
         incidents={diagnostics.data?.incidents ?? []} audits={diagnostics.data?.audits ?? []} />
       <AssistantPanel />
