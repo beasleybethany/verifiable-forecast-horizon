@@ -10,7 +10,7 @@ const T = 6000;
 
 async function j(url: string): Promise<unknown> {
   const r = await fetch(url, { headers: { Accept: "application/json", "User-Agent": "kalshi-edge-desk" }, signal: AbortSignal.timeout(T) });
-  if (!r.ok) throw new ProviderHttpError(new URL(url).host, r.status, r.headers.get("Retry-After"));
+  if (!r.ok) throw new ProviderHttpError(new URL(url).host, r.status, r.status === 429 ? r.headers.get("Retry-After") : null);
   return r.json();
 }
 
