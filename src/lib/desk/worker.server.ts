@@ -62,7 +62,7 @@ export async function runDeskWorker(trigger = "cron") {
       if (!loaded.views.length) throw new Error(errors.join("; ") || "No active Kalshi markets were loaded");
       marketLoadComplete = errors.length === 0;
       context.guards = guards;
-      const cp = await recordCheckpoints(admin, loaded.views, Date.now(), guards);
+      const cp = await recordCheckpoints(admin, loaded.views, Date.now(), guards, ownerToken);
       const marketChecks = errors.map((message) => ({ fingerprint: `market_load:${message.split(":")[0]}`, ok: false, category: "market_load", severity: "medium" as const, message, evidence: { at: iso(Date.now()) } }));
       await logChecks(admin, [...cp.checks, ...marketChecks]);
       if (hasBlockingFailedChecks(cp.checks)) {

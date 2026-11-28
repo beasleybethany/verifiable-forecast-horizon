@@ -741,6 +741,10 @@ export type Database = {
         Args: { p_name: string; p_owner_token: string }
         Returns: boolean
       }
+      persist_worker_checkpoints: {
+        Args: { p_owner_token: string; p_rows: Json; p_quality: Json }
+        Returns: Json
+      }
       renew_worker_lease: {
         Args: { p_name: string; p_owner_token: string; p_ttl_seconds: number }
         Returns: boolean
