@@ -19,6 +19,7 @@ import { AssistantPanel } from "@/components/desk/AssistantPanel";
 import { TrackRecord, TrackRecordAvailability } from "@/components/desk/TrackRecord";
 import { FooterPanels } from "@/components/desk/FooterPanels";
 import { useSignalNotifier } from "@/hooks/useSignalNotifier";
+import { HorizonObservatory } from "@/components/desk/HorizonObservatory";
 import { ExperiencePanel } from "@/components/desk/ExperiencePanel";
 import { DEFAULT_PREFERENCES, parsePreferences, researchSummary, type ExperiencePreferences } from "@/lib/desk/experience-preferences";
 
@@ -172,29 +173,47 @@ function Desk() {
   const chartNote = cfg.kind === "commodity" ? `No spot price feed connected for ${cfg.label}. Kalshi quotes stay live; settlement uses ${cfg.settlementIndex}.` : null;
 
   return (
-    <main data-density={preferences.density} data-reduced-motion={preferences.reducedMotion ? "true" : "false"} className="mx-auto w-full max-w-7xl space-y-3 px-3 py-4 sm:px-5">
+    <main data-density={preferences.density} data-reduced-motion={preferences.reducedMotion ? "true" : "false"} className="horizon-desk mx-auto w-full max-w-[1440px] space-y-5 px-3 py-5 sm:px-6">
       <DeskHeader asset={asset} onAsset={chooseAsset} status={stream.status} auth={stream.state?.kalshiAuth ?? null} sound={sound}
         onSound={() => changePreferences({ ...preferences, sound: !sound })}
         notifications={alerts} notificationPermission={notificationPermission} onNotifications={() => void toggleNotifications()} />
-      <ExperiencePanel preferences={preferences} onChange={changePreferences} summary={researchSummary(asset, market && market.mappingVerified && hasFreshMarketQuote(market.fetchedAt, now) && f.quality !== "LOW" ? f.pYes : null, f.modelValidated)} />
-      <OwnerResearchConsole />
+      <nav className="horizon-navigation" aria-label="Research sections">
+        <a href="#overview">Overview</a><a href="#market-context">Market context</a><a href="#research-evidence">Evidence archive</a><a href="#research-assistant">AI assistant</a><a href="#experience">Audio &amp; display</a>
+      </nav>
+      <div id="overview" className="scroll-mt-4">
+        <HorizonObservatory asset={cfg.label} ticker={market?.ticker} forecast={f} preview={preview || manualYes !== null}
+          current={stream.status === "healthy" && market != null && market.mappingVerified && hasFreshMarketQuote(market.fetchedAt, now) && f.quality !== "LOW" && !preview && manualYes === null} />
+      </div>
+      <div id="experience" className="scroll-mt-4">
+      <ExperiencePanel preferences={preferences} onChange={changePreferences} summary={researchSummary(asset, stream.status === "healthy" && market && market.mappingVerified && hasFreshMarketQuote(market.fetchedAt, now) && f.quality !== "LOW" && !preview && manualYes === null ? f.pYes : null, f.modelValidated)} />
+      </div>
       <WorkerHeartbeat />
-      <MinuteSignals markets={markets} now={now} />
+      <section id="market-context" className="horizon-section scroll-mt-4" aria-labelledby="market-context-title">
+      <div className="horizon-section-heading"><span>01 / MARKET CONTEXT</span><h2 id="market-context-title">Market lens</h2></div>
       <TelemetryGrid asset={cfg} spot={spots[asset]} market={market} now={now} />
-      <section className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-4">
         <DecisionBanner f={f} market={market} preview={preview} onPreview={setPreview} />
         <MarketSizingCard market={market} f={f} manual={manual} onManual={setManual} bankroll={bankroll} onBankroll={setBankroll} />
         <IndicatorsCard asset={cfg} spot={spots[asset]} market={market} f={f} />
-      </section>
+      </div>
       <CandleChart candles={chartCandles} reference={market?.reference ?? null} live={spots[asset]?.median ?? null} decimals={cfg.decimals} note={chartNote} />
+      <MinuteSignals markets={markets} now={now} />
       <ContractsTable markets={markets} forecasts={forecasts} now={now} onSelect={chooseAsset} selected={asset} />
+      </section>
+      <section id="research-evidence" className="horizon-section scroll-mt-4" aria-labelledby="research-evidence-title">
+      <div className="horizon-section-heading"><span>02 / RESEARCH EVIDENCE</span><h2 id="research-evidence-title">Accountability archive</h2></div>
       <TrackRecordAvailability status={records.status} retrying={records.isFetching} onRetry={() => void records.refetch()}>
         <TrackRecord rows={records.data ?? []} asset={asset} onlyAsset={onlyAsset} onOnlyAsset={setOnlyAsset} clearedAt={clearedAt}
           onClear={() => { const t = Date.now(); setClearedAt(t); localStorage.setItem("desk.clearedAt", String(t)); }} />
       </TrackRecordAvailability>
       <FooterPanels state={stream.state} spot={spots[asset]} feeds={feeds} clockOffset={stream.clockOffset} retry={stream.retry} lastError={stream.lastError}
         incidents={diagnostics.data?.incidents ?? []} audits={diagnostics.data?.audits ?? []} diagnosticsUnavailable={diagnostics.isError} />
-      <AssistantPanel />
+      </section>
+      <section id="research-assistant" className="horizon-section scroll-mt-4" aria-labelledby="research-assistant-title">
+        <div className="horizon-section-heading"><span>03 / ASK THE DESK</span><h2 id="research-assistant-title">Research copilot</h2></div>
+        <AssistantPanel />
+      </section>
+      <OwnerResearchConsole />
     </main>
   );
 }

@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { playResearchChime } from "@/lib/desk/research-audio";
 import { EXPERT_PREFERENCES, isQuietTime, type Density, type ExperiencePreferences } from "@/lib/desk/experience-preferences";
 
 export function ExperiencePanel({ preferences, onChange, summary }: {
@@ -8,6 +9,7 @@ export function ExperiencePanel({ preferences, onChange, summary }: {
 }) {
   const [supported, setSupported] = useState(false);
   const [status, setStatus] = useState("");
+  const [audioStatus, setAudioStatus] = useState("");
   useEffect(() => {
     setSupported("speechSynthesis" in window && "SpeechSynthesisUtterance" in window);
     return () => { if ("speechSynthesis" in window) window.speechSynthesis.cancel(); };
@@ -52,6 +54,10 @@ export function ExperiencePanel({ preferences, onChange, summary }: {
       <div className="flex flex-wrap gap-2">
         <button type="button" className="min-h-11 rounded border border-border px-3 text-sm disabled:opacity-50" disabled={!preferences.spoken || !supported} onClick={speak}>Read summary aloud</button>
         <button type="button" className="min-h-11 rounded border border-border px-3 text-sm disabled:opacity-50" disabled={!supported} onClick={() => { window.speechSynthesis.cancel(); setStatus("Speech stopped."); }}>Stop speech</button>
+      </div>
+      <div className="flex flex-wrap items-center gap-2 border-t border-border pt-3">
+        <button type="button" className="min-h-11 rounded border border-border px-3 text-sm" onClick={() => { if (preferences.quiet && isQuietTime(Date.now())) { setAudioStatus("Quiet hours active."); return; } void playResearchChime().then(ok => setAudioStatus(ok ? "Neutral research cue played." : "Audio unavailable or blocked by browser.")); }}>Preview research audio</button>
+        <span className="text-xs text-muted-foreground" role="status">{audioStatus}</span>
       </div>
       <p role="status" className="text-sm text-muted-foreground">{supported ? status : "Speech is unavailable in this browser."}</p>
     </section>
