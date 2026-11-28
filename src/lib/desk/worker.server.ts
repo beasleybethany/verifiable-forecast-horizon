@@ -8,7 +8,8 @@ import { runIngest } from "./ingest.server";
 import { runAudit } from "./audit.server";
 import { runTrain } from "./train.server";
 import { maybeDispatchTelegramAlerts } from "./telegram.server";
-import { getAdmin, asJson, iso, logChecks, type Admin } from "./server/admin";
+import { getAdmin, iso, logChecks } from "./server/admin";
+import { runWorkerTask, type TaskResult } from "./worker-task.server";
 import { hasBlockingFailedChecks, hasFailedChecks, shouldDispatchWorkerAlerts } from "./worker-gates";
 
 const LEASE_NAME = "kalshi-desk-minute-worker";
@@ -17,37 +18,6 @@ const LEASE_NAME = "kalshi-desk-minute-worker";
 const LEASE_SECONDS = 180;
 const AUDIT_EVERY_MINUTES = 5;
 const TRAIN_EVERY_MINUTES = 5;
-
-type TaskResult = { task: string; ok: boolean; durationMs: number; result?: unknown; error?: string };
-
-async function task<T>(admin: Admin, name: string, trigger: string, run: () => Promise<T>): Promise<TaskResult> {
-  const started = Date.now();
-  const { data: row, error: insertError } = await admin
-    .from("worker_runs")
-    .insert({ task: name, trigger, started_at: iso(started), ok: null })
-    .select("id")
-    .single();
-  if (insertError || !row) throw new Error(`worker run start (${name}): ${insertError?.message ?? "no row returned"}`);
-
-  try {
-    const result = await run();
-    const finished = Date.now();
-    const { error } = await admin.from("worker_runs").update({
-      finished_at: iso(finished), ok: true,
-      steps: asJson({ durationMs: finished - started, result }),
-    }).eq("id", row.id);
-    if (error) throw new Error(`worker run finish (${name}): ${error.message}`);
-    return { task: name, ok: true, durationMs: finished - started, result };
-  } catch (cause) {
-    const finished = Date.now();
-    const message = cause instanceof Error ? cause.message : String(cause);
-    await admin.from("worker_runs").update({
-      finished_at: iso(finished), ok: false, error: message.slice(0, 1000),
-      steps: asJson({ durationMs: finished - started }),
-    }).eq("id", row.id);
-    return { task: name, ok: false, durationMs: finished - started, error: message };
-  }
-}
 
 /** Called only by the authenticated cron route; it never places or modifies orders. */
 export async function runDeskWorker(trigger = "cron") {
@@ -62,7 +32,7 @@ export async function runDeskWorker(trigger = "cron") {
 
   const results: TaskResult[] = [];
   const run = async <T>(name: string, fn: () => Promise<T>) => {
-    const result = await task(admin, name, trigger, fn);
+    const result = await runWorkerTask(admin, name, trigger, fn);
     results.push(result);
     return result;
   };

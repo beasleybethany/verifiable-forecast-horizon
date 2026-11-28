@@ -22,8 +22,10 @@ export async function recordCheckpoints(admin: Admin, views: MarketView[], now: 
   // Freeze due marks before the database lookup and evidence requests. A later mark
   // must never be graded with evidence sampled before that mark became due.
   const dueMinutesAtStart = new Map(candidates.map((v) => [v.ticker, dueOf(v, now).map((x) => x.minute)]));
-  const { data: existing } = await admin.from("records").select("ticker, minute").in("ticker", candidates.map((v) => v.ticker)).eq("kind", "prediction");
-  for (const r of existing ?? []) done.add(`${r.ticker}:${r.minute}`);
+  const { data: existing, error: lookupError } = await admin.from("records").select("ticker, minute").in("ticker", candidates.map((v) => v.ticker)).eq("kind", "prediction");
+  if (lookupError) throw new Error(`checkpoint lookup: ${lookupError.message}`);
+  if (!existing) throw new Error("checkpoint lookup: missing result");
+  for (const r of existing) done.add(`${r.ticker}:${r.minute}`);
   candidates = candidates.filter((v) => dueOf(v, now).length);
   if (!candidates.length) return { written: 0, checks, quality: 0 };
 

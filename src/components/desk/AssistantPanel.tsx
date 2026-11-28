@@ -20,7 +20,7 @@ export function AssistantPanel() {
     setMsgs(next); setInput(""); setBusy(true);
     try {
       const history = next.filter((m) => !m.error).map(({ role, content }) => ({ role, content })).slice(-8);
-      const r = await ask({ data: { messages: history } });
+      const r = await ask({ data: { messages: history.filter((m): m is { role: "user"; content: string } => m.role === "user") } });
       if (r.provider) setProvider(r.provider);
       setMsgs([...next, r.reply ? { role: "assistant", content: r.reply } : { role: "assistant", content: r.error ?? "No response.", error: true }]);
     } catch {

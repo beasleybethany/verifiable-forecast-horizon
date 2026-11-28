@@ -197,7 +197,9 @@ export function forecast(input: { market: MarketInput | null; config: ForecastCo
   if (!fr.ok) return no(out, "features", `Feature data incomplete: ${fr.reason}`);
   const f = fr.f;
   const pUpBaseline = f.baseP;
-  const pUpCalibrated = model ? predict(model.params, f.x) : null;
+  // A stored model trained on a different feature set cannot score these features; fall back to baseline.
+  const fits = !!model && [model.params.mean, model.params.std, model.params.w].every((a) => Array.isArray(a) && a.length === f.x.length);
+  const pUpCalibrated = model && fits ? predict(model.params, f.x) : null;
   const pUp = Math.min(0.99, Math.max(0.01, pUpCalibrated ?? pUpBaseline));
   const pYes = market.yesDirection === "UP" ? pUp : 1 - pUp;
   const reg = regimeOf(model?.params ?? null, f.sigma, f.vol30);
@@ -214,12 +216,13 @@ export function forecast(input: { market: MarketInput | null; config: ForecastCo
   else if (edgeNo != null) { side = "NO"; netEdge = edgeNo; }
 
   const scored: ForecastResult = {
-    ...out, pYes, pUp, pUpCalibrated, pUpBaseline, features: f, contrib: model ? contributions(model.params, f.x) : null,
+    ...out, pYes, pUp, pUpCalibrated, pUpBaseline, features: f, contrib: model && fits ? contributions(model.params, f.x) : null,
     regimeVol: reg.vol, regimeLiq: reg.liq, yesFee, noFee, yesCost, noCost, edgeYes, edgeNo, netEdge, side,
   };
   const pct = netEdge == null ? "n/a" : `${netEdge >= 0 ? "+" : ""}${(netEdge * 100).toFixed(1)}%`;
 
   if (!inTargetWindow && !config.previewMode) return no(scored, "window", `Outside 3:00–5:30 actionable window (${fmtSec(secondsLeft)} left) · best net edge ${pct}`);
+  if (model && !fits) return no(scored, "validation", "Stored model does not match current features — awaiting retrain");
   if (!model || !scored.modelValidated) return no(scored, "validation", `No walk-forward validated model · ${guards.modelNote}`);
   if (guards.blockingError) return no(scored, "anomaly", `High-severity anomaly open: ${guards.blockingError}`);
   if (guards.driftAlert) return no(scored, "drift", `Drift circuit breaker: ${guards.driftAlert}`);
