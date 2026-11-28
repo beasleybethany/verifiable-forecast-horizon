@@ -19,6 +19,8 @@ import { AssistantPanel } from "@/components/desk/AssistantPanel";
 import { TrackRecord, TrackRecordAvailability } from "@/components/desk/TrackRecord";
 import { FooterPanels } from "@/components/desk/FooterPanels";
 import { useSignalNotifier } from "@/hooks/useSignalNotifier";
+import { ResearchPreferencesPanel } from "@/components/desk/ResearchPreferencesPanel";
+import { DEFAULT_PREFERENCES, isResearchQuietTime, parseResearchPreferences, type ResearchPreferences } from "@/lib/desk/research-preferences";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -49,6 +51,7 @@ function toLive(spot: SpotView | undefined, closed: Candle[] | undefined): LiveI
 function Desk() {
   const [asset, setAsset] = useState<AssetId>("BTC");
   const [sound, setSound] = useState(false);
+  const [preferences, setPreferences] = useState<ResearchPreferences>(DEFAULT_PREFERENCES);
   const [alerts, setAlerts] = useState(false);
   const [notificationPermission, setNotificationPermission] = useState<NotificationPermission | "unsupported">("default");
   const [preview, setPreview] = useState(false);
@@ -63,6 +66,7 @@ function Desk() {
     const c = Number(localStorage.getItem("desk.clearedAt"));
     if (c > 0) setClearedAt(c);
     setSound(localStorage.getItem("desk.sound") === "1");
+    setPreferences(parseResearchPreferences(localStorage.getItem("desk.researchPreferences")));
     setAlerts(localStorage.getItem("desk.alerts") === "1");
     setNotificationPermission(typeof Notification === "undefined" ? "unsupported" : Notification.permission);
   }, []);
@@ -144,7 +148,13 @@ function Desk() {
   const market = markets.find((m) => m.asset === asset);
   const f = forecasts[asset] ?? forecast({ market: null, config: DEFAULT_CONFIG, live: EMPTY_LIVE, guards: NO_GUARDS, now });
 
-  useSignalNotifier(markets, forecasts, alerts, sound);
+  const quiet = preferences.quietHours && isResearchQuietTime(now);
+  useSignalNotifier(markets, forecasts, alerts && !quiet, sound && !quiet);
+  const updatePreferences = (next: ResearchPreferences) => {
+    setPreferences(next);
+    try { localStorage.setItem("desk.researchPreferences", JSON.stringify(next)); } catch { /* Session-only preference. */ }
+  };
+  const summary = `${cfg.label}. Read-only research. ${stream.status !== "healthy" ? "Backend evidence unavailable or stale." : !f.modelValidated ? "No validated production model for this estimate." : "Model status: validated."} ${f.quality === "LOW" ? "Data quality is low." : "Review the current evidence on screen."} No real order placed.`;
 
   const records = useQuery({
     queryKey: ["records"],
@@ -162,10 +172,13 @@ function Desk() {
   const chartNote = cfg.kind === "commodity" ? `No spot price feed connected for ${cfg.label}. Kalshi quotes stay live; settlement uses ${cfg.settlementIndex}.` : null;
 
   return (
-    <main className="mx-auto w-full max-w-7xl space-y-3 px-3 py-4 sm:px-5">
+    <main data-research-motion={preferences.reducedMotion ? "reduced" : "normal"} className="mx-auto w-full max-w-7xl space-y-3 px-3 py-4 sm:px-5">
+      <style>{`[data-research-motion="reduced"] *, [data-research-motion="reduced"] *::before, [data-research-motion="reduced"] *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; } @media (prefers-reduced-motion: reduce) { [data-research-motion] * { animation: none !important; transition: none !important; scroll-behavior: auto !important; } }`}</style>
       <DeskHeader asset={asset} onAsset={chooseAsset} status={stream.status} auth={stream.state?.kalshiAuth ?? null} sound={sound}
         onSound={() => setSound((v) => { localStorage.setItem("desk.sound", v ? "0" : "1"); return !v; })}
         notifications={alerts} notificationPermission={notificationPermission} onNotifications={() => void toggleNotifications()} />
+      <ResearchPreferencesPanel preferences={preferences} onChange={updatePreferences} onPreset={() => { setSound(true); try { localStorage.setItem("desk.sound", "1"); } catch { /* Session-only preference. */ } }} summary={summary} />
+      {quiet && <p className="text-xs text-muted-foreground">Quiet hours active — automatic browser alerts muted.</p>}
       <OwnerResearchConsole />
       <WorkerHeartbeat />
       <MinuteSignals markets={markets} now={now} />
@@ -173,16 +186,16 @@ function Desk() {
       <section className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-4">
         <DecisionBanner f={f} preview={preview} onPreview={setPreview} />
         <MarketSizingCard market={market} f={f} manual={manual} onManual={setManual} bankroll={bankroll} onBankroll={setBankroll} />
-        <IndicatorsCard asset={cfg} spot={spots[asset]} market={market} f={f} />
+        {preferences.density !== "minimal" && <IndicatorsCard asset={cfg} spot={spots[asset]} market={market} f={f} />}
       </section>
-      <CandleChart candles={chartCandles} reference={market?.reference ?? null} live={spots[asset]?.median ?? null} decimals={cfg.decimals} note={chartNote} />
+      {preferences.density !== "minimal" && <CandleChart candles={chartCandles} reference={market?.reference ?? null} live={spots[asset]?.median ?? null} decimals={cfg.decimals} note={chartNote} />}
       <ContractsTable markets={markets} forecasts={forecasts} now={now} onSelect={chooseAsset} selected={asset} />
       <TrackRecordAvailability status={records.status} retrying={records.isFetching} onRetry={() => void records.refetch()}>
         <TrackRecord rows={records.data ?? []} asset={asset} onlyAsset={onlyAsset} onOnlyAsset={setOnlyAsset} clearedAt={clearedAt}
           onClear={() => { const t = Date.now(); setClearedAt(t); localStorage.setItem("desk.clearedAt", String(t)); }} />
       </TrackRecordAvailability>
-      <FooterPanels state={stream.state} spot={spots[asset]} feeds={feeds} clockOffset={stream.clockOffset} retry={stream.retry} lastError={stream.lastError}
-        incidents={diagnostics.data?.incidents ?? []} audits={diagnostics.data?.audits ?? []} diagnosticsUnavailable={diagnostics.isError} />
+      {preferences.density === "expert" ? <FooterPanels state={stream.state} spot={spots[asset]} feeds={feeds} clockOffset={stream.clockOffset} retry={stream.retry} lastError={stream.lastError}
+        incidents={diagnostics.data?.incidents ?? []} audits={diagnostics.data?.audits ?? []} diagnosticsUnavailable={diagnostics.isError} /> : <details className="rounded-lg border border-border p-3"><summary className="cursor-pointer text-sm">Research rules and diagnostics</summary><FooterPanels state={stream.state} spot={spots[asset]} feeds={feeds} clockOffset={stream.clockOffset} retry={stream.retry} lastError={stream.lastError} incidents={diagnostics.data?.incidents ?? []} audits={diagnostics.data?.audits ?? []} diagnosticsUnavailable={diagnostics.isError} /></details>}
       <AssistantPanel />
     </main>
   );
