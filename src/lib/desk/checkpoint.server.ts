@@ -139,6 +139,13 @@ export async function recordCheckpoints(admin: Admin, views: MarketView[], now: 
   const { error } = await admin.from("records").upsert(rows as never, { onConflict: "ticker,minute,kind", ignoreDuplicates: true });
   if (error) throw new Error(`records insert: ${error.message}`);
   for (const r of rows) done.add(`${r["ticker"]}:${r["minute"]}`);
-  if (dq.length) await admin.from("data_quality").insert(dq as never);
+  if (dq.length) {
+    const { error: qualityError } = await admin.from("data_quality").insert(dq as never);
+    if (qualityError) {
+      // The canonical checkpoint is already durable. Never erase or recapture it
+      // just to repair diagnostics; report a failed stage rather than false success.
+      throw new Error("Checkpoint stored; data-quality diagnostics write failed");
+    }
+  }
   return { written: rows.length, checks, quality: dq.length };
 }
