@@ -51,4 +51,20 @@ describe("checkpoint lookup integrity", () => {
     expect(serverEvidence).not.toHaveBeenCalled();
     expect(upsert).not.toHaveBeenCalled();
   });
+  it("includes an explicit false validation flag on missed checkpoints in the bulk write", async () => {
+    const { admin, upsert } = mockAdmin({ data: [], error: null });
+    upsert.mockResolvedValue({ error: null });
+    const now = start + 186000;
+    const clock = vi.spyOn(Date, "now").mockReturnValue(now);
+    try {
+      await recordCheckpoints(admin, [{...market,ticker:"TEST-MISSED-VALIDATION"}], now, {});
+      expect(upsert).toHaveBeenCalledTimes(1);
+      expect(upsert.mock.calls[0]?.[0]).toEqual(expect.arrayContaining([
+        expect.objectContaining({ missed: true, signal: "NO SIGNAL", model_validated: false }),
+      ]));
+      expect(serverEvidence).not.toHaveBeenCalled();
+    } finally {
+      clock.mockRestore();
+    }
+  });
 });
