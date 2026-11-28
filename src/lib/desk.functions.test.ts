@@ -36,7 +36,7 @@ describe("public dashboard state", () => {
     const result = await getDeskState();
     expect(result.errors).toContain("Safety guard data unavailable");
     expect(JSON.stringify(result)).not.toContain("internal database detail");
-    expect(result.guards.BTC).toEqual(NO_GUARDS);
+    expect(result.guards["BTC"]).toEqual(NO_GUARDS);
     expect(recordCheckpoints).not.toHaveBeenCalled();
     expect(settlePending).not.toHaveBeenCalled();
   });
