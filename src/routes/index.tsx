@@ -19,6 +19,8 @@ import { AssistantPanel } from "@/components/desk/AssistantPanel";
 import { TrackRecord, TrackRecordAvailability } from "@/components/desk/TrackRecord";
 import { FooterPanels } from "@/components/desk/FooterPanels";
 import { useSignalNotifier } from "@/hooks/useSignalNotifier";
+import { ExperiencePanel } from "@/components/desk/ExperiencePanel";
+import { DEFAULT_PREFERENCES, parsePreferences, researchSummary, type ExperiencePreferences } from "@/lib/desk/experience-preferences";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -48,7 +50,12 @@ function toLive(spot: SpotView | undefined, closed: Candle[] | undefined): LiveI
 
 function Desk() {
   const [asset, setAsset] = useState<AssetId>("BTC");
-  const [sound, setSound] = useState(false);
+  const [preferences, setPreferences] = useState<ExperiencePreferences>(DEFAULT_PREFERENCES);
+  const sound = preferences.sound;
+  const changePreferences = (next: ExperiencePreferences) => {
+    setPreferences(next);
+    try { localStorage.setItem("desk.experience.v1", JSON.stringify(next)); } catch { /* Session-only preferences when storage is unavailable. */ }
+  };
   const [alerts, setAlerts] = useState(false);
   const [notificationPermission, setNotificationPermission] = useState<NotificationPermission | "unsupported">("default");
   const [preview, setPreview] = useState(false);
@@ -62,7 +69,10 @@ function Desk() {
     if (saved && ASSETS.some((a) => a.id === saved)) setAsset(saved as AssetId);
     const c = Number(localStorage.getItem("desk.clearedAt"));
     if (c > 0) setClearedAt(c);
-    setSound(localStorage.getItem("desk.sound") === "1");
+    try {
+      const stored = localStorage.getItem("desk.experience.v1");
+      setPreferences(stored ? parsePreferences(stored) : { ...DEFAULT_PREFERENCES, sound: localStorage.getItem("desk.sound") === "1" });
+    } catch { /* Use silent defaults. */ }
     setAlerts(localStorage.getItem("desk.alerts") === "1");
     setNotificationPermission(typeof Notification === "undefined" ? "unsupported" : Notification.permission);
   }, []);
@@ -144,7 +154,7 @@ function Desk() {
   const market = markets.find((m) => m.asset === asset);
   const f = forecasts[asset] ?? forecast({ market: null, config: DEFAULT_CONFIG, live: EMPTY_LIVE, guards: NO_GUARDS, now });
 
-  useSignalNotifier(markets, forecasts, alerts, sound);
+  useSignalNotifier(markets, forecasts, alerts, sound, preferences.quiet);
 
   const records = useQuery({
     queryKey: ["records"],
@@ -162,10 +172,11 @@ function Desk() {
   const chartNote = cfg.kind === "commodity" ? `No spot price feed connected for ${cfg.label}. Kalshi quotes stay live; settlement uses ${cfg.settlementIndex}.` : null;
 
   return (
-    <main className="mx-auto w-full max-w-7xl space-y-3 px-3 py-4 sm:px-5">
+    <main data-density={preferences.density} data-reduced-motion={preferences.reducedMotion ? "true" : "false"} className="mx-auto w-full max-w-7xl space-y-3 px-3 py-4 sm:px-5">
       <DeskHeader asset={asset} onAsset={chooseAsset} status={stream.status} auth={stream.state?.kalshiAuth ?? null} sound={sound}
-        onSound={() => setSound((v) => { localStorage.setItem("desk.sound", v ? "0" : "1"); return !v; })}
+        onSound={() => changePreferences({ ...preferences, sound: !sound })}
         notifications={alerts} notificationPermission={notificationPermission} onNotifications={() => void toggleNotifications()} />
+      <ExperiencePanel preferences={preferences} onChange={changePreferences} summary={researchSummary(asset, market && market.mappingVerified && hasFreshMarketQuote(market.fetchedAt, now) && f.quality !== "LOW" ? f.pYes : null, f.modelValidated)} />
       <OwnerResearchConsole />
       <WorkerHeartbeat />
       <MinuteSignals markets={markets} now={now} />
