@@ -4,6 +4,7 @@ import { MARKS } from "./forecast";
 import { buildFeatures, fillGaps, FEATURE_VERSION, LOOKBACK_BARS, type Bar } from "./features";
 import { walkForward, MODEL_CONFIG, type Sample } from "./model";
 import { HISTORY_DAYS } from "./ingest.server";
+import { closedMinuteEnd, hasFreshClosedCandle } from "./history-recovery";
 import { pool } from "./pool";
 import { asJson, iso, type Admin } from "./server/admin";
 
@@ -28,7 +29,8 @@ export async function buildSamples(admin: Admin, asset: string, now: number) {
   const from = now - HISTORY_DAYS * 86400_000;
   const { data: wins, error } = await admin.from("kalshi_windows").select("ticker, open_time, close_time, strike, result, yes_direction").eq("asset", asset).gte("close_time", iso(from)).lt("close_time", iso(now)).order("close_time").limit(1000);
   if (error) throw new Error(error.message);
-  const bars = await loadCandles(admin, asset, from - (LOOKBACK_BARS + 20) * 60_000, now);
+  const bars = await loadCandles(admin, asset, from - (LOOKBACK_BARS + 20) * 60_000, closedMinuteEnd(now));
+  if (!hasFreshClosedCandle(bars.at(-1)?.t, now)) throw new Error(`Training blocked: stale or unavailable closed Coinbase candles for ${asset}`);
   const idx = new Map(bars.map((b, i) => [b.t, i]));
   const samples: Sample[] = [];
   let excluded = 0;

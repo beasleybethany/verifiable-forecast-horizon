@@ -1,0 +1,46 @@
+import { describe, expect, it } from "vitest";
+import { closedMinuteEnd, hasFreshClosedCandle, missingClosedRange, selectHistoryAsset, MINUTE_MS as M, MAX_RANGE_MS } from "./history-recovery";
+import { cooldownDeadline, nextFailureStreak, persistedCooldown, rateLimitHeaders } from "./history-cooldown";
+
+describe("escalating historical cooldown", () => {
+  const t = Date.UTC(2026,10,28,7);
+  it("escalates 5/10/20/40 minutes and caps subsequent local delays", () => {
+    expect([1,2,3,4,5].map(n => cooldownDeadline(null,t,n)-t)).toEqual([5,10,20,40,40].map(n=>n*M));
+    expect(cooldownDeadline(null,t,4,1)-t).toBe(40*M+30_000);
+    expect(cooldownDeadline("3600",t,4,1)-t).toBe(60*M);
+  });
+  it("expires without renewing and preserves streak until a successful resolution", () => {
+    const until = t+5*M;
+    const row={status:"open",last_seen:new Date(t).toISOString(),evidence:{until,failureStreak:2}};
+    expect(persistedCooldown(row)>until-1).toBe(true);
+    expect(persistedCooldown(row)>until).toBe(false);
+    expect(nextFailureStreak(row)).toBe(3);
+    expect(nextFailureStreak({...row,status:"auto_repaired"})).toBe(1);
+    expect(persistedCooldown({...row,status:"resolved"})).toBe(0);
+  });
+  it("stores only allowlisted 429 response headers", () => {
+    const headers = new Headers({"retry-after":"300","x-ratelimit-remaining":"0","set-cookie":"secret","authorization":"secret"});
+    expect(rateLimitHeaders(headers)).toEqual({"retry-after":"300","x-ratelimit-remaining":"0"});
+  });
+});
+describe("missing closed range recovery", () => {
+  it("repairs an interior gap without refetching stored candles", () => {
+    expect(missingClosedRange([0,M,4*M,5*M],0,6*M)).toEqual({start:2*M,end:4*M});
+    expect(missingClosedRange([0,M],0,2*M)).toBeNull();
+  });
+  it("bounds long gaps and excludes the unfinished minute", () => {
+    expect(missingClosedRange([],0,400*M)).toEqual({start:0,end:MAX_RANGE_MS});
+    expect(closedMinuteEnd(10*M+15_000)).toBe(10*M);
+  });
+  it("requires a fresh closed candle for training", () => {
+    expect(hasFreshClosedCandle(8*M,10*M)).toBe(true);
+    expect(hasFreshClosedCandle(8*M,10*M+1)).toBe(false);
+    expect(hasFreshClosedCandle(10*M,10*M+1)).toBe(false);
+    expect(hasFreshClosedCandle(undefined,10*M)).toBe(false);
+  });
+  it("rotates one selected asset and prioritizes stale ones", () => {
+    const assets=[{id:"BTC",newest:9*M},{id:"ETH",newest:0},{id:"SOL",newest:0}];
+    expect(selectHistoryAsset(assets,10*M)?.id).toBe("ETH");
+    expect(selectHistoryAsset(assets,11*M)?.id).toBe("SOL");
+  });
+});
