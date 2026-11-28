@@ -8,14 +8,16 @@ import { num, rulesHash, type RawMarket } from "./markets.server";
 import { fmtEt } from "./format";
 import { asJson, iso, type Admin, type Check } from "./server/admin";
 import { persistFencedSettlements } from "./settlement-persistence.server";
+import { settlementProvenanceIssue } from "./settlement-provenance";
 
-const COLS = "id, ticker, asset, minute, missed, signal, gate, reason, direction, side, entry_price, fees, would_side, would_edge, p_up_calibrated, p_up_baseline, yes_ask, no_ask, spot, features, regime_vol, regime_liq, model_version, window_end";
+const COLS = "id, ticker, asset, minute, missed, signal, gate, reason, direction, side, entry_price, fees, would_side, would_edge, p_up_calibrated, p_up_baseline, yes_ask, no_ask, spot, features, regime_vol, regime_liq, model_version, window_start, window_end, rules_sha256, reference";
 
 export async function settlePending(admin: Admin, now: number, ownerToken?: string): Promise<{ settled: number; posts: number; checks: Check[] }> {
   const checks: Check[] = [];
   const { data: pending, error } = await admin.from("records").select(COLS).eq("official_result", "PENDING").lt("window_end", iso(now - 20_000)).order("window_end", { ascending: true }).limit(400);
   if (error) throw new Error(`pending: ${error.message}`);
-  if (!pending?.length) return { settled: 0, posts: 0, checks };
+  if (!pending) throw new Error("Pending settlement lookup unavailable");
+  if (!pending.length) return { settled: 0, posts: 0, checks };
   const tickers = [...new Set(pending.map((p) => p.ticker))].slice(0, 40);
   const r = await kalshiGet<{ markets: RawMarket[] }>(`/markets?tickers=${tickers.join(",")}`);
   const updates: Record<string, unknown>[] = [];
@@ -23,7 +25,11 @@ export async function settlePending(admin: Admin, now: number, ownerToken?: stri
   const windows: Record<string, unknown>[] = [];
   const settledTickers: { m: RawMarket; asset: string; result: "YES" | "NO"; dir: Direction; strike: number | null; rows: PostRow[] }[] = [];
 
+  const seen = new Set<string>();
   for (const m of r.body.markets) {
+    if (!tickers.includes(m.ticker)) continue;
+    if (seen.has(m.ticker)) throw new Error("Duplicate market in settlement response");
+    seen.add(m.ticker);
     const finalized = m.market_type === "binary" && m.status === "finalized" && (m.result === "yes" || m.result === "no");
     if (!finalized) continue;
     if (m.settlement_bounds_type && m.settlement_bounds_type !== "default") continue;
@@ -43,9 +49,16 @@ export async function settlePending(admin: Admin, now: number, ownerToken?: stri
     if (!valueOk || !indexOk) continue; // never grade on contradictory evidence
     const dir: Direction = result === "YES" ? v.yesDirection : v.yesDirection === "UP" ? "DOWN" : "UP";
     const sha = await rulesHash(m);
+    const rows = pending.filter((p) => p.ticker === m.ticker).filter((p) => {
+      const issue = settlementProvenanceIssue(p, { ticker: m.ticker, asset: asset.id, rulesHash: sha, strike, openTime: m.open_time, closeTime: m.close_time });
+      checks.push({ fingerprint: `settlement_provenance:${p.id}`, ok: issue === null, category: "settlement_provenance", severity: "high", asset: asset.id, blocks: true,
+        message: issue ?? "Captured contract identity, rules, reference and window match finalized market", evidence: { ticker: p.ticker, record_id: p.id },
+        repair: issue ? "Review captured and official evidence; never rewrite capture history to force a match" : null });
+      return issue === null;
+    });
+    if (!rows.length) continue;
     audits.push({ ticker: m.ticker, source_url: `${r.url.split("?")[0]}/${m.ticker}`, result, rules_sha256: sha, response: asJson(m) });
     windows.push({ ticker: m.ticker, asset: asset.id, series: asset.series, open_time: m.open_time, close_time: m.close_time, strike, result: m.result, expiration_value: expVal, yes_direction: v.yesDirection, rules_sha256: sha });
-    const rows = pending.filter((p) => p.ticker === m.ticker);
     const postRows: PostRow[] = [];
     for (const p of rows) {
       const outcome = classifyOutcome(p, result, dir, rows);
