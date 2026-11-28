@@ -1,10 +1,10 @@
 import { useMemo, type ReactNode } from "react";
-import type { Tables } from "@/integrations/supabase/types";
+import type { PublicRecord } from "@/lib/desk/public-research";
 import { fmtEt } from "@/lib/desk/format";
 import { cn } from "@/lib/utils";
 import { MARKS } from "@/lib/desk/forecast";
 
-export type RecordRow = Tables<"records">;
+export type RecordRow = PublicRecord;
 
 function pUp(r: RecordRow): number | null {
   const inp = r.inputs as { pUp?: number } | null;

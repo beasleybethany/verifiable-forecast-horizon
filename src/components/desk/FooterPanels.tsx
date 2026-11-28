@@ -3,7 +3,8 @@ import type { DeskState } from "@/lib/desk/types";
 import type { FeedStatus, SpotView } from "@/hooks/useSpotFeeds";
 import type { Tables } from "@/integrations/supabase/types";
 
-export function FooterPanels({ state, spot, feeds, clockOffset, retry, lastError, incidents, audits }: {
+export function FooterPanels({ state, spot, feeds, clockOffset, retry, lastError, incidents, audits, diagnosticsUnavailable = false }: {
+  diagnosticsUnavailable?: boolean;
   state: DeskState | null;
   spot: SpotView | undefined;
   feeds: FeedStatus[];
@@ -33,6 +34,7 @@ export function FooterPanels({ state, spot, feeds, clockOffset, retry, lastError
       </div>
       <div className="desk-card text-xs">
         <div className="desk-label mb-1">Backend snapshot</div>
+        {diagnosticsUnavailable && <p role="status" className="mt-2 text-xs text-wa">Research diagnostics unavailable.</p>}
         <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} className="rounded-md border border-border px-2 py-1 text-[11px] hover:bg-secondary">
           {open ? "Hide diagnostics" : "Show diagnostics"}
         </button>
