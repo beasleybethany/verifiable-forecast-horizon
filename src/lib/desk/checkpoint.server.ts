@@ -10,7 +10,7 @@ import { buildMinuteSignals, type MinuteSignal } from "./minute-signals";
 
 const done = new Set<string>(); // isolate-local optimization only; the unique constraint is the source of truth
 
-export async function recordCheckpoints(admin: Admin, views: MarketView[], now: number, guards: Record<string, Guards>, scheduledMinute?: number): Promise<{ written: number; checks: Check[]; quality: number; minuteSignals?: MinuteSignal[] }> {
+export async function recordCheckpoints(admin: Admin, views: MarketView[], now: number, guards: Record<string, Guards>, scheduledMinute?: number): Promise<{ written: number; checks: Check[]; quality: number; minuteSignals?: MinuteSignal[] | undefined }> {
   const checks: Check[] = [];
   for (const v of views) {
     checks.push({ fingerprint: `contract_parse:${v.asset}`, ok: v.mappingVerified, category: "contract_parse", severity: "high", asset: v.asset, blocks: true,
