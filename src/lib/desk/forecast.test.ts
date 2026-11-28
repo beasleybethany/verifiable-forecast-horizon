@@ -34,7 +34,14 @@ const guards: Guards = {
   model: { id: "m1", version: "test", status: "current_production", validated: true, brier: 0.24,
     params: { featureVersion: FEATURE_VERSION, featureNames: [...FEATURE_NAMES], mean: Array(D).fill(0), std: Array(D).fill(1), w: Array(D).fill(0), b: 0, iso: { x: [0, 1], y: [0, 1] }, regime: { sigma: [0, 1], vol30: [0, 1] } } },
 };
-const run = (o: Partial<Parameters<typeof forecast>[0]> = {}) => forecast({ market, config: DEFAULT_CONFIG, live, guards, now, ...o });
+const run = (o: Partial<Parameters<typeof forecast>[0]> = {}) => {
+  const current = o.market === undefined ? market : o.market;
+  const observedAt = o.now ?? now;
+  const withEvidence = current && { ...current, feeEvidence: current.feeEvidence === undefined
+    ? { ticker: current.ticker, eventTicker: "KXBTC15M-TEST", seriesTicker: "KXBTC15M", checkedAt: observedAt, windowEnd: current.windowEnd, schedule: "standard-quadratic" as const }
+    : current.feeEvidence };
+  return forecast({ config: DEFAULT_CONFIG, live, guards, now, ...o, market: withEvidence });
+};
 
 describe("forecast gates", () => {
   it("enters YES when net edge clears 5 points inside the 3–5 minute window", () => {
@@ -209,4 +216,11 @@ describe("unverified fees fail closed", () => {
     expect(result.side).toBeNull();
     expect(result.pUp).not.toBeNull();
   });
+});
+
+ it("blocks a series-verified guard without contract evidence", () => {
+  const f = run({ market: { ...market, feeEvidence: null } });
+  expect(f.signal).toBe("NO SIGNAL");
+  expect(f.netEdge).toBeNull();
+  expect(f.feeSource).toBe("unavailable");
 });

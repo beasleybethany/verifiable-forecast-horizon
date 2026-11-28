@@ -1,11 +1,13 @@
 import type { AssetId } from "./assets";
 import type { Direction, Guards } from "./forecast";
 import type { KalshiAuthStatus } from "./auth-status";
+import type { ContractFeeEvidence } from "./contract-fees";
 
 export interface MarketView {
   asset: AssetId;
   series: string;
   ticker: string;
+  feeEvidence?: ContractFeeEvidence | null;
   title: string;
   status: string;
   windowStart: number;
