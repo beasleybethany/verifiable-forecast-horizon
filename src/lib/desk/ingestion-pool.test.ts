@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { runIngestionJobs } from "./ingestion-pool";
+import { isDeferredCoinbaseSkip, runIngestionJobs, CB_DEFERRED_AFTER_429 } from "./ingestion-pool";
 const jobs = [{ kind: "cb" as const, id: 1 }, { kind: "kw" as const, id: 2 }, { kind: "cb" as const, id: 3 }, { kind: "cb" as const, id: 4 }];
 describe("historical provider request pressure", () => {
   it("stops Coinbase after a 429 without skipping Kalshi or reporting success", async () => {
@@ -24,5 +24,36 @@ describe("historical provider request pressure", () => {
   it("does not treat an unrelated error as a provider rate limit", async () => {
     const result = await runIngestionJobs(jobs, async j => { if (j.id === 1) throw new Error("HTTP 500"); return j.id; });
     expect(result.map(r => r.status)).toEqual(["rejected", "fulfilled", "fulfilled", "fulfilled"]);
+  });
+});
+
+describe("skipped vs failed provider requests", () => {
+  const cooldown = "Coinbase historical request deferred during persisted provider cooldown";
+
+  it("counts a cooldown-deferred Coinbase job as skipped, not failed", () => {
+    expect(isDeferredCoinbaseSkip("cb", cooldown, cooldown)).toBe(true);
+  });
+
+  it("counts a job stopped after an upstream 429 as skipped", () => {
+    expect(isDeferredCoinbaseSkip("cb", CB_DEFERRED_AFTER_429)).toBe(true);
+    expect(isDeferredCoinbaseSkip("cb", CB_DEFERRED_AFTER_429, cooldown)).toBe(true);
+  });
+
+  it("still counts a real provider failure as failed", () => {
+    expect(isDeferredCoinbaseSkip("cb", "api.exchange.coinbase.com HTTP 429", cooldown)).toBe(false);
+    expect(isDeferredCoinbaseSkip("cb", "api.exchange.coinbase.com HTTP 500", cooldown)).toBe(false);
+    expect(isDeferredCoinbaseSkip("cb", "network timeout", undefined)).toBe(false);
+  });
+
+  it("never excuses a Kalshi job", () => {
+    expect(isDeferredCoinbaseSkip("kw", cooldown, cooldown)).toBe(false);
+    expect(isDeferredCoinbaseSkip("kw", CB_DEFERRED_AFTER_429, cooldown)).toBe(false);
+  });
+
+  it("does not treat an empty message or an unmatched deferral as skipped", () => {
+    expect(isDeferredCoinbaseSkip("cb", "", undefined)).toBe(false);
+    expect(isDeferredCoinbaseSkip("cb", "", cooldown)).toBe(false);
+    expect(isDeferredCoinbaseSkip("cb", cooldown, undefined)).toBe(false);
+    expect(isDeferredCoinbaseSkip("cb", cooldown, "a different cooldown reason")).toBe(false);
   });
 });

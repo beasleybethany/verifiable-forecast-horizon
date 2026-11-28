@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { orderHistoryJobs, HISTORY_MINUTE_MS, type HistoryJob } from "./history-order";
+import { orderHistoryJobs, shouldQueueBackfill, HISTORY_MINUTE_MS, type HistoryJob } from "./history-order";
 const ids = ["BTC", "ETH", "SOL", "XRP", "DOGE"];
 const jobs: HistoryJob[] = ids.flatMap(id => [
   {kind:"cb", asset:{id}, historyLane:"recent"},
@@ -26,5 +26,15 @@ describe("fair historical provider scheduling", () => {
     expect(()=>orderHistoryJobs([{kind:"cb",asset:{id:"X"},historyLane:"recent"}],ids,0)).toThrow();
     expect(()=>orderHistoryJobs(jobs,ids,NaN)).toThrow();
     expect(()=>orderHistoryJobs(jobs,["BTC","BTC"],0)).toThrow();
+  });
+});
+
+describe("freshness outranks backfill", () => {
+  it("holds the backfill lane while recent candles are behind", () => {
+    expect(shouldQueueBackfill(true)).toBe(false);
+  });
+
+  it("reopens the backfill lane once recent candles are current", () => {
+    expect(shouldQueueBackfill(false)).toBe(true);
   });
 });
