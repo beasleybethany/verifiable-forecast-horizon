@@ -7,6 +7,7 @@ import { rulesHash, num, type RawMarket } from "./markets.server";
 import { pool } from "./pool";
 import type { Candle } from "./types";
 import type { Admin, Check } from "./server/admin";
+import { persistFencedIngestion } from "./ingestion-persistence.server";
 
 export const HISTORY_DAYS = 4.5;
 const CRYPTO = ASSETS.filter((a) => a.kind === "crypto");
@@ -14,7 +15,7 @@ const CHUNK = 300 * 60_000;
 
 type Bounds = { candles: Record<string, { min: string; max: string; n: number }>; windows: Record<string, { min: string; max: string; n: number }> };
 
-export async function runIngest(admin: Admin, now: number) {
+export async function runIngest(admin: Admin, now: number, ownerToken: string) {
   const { data, error } = await admin.rpc("ingest_bounds");
   if (error) throw new Error(`ingest_bounds: ${error.message}`);
   const b = (data ?? { candles: {}, windows: {} }) as unknown as Bounds;
@@ -60,13 +61,6 @@ export async function runIngest(admin: Admin, now: number) {
     checks.push({ fingerprint: `ingest:${src}:${j.asset.id}`, ok: r.status === "fulfilled", category: "ingest", severity: "low", asset: j.asset.id,
       message: `${src} fetch failed: ${r.status === "rejected" ? String((r.reason as Error)?.message ?? r.reason) : ""}`, repair: "Retried automatically next minute", evidence: { at: new Date(now).toISOString() } });
   });
-  for (let i = 0; i < candleRows.length; i += 1000) {
-    const { error: e } = await admin.from("candles").upsert(candleRows.slice(i, i + 1000) as never, { onConflict: "asset,source,t", ignoreDuplicates: true });
-    if (e) throw new Error(`candles upsert: ${e.message}`);
-  }
-  if (windowRows.length) {
-    const { error: e } = await admin.from("kalshi_windows").upsert(windowRows as never, { onConflict: "ticker", ignoreDuplicates: true });
-    if (e) throw new Error(`windows upsert: ${e.message}`);
-  }
-  return { candles: candleRows.length, windows: windowRows.length, requests: jobs.length, checks };
+  const inserted = await persistFencedIngestion(admin, ownerToken, candleRows, windowRows);
+  return { ...inserted, requests: jobs.length, checks };
 }

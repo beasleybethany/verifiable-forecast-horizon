@@ -81,7 +81,7 @@ export async function runDeskWorker(trigger = "cron") {
     });
 
     const ingestion = await run("ingest", async () => {
-      const ingested = await runIngest(admin, Date.now());
+      const ingested = await runIngest(admin, Date.now(), ownerToken);
       await logChecks(admin, ingested.checks);
       if (hasFailedChecks(ingested.checks)) {
         throw new Error("One or more market-data ingestion requests failed; alert evaluation is disabled");
