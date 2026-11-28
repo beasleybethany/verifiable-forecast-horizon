@@ -4,7 +4,7 @@ import { verifyRules } from "./forecast";
 import { kalshiGet } from "../kalshi.server";
 import { coinbaseRange } from "../spot.server";
 import { rulesHash, num, type RawMarket } from "./markets.server";
-import { pool } from "./pool";
+import { runIngestionJobs } from "./ingestion-pool";
 import type { Candle } from "./types";
 import type { Admin, Check } from "./server/admin";
 
@@ -40,7 +40,7 @@ export async function runIngest(admin: Admin, now: number) {
   const candleRows: Record<string, unknown>[] = [];
   const windowRows: Record<string, unknown>[] = [];
   const checks: Check[] = [];
-  const results = await pool(jobs, 6, async (j) => {
+  const results = await runIngestionJobs(jobs, async (j) => {
     if (j.kind === "cb") {
       const cs: Candle[] = await coinbaseRange(j.asset.coinbase!, j.start!, j.end!);
       for (const c of cs) candleRows.push({ asset: j.asset.id, source: "coinbase", t: new Date(c.t).toISOString(), o: c.o, h: c.h, l: c.l, c: c.c, v: c.v });
