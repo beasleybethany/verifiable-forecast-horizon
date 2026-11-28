@@ -29,25 +29,25 @@ export function AssistantPanel() {
   }
 
   return (
-    <section className="rounded-lg border border-[#26303c] bg-[#171e27] p-3">
+    <section className="rounded-2xl border border-border bg-card p-3">
       <div className="mb-2 flex items-baseline justify-between gap-2">
-        <h2 className="text-sm font-semibold text-[#e6ebf1]">Research Assistant</h2>
-        <span className="text-xs text-[#8a97a8]">Read-only · no orders{provider ? <span className="ml-2 rounded border border-[#26303c] px-1.5 py-0.5 text-[#f2c14e]">Assistant · {provider}</span> : null}</span>
+        <h2 className="text-sm font-semibold text-foreground">Research Assistant</h2>
+        <span className="text-xs text-muted-foreground">Read-only · no orders{provider ? <span className="ml-2 rounded border border-border px-1.5 py-0.5 text-primary">Assistant · {provider}</span> : null}</span>
       </div>
-      <div ref={box} className="h-64 space-y-2 overflow-y-auto rounded border border-[#26303c] bg-[#0e1319] p-2">
-        {msgs.length === 0 && <p className="text-xs text-[#8a97a8]">Ask about current signals, contracts or the track record, e.g. "Why is BTC NO BET right now?"</p>}
+      <div ref={box} role="log" aria-label="Research conversation" aria-live="polite" className="h-80 space-y-2 overflow-y-auto rounded border border-border bg-background p-2">
+        {msgs.length === 0 && <p className="text-xs text-muted-foreground">Ask about current signals, contracts or the track record, e.g. "Why is BTC NO BET right now?"</p>}
         {msgs.map((m, i) => (
           <div key={i} className={m.role === "user" ? "text-right" : ""}>
-            <span className={`inline-block max-w-[90%] whitespace-pre-wrap rounded px-3 py-2 text-left text-sm ${m.role === "user" ? "bg-[#f2c14e] text-[#0e1319]" : m.error ? "text-[#ff6b6b]" : "text-[#e6ebf1]"}`}>{m.content}</span>
+            <span className={`inline-block max-w-[90%] whitespace-pre-wrap rounded px-3 py-2 text-left text-sm ${m.role === "user" ? "bg-primary text-primary-foreground" : m.error ? "text-destructive" : "text-foreground"}`}>{m.content}</span>
           </div>
         ))}
-        {busy && <div className="text-xs text-[#8a97a8]">Thinking…</div>}
+        {busy && <div className="text-xs text-muted-foreground">Thinking…</div>}
       </div>
       <div className="mt-2 flex gap-2">
         <input value={input} onChange={(e) => setInput(e.target.value)} onKeyDown={(e) => e.key === "Enter" && send()}
-          placeholder="Ask the desk…" aria-label="Ask the research assistant"
-          className="min-w-0 flex-1 rounded border border-[#26303c] bg-[#0e1319] px-2 py-1.5 text-sm text-[#e6ebf1] outline-hidden focus:border-[#f2c14e]" />
-        <button onClick={send} disabled={busy || !input.trim()} className="shrink-0 rounded bg-[#f2c14e] px-3 py-1.5 text-sm font-medium text-[#0e1319] disabled:opacity-50">Send</button>
+          maxLength={2000} placeholder="Ask the desk…" aria-label="Ask the research assistant"
+          className="min-w-0 flex-1 rounded border border-border bg-background px-2 py-1.5 text-sm text-foreground outline-hidden focus:border-ring" />
+        <button onClick={send} disabled={busy || !input.trim()} className="min-h-11 shrink-0 rounded bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground disabled:opacity-50">Send</button>
       </div>
     </section>
   );
