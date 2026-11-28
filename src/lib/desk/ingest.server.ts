@@ -5,6 +5,7 @@ import { kalshiGet } from "../kalshi.server";
 import { coinbaseRange } from "../spot.server";
 import { rulesHash, num, type RawMarket } from "./markets.server";
 import { runIngestionJobs } from "./ingestion-pool";
+import { orderHistoryJobs, type HistoryLane } from "./history-order";
 import type { Candle } from "./types";
 import type { Admin, Check } from "./server/admin";
 
@@ -19,15 +20,15 @@ export async function runIngest(admin: Admin, now: number) {
   if (error) throw new Error(`ingest_bounds: ${error.message}`);
   const b = (data ?? { candles: {}, windows: {} }) as unknown as Bounds;
   const horizon = now - HISTORY_DAYS * 86400_000;
-  const jobs: { kind: "cb" | "kw"; asset: (typeof CRYPTO)[number]; start?: number; end?: number; path?: string }[] = [];
+  const jobs: { kind: "cb" | "kw"; asset: (typeof CRYPTO)[number]; start?: number; end?: number; path?: string; historyLane?: HistoryLane }[] = [];
   for (const a of CRYPTO) {
     const cb = b.candles[a.id];
     const max = cb ? Date.parse(cb.max) : null;
     const min = cb ? Date.parse(cb.min) : null;
-    if (max == null || now - max > 2 * 60_000) jobs.push({ kind: "cb", asset: a, start: Math.max(max != null ? max + 60_000 : now - CHUNK, now - CHUNK), end: now });
+    if (max == null || now - max > 2 * 60_000) jobs.push({ kind: "cb", asset: a, historyLane: "recent", start: Math.max(max != null ? max + 60_000 : now - CHUNK, now - CHUNK), end: now });
     if (min == null || min > horizon + 60_000) {
       const end = min ?? now - CHUNK;
-      jobs.push({ kind: "cb", asset: a, start: end - CHUNK, end });
+      jobs.push({ kind: "cb", asset: a, historyLane: "backfill", start: end - CHUNK, end });
     }
     const kw = b.windows[a.id];
     const wmax = kw ? Date.parse(kw.max) : null;
@@ -40,7 +41,8 @@ export async function runIngest(admin: Admin, now: number) {
   const candleRows: Record<string, unknown>[] = [];
   const windowRows: Record<string, unknown>[] = [];
   const checks: Check[] = [];
-  const results = await runIngestionJobs(jobs, async (j) => {
+  const orderedJobs = orderHistoryJobs(jobs, CRYPTO.map(a => a.id), now);
+  const results = await runIngestionJobs(orderedJobs, async (j) => {
     if (j.kind === "cb") {
       const cs: Candle[] = await coinbaseRange(j.asset.coinbase!, j.start!, j.end!);
       for (const c of cs) candleRows.push({ asset: j.asset.id, source: "coinbase", t: new Date(c.t).toISOString(), o: c.o, h: c.h, l: c.l, c: c.c, v: c.v });
@@ -55,7 +57,7 @@ export async function runIngest(admin: Admin, now: number) {
     return r.body.markets.length;
   });
   results.forEach((r, i) => {
-    const j = jobs[i]!;
+    const j = orderedJobs[i]!;
     const src = j.kind === "cb" ? "coinbase_candles" : "kalshi_settled";
     checks.push({ fingerprint: `ingest:${src}:${j.asset.id}`, ok: r.status === "fulfilled", category: "ingest", severity: "low", asset: j.asset.id,
       message: `${src} fetch failed: ${r.status === "rejected" ? String((r.reason as Error)?.message ?? r.reason) : ""}`, repair: "Retried automatically next minute", evidence: { at: new Date(now).toISOString() } });
