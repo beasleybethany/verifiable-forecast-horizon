@@ -72,7 +72,7 @@ export async function runDeskWorker(trigger = "cron") {
     });
 
     const settlement = await run("settle", async () => {
-      const settled = await settlePending(admin, Date.now());
+      const settled = await settlePending(admin, Date.now(), ownerToken);
       await logChecks(admin, settled.checks);
       if (hasBlockingFailedChecks(settled.checks)) {
         throw new Error("Blocking official-settlement integrity check failed; alert evaluation is disabled");
