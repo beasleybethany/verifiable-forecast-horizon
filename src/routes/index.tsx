@@ -11,6 +11,7 @@ import { useBackendStream } from "@/hooks/useBackendStream";
 import { useSpotFeeds, type SpotView } from "@/hooks/useSpotFeeds";
 import { DeskHeader } from "@/components/desk/DeskHeader";
 import { WorkerHeartbeat } from "@/components/desk/WorkerHeartbeat";
+import { MinuteSignals } from "@/components/desk/MinuteSignals";
 import { DecisionBanner, IndicatorsCard, MarketSizingCard, TelemetryGrid } from "@/components/desk/Panels";
 import { CandleChart } from "@/components/desk/CandleChart";
 import { ContractsTable } from "@/components/desk/ContractsTable";
@@ -192,6 +193,7 @@ function Desk() {
         onSound={() => setSound((v) => { localStorage.setItem("desk.sound", v ? "0" : "1"); return !v; })}
         notifications={alerts} notificationPermission={notificationPermission} onNotifications={() => void toggleNotifications()} />
       <WorkerHeartbeat />
+      <MinuteSignals />
       <TelemetryGrid asset={cfg} spot={spots[asset]} market={market} now={now} />
       <section className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-4">
         <DecisionBanner f={f} preview={preview} onPreview={setPreview} />
