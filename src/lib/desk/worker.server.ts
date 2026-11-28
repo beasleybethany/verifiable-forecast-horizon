@@ -10,11 +10,12 @@ import { runTrain } from "./train.server";
 import { maybeDispatchTelegramAlerts } from "./telegram.server";
 import { getAdmin, iso, logChecks } from "./server/admin";
 import { runWorkerTask, type TaskResult } from "./worker-task.server";
+import { createLeaseMonitor } from "./lease-monitor";
 import { hasBlockingFailedChecks, hasFailedChecks, shouldDispatchWorkerAlerts } from "./worker-gates";
 
 const LEASE_NAME = "kalshi-desk-minute-worker";
 // Owner-token fencing prevents stale invocations from releasing successor leases.
-// There is no renewal RPC yet, so keep the TTL longer than expected execution time.
+// Renewal limits overlap risk; individual writes still need transactional fencing.
 const LEASE_SECONDS = 180;
 const AUDIT_EVERY_MINUTES = 5;
 const TRAIN_EVERY_MINUTES = 5;
@@ -30,10 +31,18 @@ export async function runDeskWorker(trigger = "cron") {
   if (leaseError) throw new Error(`worker lease: ${leaseError.message}`);
   if (!ownerToken) return { status: "busy" as const, startedAt, tasks: [] as TaskResult[] };
 
+  const lease = createLeaseMonitor(async () => {
+    const { data, error } = await admin.rpc("renew_worker_lease", {
+      p_name: LEASE_NAME, p_owner_token: ownerToken, p_ttl_seconds: LEASE_SECONDS,
+    });
+    return !error && data === true;
+  });
   const results: TaskResult[] = [];
   const run = async <T>(name: string, fn: () => Promise<T>) => {
+    await lease.assertOwned();
     const result = await runWorkerTask(admin, name, trigger, fn);
     results.push(result);
+    await lease.assertOwned();
     return result;
   };
 
@@ -53,7 +62,7 @@ export async function runDeskWorker(trigger = "cron") {
       if (!loaded.views.length) throw new Error(errors.join("; ") || "No active Kalshi markets were loaded");
       marketLoadComplete = errors.length === 0;
       context.guards = guards;
-      const cp = await recordCheckpoints(admin, loaded.views, Date.now(), guards);
+      const cp = await recordCheckpoints(admin, loaded.views, Date.now(), guards, ownerToken);
       const marketChecks = errors.map((message) => ({ fingerprint: `market_load:${message.split(":")[0]}`, ok: false, category: "market_load", severity: "medium" as const, message, evidence: { at: iso(Date.now()) } }));
       await logChecks(admin, [...cp.checks, ...marketChecks]);
       if (hasBlockingFailedChecks(cp.checks)) {
@@ -118,6 +127,7 @@ export async function runDeskWorker(trigger = "cron") {
         if (!freshMarkets.views.length || marketErrors.length) {
           throw new Error(marketErrors.join("; ") || "No current Kalshi markets available for alert evaluation");
         }
+        await lease.assertOwned();
         await maybeDispatchTelegramAlerts(admin, freshMarkets.views, context.guards, Date.now());
         return { evaluatedMarkets: freshMarkets.views.length, marketErrors };
       });
@@ -134,6 +144,7 @@ export async function runDeskWorker(trigger = "cron") {
       alertsSkipped: !dispatchAllowed,
     };
   } finally {
+    await lease.stop();
     // The database release RPC compares the per-invocation owner token atomically.
     // An expired invocation can therefore never release a successor's lease.
     const { data: released, error } = await admin.rpc("release_worker_lease", {

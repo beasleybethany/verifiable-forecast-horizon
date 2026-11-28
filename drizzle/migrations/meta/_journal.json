@@ -50,6 +50,20 @@
       "when": 1795821443457,
       "tag": "0006_restrict_internal_research_tables",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1795827250346,
+      "tag": "0007_renew_worker_lease",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1795828215294,
+      "tag": "0008_fenced_checkpoint_persistence",
+      "breakpoints": true
     }
   ]
 }

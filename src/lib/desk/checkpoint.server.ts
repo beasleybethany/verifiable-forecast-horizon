@@ -6,10 +6,11 @@ import type { MarketView } from "./types";
 import { serverEvidence, type Evidence } from "../spot.server";
 import { pool } from "./pool";
 import { iso, type Admin, type Check } from "./server/admin";
+import { persistFencedCheckpoints } from "./checkpoint-persistence.server";
 
 const done = new Set<string>(); // isolate-local optimization only; the unique constraint is the source of truth
 
-export async function recordCheckpoints(admin: Admin, views: MarketView[], now: number, guards: Record<string, Guards>): Promise<{ written: number; checks: Check[]; quality: number }> {
+export async function recordCheckpoints(admin: Admin, views: MarketView[], now: number, guards: Record<string, Guards>, ownerToken?: string): Promise<{ written: number; checks: Check[]; quality: number }> {
   const checks: Check[] = [];
   for (const v of views) {
     checks.push({ fingerprint: `contract_parse:${v.asset}`, ok: v.mappingVerified, category: "contract_parse", severity: "high", asset: v.asset, blocks: true,
@@ -135,7 +136,15 @@ export async function recordCheckpoints(admin: Admin, views: MarketView[], now: 
       });
     }
   }
-  if (!rows.length) return { written: 0, checks, quality: dq.length };
+  if (!rows.length) return { written: 0, checks, quality: 0 };
+  if (ownerToken) {
+    const counts = await persistFencedCheckpoints(admin, ownerToken, rows, dq);
+    // A successful conflict-ignore RPC confirms every supplied key exists.
+    for (const r of rows) done.add(`${r["ticker"]}:${r["minute"]}`);
+    return { ...counts, checks };
+  }
+  // Temporary browser capture compatibility. Remove this path after scheduler
+  // cutover is verified; it is NOT covered by the scheduled-worker fence.
   const { error } = await admin.from("records").upsert(rows as never, { onConflict: "ticker,minute,kind", ignoreDuplicates: true });
   if (error) throw new Error(`records insert: ${error.message}`);
   for (const r of rows) done.add(`${r["ticker"]}:${r["minute"]}`);
