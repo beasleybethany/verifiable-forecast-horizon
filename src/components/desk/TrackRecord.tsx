@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, type ReactNode } from "react";
 import type { Tables } from "@/integrations/supabase/types";
 import { fmtEt } from "@/lib/desk/format";
 import { cn } from "@/lib/utils";
@@ -81,6 +81,31 @@ function toCsv(rows: RecordRow[]) {
       .join(",");
   });
   return [head.join(","), ...lines].join("\n");
+}
+
+/** Do not render an empty or cached summary as a successful history response. */
+export function TrackRecordAvailability({ status, retrying, onRetry, children }: {
+  status: "pending" | "error" | "success";
+  retrying: boolean;
+  onRetry: () => void;
+  children: ReactNode;
+}) {
+  if (status === "success") return <>{children}</>;
+  return (
+    <section className="desk-card">
+      <div className="desk-label">Track record &amp; prediction log</div>
+      {status === "pending" ? (
+        <p role="status" className="mt-2 text-sm text-muted-foreground">Loading prediction history…</p>
+      ) : (
+        <>
+          <p role="alert" className="mt-2 text-sm text-wa">Prediction history unavailable. No statistics or CSV can be verified until the history loads successfully.</p>
+          <button type="button" disabled={retrying} onClick={onRetry} className="mt-2 rounded-md border border-border px-2 py-1 text-xs hover:bg-secondary disabled:opacity-50">
+            {retrying ? "Retrying…" : "Retry history"}
+          </button>
+        </>
+      )}
+    </section>
+  );
 }
 
 export function TrackRecord({ rows, asset, onlyAsset, onOnlyAsset, onClear, clearedAt }: {
