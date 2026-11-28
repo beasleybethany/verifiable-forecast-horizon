@@ -1,15 +1,11 @@
 import { classifyWorkerHeartbeat, type WorkerHeartbeatSnapshot } from "./worker-heartbeat";
-import type { Admin } from "./server/admin";
+type PublicReader = Pick<typeof import("@/integrations/supabase/client").supabase, "from">;
 
-export async function readScheduledCheckpointHeartbeat(admin: Admin, now: () => number = Date.now): Promise<WorkerHeartbeatSnapshot> {
+export async function readScheduledCheckpointHeartbeat(client: PublicReader, now: () => number = Date.now): Promise<WorkerHeartbeatSnapshot> {
   try {
-    const { data, error } = await admin.from("worker_runs")
+    const { data, error } = await client.from("public_worker_snapshot")
       .select("started_at, finished_at, ok")
-      .eq("task", "checkpoint")
-      .eq("trigger", "scheduled-http")
-      .order("started_at", { ascending: false })
-      .order("id", { ascending: false })
-      .limit(1)
+      .eq("id", true)
       .maybeSingle();
     if (!error) return classifyWorkerHeartbeat(data, now());
   } catch {

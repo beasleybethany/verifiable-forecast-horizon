@@ -158,3 +158,8 @@ jobs:
           $$;
           ROLLBACK;
           SQL
+
+      - name: Verify public worker snapshot isolation
+        env:
+          PGPASSWORD: postgres
+        run: psql -h 127.0.0.1 -U postgres -d forecast_ci -v ON_ERROR_STOP=1 -f ops/security/verify-public-worker-snapshot.sql
