@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { getOwnerResearchStatus } from "@/lib/owner-research.functions";
+import { ownerSignInMessage } from "@/lib/desk/owner-signin-diagnostics";
 
 type AuthSnapshot={userId:string|null; generation:number};
 type OwnerStatus=Awaited<ReturnType<typeof getOwnerResearchStatus>>;
@@ -45,8 +46,8 @@ export function OwnerResearchConsole() {
     setBusy(true);
     try{
       const {error}=await supabase.auth.signInWithOtp({email:email.trim(),options:{shouldCreateUser:false,emailRedirectTo:window.location.origin+"/"}});
-      setMessage(error?"Sign-in unavailable.":"If this account is eligible, check your email for a sign-in link.");
-    }catch{setMessage("Sign-in unavailable.");}
+      setMessage(error?ownerSignInMessage(error):"If this account is eligible, check your email for a sign-in link.");
+    }catch(error){setMessage(ownerSignInMessage(error));}
     finally{setBusy(false);}
   }
   async function signOut(){
