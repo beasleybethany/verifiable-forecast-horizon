@@ -58,6 +58,11 @@ try {
         missingImageAlt:[...document.querySelectorAll("img")].filter(e=>visible(e)&&!e.hasAttribute("alt")).length,
         mainCount:document.querySelectorAll("main").length, tableCount:document.querySelectorAll("table").length };
     })()`);
+    // Public anonymous browser only: log structural identifiers, not page content or values.
+    const diagnostic=await evaluate(`(() => Array.from(document.querySelectorAll("button")).filter(e=>e.getClientRects().length>0 && getComputedStyle(e).visibility!=="hidden" && !(e.getAttribute("aria-label")||e.innerText||e.getAttribute("title")||"").trim() && !(e.getAttribute("aria-labelledby")||"").split(/\\s+/).map(id=>document.getElementById(id)?.textContent||"").join(" ").trim()).map(e=>({tag:e.tagName,type:e.type,className:e.className,section:e.closest("section")?.getAttribute("aria-label"),closedDetails:!!e.closest("details:not([open])"),textLength:e.textContent?.trim().length,innerTextLength:e.innerText?.trim().length,checkVisibility:e.checkVisibility?.({contentVisibilityAuto:true,visibilityProperty:true}),html:e.outerHTML.replace(/value="[^"]*"/g,'value="[redacted]"').slice(0,500)})))()`);
+    const ax=await call("Accessibility.getFullAXTree");
+    const unnamedAX=ax.nodes.filter(n=>!n.ignored&&n.role?.value==="button"&&!String(n.name?.value??"").trim());
+    console.log(JSON.stringify({width,height,unnamedButtonDiagnostics:diagnostic,unnamedAXButtons:unnamedAX.map(n=>({backendDOMNodeId:n.backendDOMNodeId,role:n.role?.value}))}));
     console.log(JSON.stringify({width,height,mobile,...result,uncaughtExceptions:exceptions.length}));
     if(!result.language||result.mainCount!==1||!result.tableCount||result.contentWidth>result.viewport+2||result.unnamedButtons||result.unnamedLinks||result.missingImageAlt||exceptions.length) throw Error("Browser smoke or basic accessibility checks failed");
   }
