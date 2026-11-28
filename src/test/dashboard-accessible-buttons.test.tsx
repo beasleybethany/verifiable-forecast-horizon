@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   status: "success" as "success" | "pending" | "error",
   ownerStatus: vi.fn(),
   signOut: vi.fn(),
+  signIn: vi.fn(),
 }));
 vi.mock("@/integrations/supabase/client", () => ({
   supabase: { auth: {
@@ -15,7 +16,7 @@ vi.mock("@/integrations/supabase/client", () => ({
       callback("INITIAL_SESSION", null);
       return { data: { subscription: { unsubscribe: vi.fn() } } };
     },
-    signInWithOtp: vi.fn(),
+    signInWithOtp: mocks.signIn,
     signOut: mocks.signOut,
   } },
 }));
@@ -44,7 +45,13 @@ vi.mock("@/hooks/useSignalNotifier", () => ({ useSignalNotifier: vi.fn() }));
 function checkAllButtons() {
   const buttons = screen.getAllByRole("button");
   expect(buttons.length).toBeGreaterThan(0);
-  for (const button of buttons) expect(button).toHaveAccessibleName();
+  for (const button of buttons) {
+    expect(button).toHaveAccessibleName();
+    // Text-bearing buttons on this desk have native text labels. Preserve their
+    // full visible label in the computed name (including dynamically changed text).
+    const label = button.textContent?.replace(/\s+/g, " ").trim();
+    if (label) expect(button).toHaveAccessibleName(label);
+  }
 }
 function dashboard() {
   const Desk = Route.options.component!;
@@ -55,6 +62,7 @@ beforeEach(() => {
   mocks.status = "success";
   mocks.ownerStatus.mockReset().mockResolvedValue({mode:"Off",demoAvailable:false,liveAvailable:false,executionEnabled:false,accountAvailable:false});
   mocks.signOut.mockReset().mockResolvedValue({error:null});
+  mocks.signIn.mockReset().mockResolvedValue({error:null});
   vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
   HTMLElement.prototype.scrollTo = vi.fn();
   localStorage.clear();
@@ -68,11 +76,30 @@ describe("dashboard button accessible names", () => {
     checkAllButtons();
     const signIn = container.querySelector('section[aria-label="Owner access"] details')!;
     const submit = signIn.querySelector('button[type="submit"]')!;
-    expect(submit).toHaveAttribute("aria-label", "Send sign-in link");
+    expect(submit).toHaveTextContent("Send sign-in link");
     act(() => { (signIn as HTMLDetailsElement).open = true; });
     expect(screen.getByRole("button", {name:"Send sign-in link"})).toHaveAccessibleName("Send sign-in link");
     checkAllButtons();
     fireEvent.click(screen.getByRole("button", {name:"Show diagnostics"}));
+    checkAllButtons();
+  });
+  it("matches the sign-in button name to its visible text before, during and after a request", async () => {
+    let finish!: (value: {error:null}) => void;
+    mocks.signIn.mockImplementationOnce(() => new Promise<{error:null}>(resolve => { finish = resolve; }));
+    const { container } = dashboard();
+    const details = container.querySelector('section[aria-label="Owner access"] details') as HTMLDetailsElement;
+    act(() => { details.open = true; });
+    const button = screen.getByRole("button", {name:"Send sign-in link"});
+    expect(button).toHaveAccessibleName("Send sign-in link");
+    fireEvent.change(screen.getByRole("textbox", {name:"Email"}), {target:{value:"owner@example.invalid"}});
+    fireEvent.click(button);
+    await waitFor(() => expect(button).toBeDisabled());
+    expect(button).toHaveTextContent("Sending…");
+    expect(button).toHaveAccessibleName("Sending…");
+    checkAllButtons();
+    await act(async () => { finish({error:null}); });
+    expect(button).toHaveAccessibleName("Send sign-in link");
+    expect(button).toBeEnabled();
     checkAllButtons();
   });
   it("names every visible button in the verified owner console and after sign-out", async () => {
