@@ -6,6 +6,7 @@ import { coinbaseRange } from "../spot.server";
 import { rulesHash, num, type RawMarket } from "./markets.server";
 import { pool } from "./pool";
 import type { Candle } from "./types";
+import { closedCandleRange, isClosedHistoricalCandle } from "./historical-candles";
 import type { Admin, Check } from "./server/admin";
 import { persistFencedIngestion } from "./ingestion-persistence.server";
 
@@ -43,9 +44,14 @@ export async function runIngest(admin: Admin, now: number, ownerToken: string) {
   const checks: Check[] = [];
   const results = await pool(jobs, 6, async (j) => {
     if (j.kind === "cb") {
-      const cs: Candle[] = await coinbaseRange(j.asset.coinbase!, j.start!, j.end!);
-      for (const c of cs) candleRows.push({ asset: j.asset.id, source: "coinbase", t: new Date(c.t).toISOString(), o: c.o, h: c.h, l: c.l, c: c.c, v: c.v });
-      return cs.length;
+      const range = closedCandleRange(j.start!, j.end!, now);
+      if (!range) return 0;
+      const cs: Candle[] = await coinbaseRange(j.asset.coinbase!, range.start, range.end);
+      // Check the provider response again at the persistence boundary. Do not
+      // trust that a provider obeys the requested time range.
+      const closed = cs.filter((c) => isClosedHistoricalCandle(c, range));
+      for (const c of closed) candleRows.push({ asset: j.asset.id, source: "coinbase", t: new Date(c.t).toISOString(), o: c.o, h: c.h, l: c.l, c: c.c, v: c.v });
+      return closed.length;
     }
     const r = await kalshiGet<{ markets: RawMarket[] }>(j.path!);
     for (const m of r.body.markets) {
