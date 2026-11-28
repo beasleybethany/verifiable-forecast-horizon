@@ -52,7 +52,7 @@ export function TelemetryGrid({ asset, spot, market, now }: { asset: AssetConfig
   );
 }
 
-export function DecisionBanner({ f, preview, onPreview }: { f: ForecastResult; preview: boolean; onPreview: (v: boolean) => void }) {
+export function DecisionBanner({ f, market, preview, onPreview }: { f: ForecastResult; market: Pick<MarketView, "mappingVerified" | "yesDirection"> | undefined; preview: boolean; onPreview: (v: boolean) => void }) {
   const pYes = f.pYes;
   const tone = f.signal === "ENTER YES" ? "text-up" : f.signal === "ENTER NO" ? "text-dn" : f.signal === "NO EDGE" ? "text-wa" : "text-foreground";
   const isUnvalidated = !f.modelValidated || f.gate === "validation";
@@ -74,7 +74,7 @@ export function DecisionBanner({ f, preview, onPreview }: { f: ForecastResult; p
         </label>
       </div>
       <div className={cn("desk-num mt-2 text-3xl font-bold tracking-tight sm:text-4xl", tone)}>
-        {signalLabel(f.signal, f.side == null ? null : f.pYes != null && f.pUp != null && Math.abs(f.pYes - f.pUp) < 1e-9 ? "UP" : "DOWN")}
+        {signalLabel(f.signal, market?.mappingVerified ? market.yesDirection : null)}
       </div>
       <p className="mt-1 text-sm text-muted-foreground">
         {f.reason}

@@ -182,7 +182,7 @@ function Desk() {
       <MinuteSignals markets={markets} now={now} />
       <TelemetryGrid asset={cfg} spot={spots[asset]} market={market} now={now} />
       <section className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-4">
-        <DecisionBanner f={f} preview={preview} onPreview={setPreview} />
+        <DecisionBanner f={f} market={market} preview={preview} onPreview={setPreview} />
         <MarketSizingCard market={market} f={f} manual={manual} onManual={setManual} bankroll={bankroll} onBankroll={setBankroll} />
         <IndicatorsCard asset={cfg} spot={spots[asset]} market={market} f={f} />
       </section>
