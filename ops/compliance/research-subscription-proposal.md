@@ -1,0 +1,33 @@
+# Research subscription and simulated sandbox — review proposal
+
+Status: blocked design only. No runtime billing, authentication, subscription, database, feature flag, checkout, entitlement, or sandbox changes. No Stripe integration is permitted by current project instructions. Existing checkpoint, pipeline, data-boundary and paper-evidence priorities remain first. Owner approval of an auth/payment PR is required; no live billing without explicit revision of project restrictions, written Stripe business approval, counsel review, and documented Kalshi data permission.
+
+## Product
+- Owner-selected proposed offer: 7-day free trial, USD $19.99 per month, no card required, affirmative paid opt-in. Trial ends without charge or automatic renewal. These are proposed terms only, not an active offer or authorization to enable billing. No hidden renewals, fees tied to profit, performance fees, custody, deposits, withdrawals, broker connectivity or third-party Kalshi credentials.
+- Sandbox is fake funds only, no prizes, cash value, transfers, redemption or orders. Synthetic fixtures clearly labeled during development. Historical settlement replay is gated on data rights and verified paper evidence. All users receive identical, non-personalized research, never personal-finance-based advice or sizing. Show modeled fill assumptions, fees, slippage, source timestamps, actual coverage, validation status and uncertainty, and distinguish estimated fills from observed fills. No fabricated results.
+- Proposed disclosure: Research and education only. Not a recommendation or an offer to trade. Predictions can be wrong; trading can result in losses. Past and simulated results do not guarantee future results. Sandbox funds are fictional and cannot be withdrawn.
+- Free trial and paid access must not bypass any data-use restriction. Public desk and assistant remain read-only; existing owner-only module separate, Off default, Live locked. No subscriber execution.
+
+## Proposed billing acceptance criteria (not implemented or authorized)
+Stripe documentation: https://docs.stripe.com/billing/subscriptions/trials ; https://docs.stripe.com/webhooks ; https://docs.stripe.com/customer-management ; https://stripe.com/legal/restricted-businesses . Confirm business eligibility with Stripe before any integration or live keys. Use test-only isolated fixtures after explicit project authorization. No direct card storage. Checkout must display trial length, exact recurring price/currency, first billing date, renewal frequency, cancellation method and no-card expiration behavior. Customer portal scoped to verified subscriber. No live activation by configuration alone; separate reviewed release.
+Entitlements are server-side, deny by default, derived from verified provider events and authoritative subscription status. Never grant from a checkout redirect or client-supplied ID. Require raw-body signature verification, timestamp tolerance, environment/account checks, durable unique event ID, atomic idempotent processing, current-state reconciliation for reordered events, verified subscriber mapping, and safe redacted logs. Define expiry, cancellation at period end, pause, failed payment, refund, dispute and recovery explicitly; no indefinite access on missing evidence. No-card trial ends without charge unless subscriber actively opts in; no invoice debt from an expired free trial. One trial per verified account, rate-limit and review suspected repeat abuse; cannot guarantee one trial per human without additional identity verification. Do not collect unnecessary personal data.
+RLS and server checks isolate subscriber-specific entitlement and fictional sandbox history. No public reads of private records, no client writes of entitlement, no secrets or customer billing details to research assistant. Account deletion/retention and tax/refund policies require owner/counsel decisions.
+
+## Data rights inventory — all pending clearance
+Source: Kalshi Developer Agreement v1.1 section 3.1 https://kalshi-public-docs.s3.amazonaws.com/Kalshi-Developer-Agreement.pdf . Review scope for free and paid users alike. The public API being accessible does not authorize onward sharing. Also review applicable Kalshi Data Terms https://kalshi-public-docs.s3.amazonaws.com/kalshi-data-terms-of-service.pdf and rulebook, including restrictions on derivatives and AI/model training; determine applicability and obtain written permission as required.
+- Contract ticker, title, rules text, reference/strike, window timestamps and official outcomes: Kalshi-derived; hold new display/export/paid distribution pending permission.
+- YES/NO bids/asks, spreads, sizes, volumes, order-book depth, market-implied probabilities: raw/derived Kalshi data; hold.
+- Audit payloads, settlement source/index/values, rule hashes, historical records, CSV exports: raw/derived Kalshi evidence; hold and minimize private payloads.
+- Model probabilities, net edge, simulated fills/fees/slippage, checkpoint accuracy, PnL, calibration and aggregated results using Kalshi inputs: derived; obtain explicit clearance, do not assume transformations exempt.
+- External exchange candles/quotes: separate provider licensing review.
+- Original methodology, generic educational text, independently created synthetic fixture data: distinguish from provider data; review trademarks and marketing separately.
+No new data product, data redistribution, monetization or performance claims until permissions and audit gates pass. No legal compliance claims.
+
+## Separate future PRs and test plan
+1. Review-only requirements and rights inventory (this PR).
+2. Synthetic-only sandbox with known-answer integer-cent arithmetic, duplicate events, missing outcomes, fee/slippage boundaries and no network/order paths; persistent paper evidence and model validation precede real replay.
+3. Subscriber auth and entitlement boundary; reviewed RLS and rollback, tests non-owner/cross-user, expired trial, missing record, rate limits, spoofed identity. Approval required.
+4. Test billing adapter (only if project restriction revised); verify replay, invalid signature, stale event, wrong environment, reordered events, concurrency, failed payment, cancellation, refunds and disputes; integration tests with test provider account. Approval required.
+5. Approved data projections, disclosure and trial/checkout copy, audited model evidence and accessibility tests. Explicit data-license/owner approval before charging.
+6. Live billing separately reviewed and approved. No execution for subscribers, no real funds in sandbox.
+No runtime tests are claimed for this document. Rollback: close draft or revert the isolated documentation commit. No production state changes.
