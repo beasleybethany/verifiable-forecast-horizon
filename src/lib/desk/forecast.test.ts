@@ -37,10 +37,10 @@ const guards: Guards = {
 const run = (o: Partial<Parameters<typeof forecast>[0]> = {}) => forecast({ market, config: DEFAULT_CONFIG, live, guards, now, ...o });
 
 describe("forecast gates", () => {
-  it("enters YES when net edge clears 5 points inside the 3–5 minute window", () => {
+  it("enters YES when net edge clears the 6.5-point minimum inside the 3–5 minute window", () => {
     const f = run();
     expect(f.inTargetWindow).toBe(true);
-    expect(f.netEdge!).toBeGreaterThanOrEqual(0.05);
+    expect(f.netEdge!).toBeGreaterThanOrEqual(DEFAULT_CONFIG.minEdge);
     expect(f.signal).toBe("ENTER YES");
   });
   it("gives no signal outside the 3–5 minute window unless preview mode is on", () => {
@@ -48,9 +48,9 @@ describe("forecast gates", () => {
     expect(run({ now: early }).signal).toBe("NO SIGNAL");
     expect(run({ now: early, config: { ...DEFAULT_CONFIG, previewMode: true } }).signal).toBe("ENTER YES");
   });
-  it("reports NO EDGE when net edge is below 5 points", () => {
+  it("reports NO EDGE when net edge is below the configured 6.5-point minimum", () => {
     const f = run({ market: { ...market, yesAsk: 0.48, noAsk: 0.53 } });
-    expect(f.netEdge!).toBeLessThan(0.05);
+    expect(f.netEdge!).toBeLessThan(DEFAULT_CONFIG.minEdge);
     expect(f.signal).toBe("NO EDGE");
   });
   it("gives no signal without a validated model, with stale feeds, or unverified rules", () => {
@@ -134,11 +134,15 @@ describe("rules verification", () => {
 });
 
 describe("research rules v2", () => {
-  it("requires at least 6.5 points of net edge", () => {
+  it("accepts exactly 6.5 points of net edge and rejects 6.4 points", () => {
     expect(DEFAULT_CONFIG.minEdge).toBe(0.065);
-    const f = run({ market: { ...market, yesAsk: 0.41, noAsk: 0.6 } }); // 0.5 − 0.41 − 0.02 − 0.01 = 6pp
-    expect(f.netEdge!).toBeCloseTo(0.06, 10);
-    expect(f.signal).toBe("NO EDGE");
+    const atThreshold = run({ market: { ...market, yesAsk: 0.405, noAsk: 0.6 } }); // 0.5 − 0.405 − 0.02 − 0.01 = 6.5pp
+    expect(atThreshold.netEdge!).toBeCloseTo(0.065, 10);
+    expect(atThreshold.signal).toBe("ENTER YES");
+
+    const belowThreshold = run({ market: { ...market, yesAsk: 0.406, noAsk: 0.6 } }); // 0.5 − 0.406 − 0.02 − 0.01 = 6.4pp
+    expect(belowThreshold.netEdge!).toBeCloseTo(0.064, 10);
+    expect(belowThreshold.signal).toBe("NO EDGE");
   });
   it("treats 3:00–5:30 left as the only actionable window", () => {
     expect(run({ now: Date.UTC(2026, 10, 17, 14, 24, 40) }).signal).toBe("ENTER YES"); // 5:20 left
