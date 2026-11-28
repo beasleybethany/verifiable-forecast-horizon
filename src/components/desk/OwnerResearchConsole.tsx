@@ -1,0 +1,83 @@
+import { useEffect, useState, type FormEvent } from "react";
+import { supabase } from "@/integrations/supabase/client";
+import { getOwnerResearchStatus } from "@/lib/owner-research.functions";
+
+type AuthSnapshot={userId:string|null; generation:number};
+type OwnerStatus=Awaited<ReturnType<typeof getOwnerResearchStatus>>;
+
+export function OwnerResearchConsole() {
+  const [auth,setAuth]=useState<AuthSnapshot|null>(null);
+  const [verified,setVerified]=useState<{generation:number;status:OwnerStatus}|null>(null);
+  const [expanded,setExpanded]=useState(false);
+  const [email,setEmail]=useState("");
+  const [message,setMessage]=useState("");
+  const [busy,setBusy]=useState(false);
+  useEffect(()=>{
+    let alive=true;
+    let unsubscribe: (()=>void)|undefined;
+    try {
+      const {data}=supabase.auth.onAuthStateChange((_event,session)=>{
+        if(!alive)return;
+        setVerified(null);
+        setExpanded(false);
+        setMessage("");
+        setAuth(previous=>({userId:session?.user.id??null,generation:(previous?.generation??0)+1}));
+      });
+      unsubscribe=()=>data.subscription.unsubscribe();
+    } catch {
+      setMessage("Owner sign-in unavailable.");
+    }
+    return ()=>{alive=false;unsubscribe?.();};
+  },[]);
+  useEffect(()=>{
+    if(!auth?.userId)return;
+    let active=true;
+    const generation=auth.generation;
+    void getOwnerResearchStatus().then(status=>{
+      if(active)setVerified({generation,status});
+    }).catch(()=>{
+      if(active)setMessage("Owner access not verified.");
+    });
+    return ()=>{active=false;};
+  },[auth]);
+  async function signIn(event:FormEvent<HTMLFormElement>){
+    event.preventDefault();
+    setBusy(true);
+    try{
+      const {error}=await supabase.auth.signInWithOtp({email:email.trim(),options:{shouldCreateUser:false,emailRedirectTo:window.location.origin+"/"}});
+      setMessage(error?"Sign-in unavailable.":"If this account is eligible, check your email for a sign-in link.");
+    }catch{setMessage("Sign-in unavailable.");}
+    finally{setBusy(false);}
+  }
+  async function signOut(){
+    setVerified(null);setExpanded(false);
+    try{const {error}=await supabase.auth.signOut();if(error)setMessage("Sign-out unavailable.");}
+    catch{setMessage("Sign-out unavailable.");}
+  }
+  const owner=auth?.userId && verified?.generation===auth.generation ? verified.status : null;
+  return <section className="desk-card space-y-2" aria-label="Owner access">
+    {!auth?.userId ? <details>
+      <summary className="cursor-pointer text-sm">Owner sign-in</summary>
+      <form onSubmit={signIn} className="mt-2 flex flex-wrap items-end gap-2">
+        <label className="grid gap-1 text-xs">Email<input type="email" required autoComplete="email" value={email} onChange={e=>setEmail(e.target.value)} className="rounded border border-border bg-background px-2 py-1 text-sm"/></label>
+        <button type="submit" disabled={busy} className="rounded border border-border px-3 py-1 text-sm">{busy?"Sending…":"Send sign-in link"}</button>
+      </form>
+    </details> : <div className="flex flex-wrap items-center gap-2">
+      {owner&&<button type="button" aria-expanded={expanded} onClick={()=>setExpanded(v=>!v)} className="rounded border border-border px-3 py-1 text-sm">Trading · research only</button>}
+      <button type="button" onClick={()=>void signOut()} className="rounded border border-border px-3 py-1 text-sm">Sign out</button>
+    </div>}
+    {message&&<p role="status" className="text-xs text-muted-foreground">{message}</p>}
+    {owner&&expanded&&<div className="space-y-3 border-t border-border pt-3">
+      <h2 className="text-sm font-semibold">Private trading research console</h2>
+      <p className="text-xs text-muted-foreground">No broker execution is connected. No balances are stored or simulated here.</p>
+      <fieldset className="flex flex-wrap gap-3 text-sm">
+        <legend className="text-xs text-muted-foreground">Execution mode</legend>
+        <label><input type="radio" name="owner-mode" checked readOnly/> Off (active)</label>
+        <label><input type="radio" name="owner-mode" disabled/> Demo (not connected)</label>
+        <label><input type="radio" name="owner-mode" disabled/> Live (locked)</label>
+      </fieldset>
+      <dl className="grid grid-cols-2 gap-2 text-sm"><dt>Kalshi balance</dt><dd>Unavailable</dd><dt>Positions and fills</dt><dd>Unavailable</dd><dt>Paper qualification</dt><dd>Not established</dd></dl>
+      <p className="text-xs text-muted-foreground">Account data, reconciliation and verified paper evidence are not connected to this console. The disabled controls cannot submit or cancel an order.</p>
+    </div>}
+  </section>;
+}
