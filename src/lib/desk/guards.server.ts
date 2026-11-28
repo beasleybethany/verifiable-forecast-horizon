@@ -67,6 +67,7 @@ export async function loadGuards(admin: Admin, maxAgeMs = 15_000): Promise<Recor
     out[a.id] = {
       ...NO_GUARDS,
       model,
+      modelRejected: !!pick && !model,
       modelNote,
       blockingError: err ? `${err.category}: ${err.message}` : null,
       driftAlert: dr ? dr.message : null,

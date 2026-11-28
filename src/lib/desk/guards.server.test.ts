@@ -38,6 +38,15 @@ describe("required guard reads", () => {
     });
     await expect(loadGuards(admin, 0)).rejects.toThrow("Guard lookup unavailable: BTC settled outcomes");
   });
+  it("distinguishes a rejected stored model from an absent one", async () => {
+    const { admin } = mockAdmin({
+      models: { data: [{ id: "test", asset: "BTC", status: "current_production", params: {} }], error: null },
+    });
+    const guards = await loadGuards(admin, 0);
+    expect(guards["BTC"]?.model).toBeNull();
+    expect(guards["BTC"]?.modelRejected).toBe(true);
+    expect(guards["ETH"]?.modelRejected).toBe(false);
+  });
   it("clears previous cache after a failed forced refresh", async () => {
     const good = mockAdmin();
     const bad = mockAdmin({ models: { data: null, error: { message: "test" } } });
