@@ -35,26 +35,36 @@ async function snapshot(): Promise<string> {
   const loaded = await loadMarkets(now, errors);
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
   // Public research tables only — no worker_runs, error logs or other internal audit data.
-  const [{ data: recs }, { data: models }] = await Promise.all([
+  const [recordsRead, modelsRead] = await Promise.all([
     supabaseAdmin.from("records").select("asset, minute, signal, side, p_up_calibrated, official_result, missed, captured_at").order("captured_at", { ascending: false }).limit(20),
     supabaseAdmin.from("models").select("asset, version, status, validated").eq("status", "current_production").limit(20),
   ]);
+  if (recordsRead.error || modelsRead.error || !recordsRead.data || !modelsRead.data) {
+    throw new Error("Research evidence unavailable");
+  }
+  const observedAt = Date.now();
   const contracts = loaded.views.map((m) => ({
-    asset: m.asset, ticker: m.ticker, status: m.status, secondsLeft: Math.round((m.windowEnd - now) / 1000),
+    asset: m.asset, ticker: m.ticker, status: m.status, secondsLeft: Math.round((m.windowEnd - observedAt) / 1000),
     reference: m.reference, yesAsk: m.yesAsk, noAsk: m.noAsk, yesDirection: m.yesDirection, rulesVerified: m.mappingVerified,
+    fetchedAt: m.fetchedAt, quoteFresh: Number.isFinite(m.fetchedAt) && observedAt >= m.fetchedAt && observedAt - m.fetchedAt <= 4000,
   }));
-  return JSON.stringify({ now: new Date(now).toISOString(), contracts, productionModels: models ?? [], recentPredictions: recs ?? [] }).slice(0, SNAPSHOT_CHARS);
+  const marketCoverage = contracts.length === 0 ? "unavailable" : errors.length > 0 || contracts.length < 8 ? "partial" : "complete";
+  const context = JSON.stringify({ now: new Date(observedAt).toISOString(), marketCoverage, contracts, productionModels: modelsRead.data, recentPredictions: recordsRead.data });
+  if (context.length > SNAPSHOT_CHARS) throw new Error("Research evidence exceeds context limit");
+  return context;
 }
 
-const SYSTEM = `You are a concise, read-only research assistant for the Kalshi Edge Quant Desk. You only explain the desk data provided. You cannot place, change or cancel orders, never suggest you did, and never give sizing or financial advice; paper research only. Research Rules (v2): a signal needs verified rules mapping, a published strike, data quality HIGH or MEDIUM-HIGH (any critical feed older than 4s forces NO SIGNAL), 3:00–5:30 left in the window, a walk-forward validated model, both quotes, and net edge of at least 6.5 points after the taker fee and a 1¢ buffer. Never assume YES means UP (use yesDirection). Answer briefly.`;
+const SYSTEM = `You are a concise, read-only research assistant for the Kalshi Edge Quant Desk. You only explain the desk data provided. You cannot place, change or cancel orders, never suggest you did, and never give sizing or financial advice; paper research only. Research Rules (v2): a signal needs verified rules mapping, a published strike, data quality HIGH or MEDIUM-HIGH (any critical feed older than 4s forces NO SIGNAL), 3:00–5:30 left in the window, a walk-forward validated model, both quotes, and net edge of at least 6.5 points after the taker fee and a 1¢ buffer. Never assume YES means UP (use yesDirection). Do not infer missing contracts or use quotes with quoteFresh=false as live evidence. Empty productionModels means no current production models were returned by a successful read. Recent predictions are not a complete track record; never calculate an overall win rate from them. The snapshot does not establish spot-feed freshness or current signal eligibility. Answer briefly.`;
 
 export async function askAssistant(messages: ChatMsg[]): Promise<AssistantResult> {
   const last = messages[messages.length - 1];
   if (last?.role === "user" && TRADE_INTENT.test(last.content)) return { reply: REFUSAL, error: null, provider: null };
   const p = pickProvider();
   if (!p) return { reply: null, error: "Assistant is not configured yet.", provider: null };
-  let ctx = "{}";
-  try { ctx = await snapshot(); } catch (e) { console.error("assistant snapshot", e); }
+  let ctx: string;
+  try { ctx = await snapshot(); } catch {
+    return { reply: null, error: "Research evidence is unavailable. Try again when the desk reconnects.", provider: null };
+  }
   const system = `${SYSTEM}\nDESK STATE (JSON):\n${ctx}`;
   const msgs = messages.slice(-MAX_MESSAGES);
   try {
@@ -70,12 +80,12 @@ export async function askAssistant(messages: ChatMsg[]): Promise<AssistantResult
         : { model: p.model, max_tokens: MAX_TOKENS, messages: [{ role: "system", content: system }, ...msgs] }),
     });
     if (r.status === 429) return { reply: null, error: `${p.name} rate limit reached. Try again in a moment.`, provider: p.name };
-    if (!r.ok) { console.error("assistant", p.name, r.status, await r.text().catch(() => "")); return { reply: null, error: "The assistant couldn't answer right now.", provider: p.name }; }
+    if (!r.ok) { console.error("assistant", p.name, r.status); return { reply: null, error: "The assistant couldn't answer right now.", provider: p.name }; }
     const j = (await r.json()) as { choices?: { message?: { content?: string } }[]; content?: { type: string; text?: string }[] };
     const text = (anth ? j.content?.find((c) => c.type === "text")?.text : j.choices?.[0]?.message?.content)?.trim();
     return text ? { reply: text, error: null, provider: p.name } : { reply: null, error: "No response from the assistant.", provider: p.name };
-  } catch (e) {
-    console.error("assistant fetch", p.name, e);
+  } catch {
+    console.error("assistant fetch", p.name);
     return { reply: null, error: "The assistant couldn't be reached.", provider: p.name };
   }
 }
