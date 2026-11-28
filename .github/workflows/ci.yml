@@ -158,3 +158,27 @@ jobs:
           $$;
           ROLLBACK;
           SQL
+
+      - name: Verify migration journal and reconciliation
+        env:
+          PGPASSWORD: postgres
+        run: |
+          python3 - <<'PY'
+          import hashlib, json, pathlib
+          root = pathlib.Path('drizzle/migrations')
+          entries = json.loads((root/'meta/_journal.json').read_text())['entries']
+          assert [e['idx'] for e in entries] == list(range(len(entries)))
+          assert [e['when'] for e in entries] == sorted(set(e['when'] for e in entries))
+          assert {e['tag']+'.sql' for e in entries} == {p.name for p in root.glob('*.sql')}
+          hashes = [hashlib.sha256((root/(e['tag']+'.sql')).read_bytes()).hexdigest() for e in entries]
+          assert hashes == ["61578e75d9c2798528aab453ea6903894da392a3fd96a82b03c905499807d826","cbcfc84ce73b2fdd113059420a81b3c36c32c02b5ce379a18bf6c7d488912d44","6d2bc12f768193bac9940cb6548f313c7db91bab7cf7dfda29ca967683f0d46c","251ca6dd15640e1efc996fce3850970f11ff84851e699e0cf72462f8093256a5","314494f4f051bf53c96b258cf025c93c355d7d1891fe07555bdee169651313a9","e22c58aaf4f9690ad81511b3f4053aecefccaa4faffe77c8cac67d9555a15ed9"]
+          PY
+          psql -h 127.0.0.1 -U postgres -d forecast_ci -v ON_ERROR_STOP=1 <<'SQL'
+          CREATE SCHEMA drizzle;
+          CREATE TABLE drizzle.__drizzle_migrations(id serial PRIMARY KEY, hash text NOT NULL, created_at bigint);
+          INSERT INTO drizzle.__drizzle_migrations(hash,created_at) VALUES ('61578e75d9c2798528aab453ea6903894da392a3fd96a82b03c905499807d826', 1794924347415), ('cbcfc84ce73b2fdd113059420a81b3c36c32c02b5ce379a18bf6c7d488912d44', 1794925878687), ('6d2bc12f768193bac9940cb6548f313c7db91bab7cf7dfda29ca967683f0d46c', 1795579798684);
+          SQL
+          psql -h 127.0.0.1 -U postgres -d forecast_ci -v ON_ERROR_STOP=1 -f ops/migration-reconciliation/reconcile.sql
+          psql -h 127.0.0.1 -U postgres -d forecast_ci -v ON_ERROR_STOP=1 -c "DO \$\$ BEGIN IF (SELECT count(*) FROM drizzle.__drizzle_migrations) <> 6 THEN RAISE EXCEPTION 'ledger count mismatch'; END IF; END \$\$;"
+          psql -h 127.0.0.1 -U postgres -d forecast_ci -v ON_ERROR_STOP=1 -f ops/migration-reconciliation/rollback.sql
+          psql -h 127.0.0.1 -U postgres -d forecast_ci -v ON_ERROR_STOP=1 -c "DO \$\$ BEGIN IF (SELECT count(*) FROM drizzle.__drizzle_migrations) <> 3 THEN RAISE EXCEPTION 'rollback ledger count mismatch'; END IF; END \$\$;"
