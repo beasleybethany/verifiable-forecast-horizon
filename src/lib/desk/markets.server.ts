@@ -4,6 +4,7 @@ import type { MarketView } from "./types";
 import { verifyRules } from "./forecast";
 import { kalshiGet, sha256Hex } from "../kalshi.server";
 import { pool } from "./pool";
+import { selectCurrentMarket } from "./market-identity";
 
 export interface RawMarket {
   ticker: string;
@@ -65,9 +66,11 @@ export async function loadMarkets(now: number, errors: string[]): Promise<{ view
       const r = await kalshiGet<{ markets: RawMarket[] }>(`/markets?tickers=${cached.map((c) => c.ticker).join(",")}`);
       signed ||= r.signed;
       const fetchedAt = Date.now();
-      for (const m of r.body.markets) {
-        const a = ASSETS.find((x) => m.ticker.startsWith(`${x.series}-`));
-        if (a && m.status !== "finalized" && m.status !== "settled") raws.set(a.series, { m, url: r.url, fetchedAt });
+      for (const a of ASSETS) {
+        const expected = tickerCache.get(a.series);
+        if (!expected || !cached.some(c => c.ticker === expected.ticker)) continue;
+        const m = selectCurrentMarket(r.body.markets, a.series, fetchedAt, expected.ticker);
+        if (m) raws.set(a.series, { m, url: r.url, fetchedAt });
       }
     } catch (e) {
       errors.push(`Kalshi batch: ${(e as Error).message}`);
@@ -79,9 +82,11 @@ export async function loadMarkets(now: number, errors: string[]): Promise<{ view
       const r = await kalshiGet<{ markets: RawMarket[] }>(`/markets?series_ticker=${a.series}&status=open&limit=5`);
       signed ||= r.signed;
       const fetchedAt = Date.now();
-      const open = r.body.markets
-        .filter((m) => Date.parse(m.close_time) > now && Date.parse(m.open_time) <= now + 1000)
-        .sort((x, y) => Date.parse(x.close_time) - Date.parse(y.close_time))[0];
+      const open = selectCurrentMarket(r.body.markets, a.series, fetchedAt);
+      if (!open) {
+        tickerCache.delete(a.series);
+        errors.push(`${a.series}: no unique active 15-minute binary contract in listing`);
+      }
       if (open) {
         raws.set(a.series, { m: open, url: `${r.url.split("?")[0]}/${open.ticker}`, fetchedAt });
         tickerCache.set(a.series, { ticker: open.ticker, windowEnd: Date.parse(open.close_time) });
