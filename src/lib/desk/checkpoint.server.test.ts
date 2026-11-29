@@ -68,3 +68,31 @@ describe("checkpoint lookup integrity", () => {
     }
   });
 });
+
+describe("checkpoint quality persistence", () => {
+  it.each([false, true])("reports quality-write failure=%s without rewriting stored checkpoints", async (fail) => {
+    const due = start + 180000;
+    const candidate = { ...market, ticker: "TEST-QUALITY-" + String(fail) };
+    vi.mocked(serverEvidence).mockResolvedValueOnce({
+      live: { healthy: false, median: null, feedsLive: 0, spreadPct: null, bars: [] },
+      quotes: [], failed: ["coinbase", "kraken", "bitstamp"], filled: 0,
+      disagreementPct: null, score: 0, observedAt: due, barError: null,
+    });
+    const lookup = mockAdmin({ data: [], error: null });
+    lookup.upsert.mockResolvedValue({ error: null });
+    const insert = vi.fn().mockResolvedValue({ error: fail ? { message: "private database diagnostic" } : null });
+    const admin = {
+      from: vi.fn((table: string) => table === "data_quality" ? { insert } : lookup.from()),
+    } as unknown as Admin;
+    if (fail) {
+      await expect(recordCheckpoints(admin, [candidate], due, {})).rejects.toThrow(/^Checkpoint stored; data-quality diagnostics write failed$/);
+    } else {
+      await expect(recordCheckpoints(admin, [candidate], due, {})).resolves.toMatchObject({ written: 1, quality: 1 });
+    }
+    expect(lookup.upsert).toHaveBeenCalledTimes(1);
+    expect(insert).toHaveBeenCalledTimes(1);
+    const next = await recordCheckpoints(admin, [candidate], due, {});
+    expect(next.written).toBe(0);
+    expect(lookup.upsert).toHaveBeenCalledTimes(1);
+  });
+});
