@@ -2,6 +2,7 @@
 // Shared by the live browser view and the server checkpoint recorder so both apply identical gates.
 import { buildFeatures, normCdf, type Bar, type Features } from "./features";
 import { scoreValidatedModel, regimeOf, type ModelParams } from "./model";
+import { hasVerifiedContractFee, type ContractFeeEvidence } from "./contract-fees";
 
 export { normCdf };
 export const BASELINE_VERSION = "baseline-gauss";
@@ -16,6 +17,7 @@ export const LIVE_ACCURACY = { window: 100, minSamples: 30, minAccuracy: 0.5 } a
 
 export interface MarketInput {
   ticker: string;
+  feeEvidence?: ContractFeeEvidence | null;
   windowStart: number;
   windowEnd: number;
   reference: number | null;
@@ -173,9 +175,10 @@ function fmtSec(s: number) {
 export function forecast(input: { market: MarketInput | null; config: ForecastConfig; live: LiveInput; guards: Guards; now: number }): ForecastResult {
   const { market, config, live, guards, now } = input;
   const model = guards.model;
+  const feesVerified = guards.feeVerified === true && !!market && hasVerifiedContractFee(market.feeEvidence, market, now);
   const base: ForecastResult = {
     pYes: null, pUp: null, pUpCalibrated: null, pUpBaseline: null, features: null, contrib: null, regimeVol: null, regimeLiq: null,
-    yesFee: null, noFee: null, feeSource: guards.feeVerified === true ? "verified schedule" : "unavailable", yesCost: null, noCost: null,
+    yesFee: null, noFee: null, feeSource: feesVerified ? "verified schedule" : "unavailable", yesCost: null, noCost: null,
     extraCost: config.extraCost, edgeYes: null, edgeNo: null, netEdge: null, side: null, signal: "NO SIGNAL", gate: null,
     reason: "Waiting for verified market and feed evidence", quality: quality(live), secondsLeft: 0, inTargetWindow: false,
     modelVersion: BASELINE_VERSION, modelId: null, modelValidated: false,
@@ -205,8 +208,8 @@ export function forecast(input: { market: MarketInput | null; config: ForecastCo
 
   const yesCost = config.manualYesPrice ?? market.yesAsk;
   const noCost = market.noAsk ?? (config.manualYesPrice != null ? 1 - config.manualYesPrice : null);
-  const yesFee = feeFor(yesCost, guards.feeVerified);
-  const noFee = feeFor(noCost, guards.feeVerified);
+  const yesFee = feeFor(yesCost, feesVerified);
+  const noFee = feeFor(noCost, feesVerified);
   const edgeYes = yesCost != null && yesFee != null ? ev(pYes, yesCost, yesFee, config.extraCost) : null;
   const edgeNo = noCost != null && noFee != null ? ev(1 - pYes, noCost, noFee, config.extraCost) : null;
   let side: "YES" | "NO" | null = null;
@@ -229,7 +232,7 @@ export function forecast(input: { market: MarketInput | null; config: ForecastCo
   if (guards.blockingError) return no(scored, "anomaly", `High-severity anomaly open: ${guards.blockingError}`);
   if (guards.driftAlert) return no(scored, "drift", `Drift circuit breaker: ${guards.driftAlert}`);
   if (guards.accuracyBreaker) return no(scored, "accuracy", `Live accuracy breaker: ${guards.accuracyBreaker}`);
-  if (guards.feeVerified !== true) return no(scored, "quotes", "Applicable fee schedule unverified — net edge unavailable");
+  if (!feesVerified) return no(scored, "quotes", "Applicable fee schedule unverified — net edge unavailable");
   if (netEdge == null || side == null) return no(scored, "quotes", "Quotes or fees unavailable — cannot price edge");
   if (netEdge < config.minEdge) return { ...scored, signal: "NO EDGE", gate: "edge", reason: `Net edge ${pct} below ${(config.minEdge * 100).toFixed(1)}% minimum` };
   const where = inTargetWindow ? "inside 3:00–5:30 actionable window" : "preview mode · outside target window";

@@ -4,9 +4,12 @@ import type { MarketView } from "./types";
 import { verifyRules } from "./forecast";
 import { kalshiGet, sha256Hex } from "../kalshi.server";
 import { pool } from "./pool";
+import { loadContractFeeEvidence } from "./contract-fees.server";
 
 export interface RawMarket {
   ticker: string;
+  event_ticker?: string | null;
+  fee_waiver_expiration_time?: string | null;
   title?: string;
   status: string;
   market_type?: string;
@@ -46,8 +49,9 @@ const tickerCache = new Map<string, { ticker: string; windowEnd: number }>();
 
 async function toView(m: RawMarket, asset: AssetConfig, url: string, fetchedAt: number): Promise<MarketView> {
   const v = verifyRules(m, asset.series);
+  const feeEvidence = asset.kind === "crypto" && v.yesDirection != null ? await loadContractFeeEvidence(m, asset.series) : null;
   return {
-    asset: asset.id, series: asset.series, ticker: m.ticker, title: m.title ?? m.ticker, status: m.status,
+    asset: asset.id, series: asset.series, ticker: m.ticker, feeEvidence, title: m.title ?? m.ticker, status: m.status,
     windowStart: Date.parse(m.open_time), windowEnd: Date.parse(m.close_time), reference: num(m.floor_strike),
     yesAsk: ask(m.yes_ask_dollars), noAsk: ask(m.no_ask_dollars), yesBid: ask(m.yes_bid_dollars), noBid: ask(m.no_bid_dollars),
     yesAskSize: num(m.yes_ask_size_fp), volume: num(m.volume_fp), rulesPrimary: m.rules_primary ?? "", rulesSha256: await rulesHash(m),

@@ -6,7 +6,8 @@ import { formatTelegramAlertMessage, isEligibleTelegramSignal } from "./telegram
 const market = (asset = "BTC", mappingVerified = true, fetchedAt = Date.now()) => ({
   asset,
   mappingVerified,
-  fetchedAt,
+  fetchedAt, ticker: "TEST-EVENT-MARKET", windowEnd: fetchedAt + 900_000,
+  feeEvidence: { ticker: "TEST-EVENT-MARKET", eventTicker: "TEST-EVENT", seriesTicker: "TEST", checkedAt: fetchedAt, windowEnd: fetchedAt + 900_000, schedule: "standard-quadratic" },
 } as unknown as MarketView);
 
 const guards = (overrides: Partial<Guards> = {}): Guards => ({
