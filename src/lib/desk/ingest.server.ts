@@ -6,7 +6,7 @@ import { coinbaseRange } from "../spot.server";
 import { rulesHash, num, type RawMarket } from "./markets.server";
 import { runIngestionJobs } from "./ingestion-pool";
 import { ingestionHealth, requestOutcome } from "./ingestion-health";
-import { missingClosedRange, selectHistoryAsset, closedMinuteEnd, MINUTE_MS, MAX_RANGE_MS } from "./history-recovery";
+import { recoveryRange, hasFreshClosedCandle, selectHistoryAsset, closedMinuteEnd, MINUTE_MS, MAX_RANGE_MS } from "./history-recovery";
 import type { Candle } from "./types";
 import { logChecks, type Admin, type Check } from "./server/admin";
 import { HISTORY_COOLDOWN_KEY, ProviderHttpError, cooldownDeadline, persistedCooldown, nextFailureStreak } from "./history-cooldown";
@@ -41,8 +41,8 @@ export async function runIngest(admin: Admin, now: number) {
     } catch {
       deferCoinbase = "Coinbase historical request deferred: cooldown state unavailable";
     }
-    const scanStart = Number.isFinite(chosen?.newest) && now - chosen!.newest <= 2 * MINUTE_MS
-      ? oldest : Math.max(oldest, end - MAX_RANGE_MS);
+    const fresh = hasFreshClosedCandle(chosen?.newest, now);
+    const scanStart = fresh ? oldest : Math.max(oldest, end - MAX_RANGE_MS);
     if (deferCoinbase) {
       // A placeholder job is never sent; preserve honest deferred evidence.
       jobs.push({kind:"cb",asset:selected,start:scanStart,end});
@@ -61,7 +61,7 @@ export async function runIngest(admin: Admin, now: number) {
         if (page.data.length < 1000) break;
         if (offset >= Math.ceil((end - scanStart) / MINUTE_MS)) throw new Error("Missing-range scan exceeded bounded horizon");
       }
-      const range = missingClosedRange(stamps, scanStart, end);
+      const range = recoveryRange(stamps, scanStart, end, !fresh);
       if (range) jobs.push({kind:"cb",asset:selected,...range});
     }
   }
