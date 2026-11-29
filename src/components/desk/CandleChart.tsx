@@ -5,7 +5,7 @@ import { fmtEt, fmtUsd } from "@/lib/desk/format";
 
 const PAD = { l: 4, r: 78, t: 10, b: 22 };
 
-export function CandleChart({ candles, reference, live, decimals, note }: { candles: Candle[]; reference: number | null; live: number | null; decimals: number; note: string | null }) {
+export function CandleChart({ candles, reference, decimals, note }: { candles: Candle[]; reference: number | null; decimals: number; note: string | null }) {
   const [el, setEl] = useState<HTMLDivElement | null>(null);
   const [W, setW] = useState(720);
   useEffect(() => {
@@ -16,19 +16,30 @@ export function CandleChart({ candles, reference, live, decimals, note }: { cand
   }, [el]);
   const H = W < 500 ? 220 : 280;
   const data = useMemo(() => {
-    const bars = candles.slice(W < 500 ? -30 : -45);
-    if (live != null && bars.length) {
-      const last = bars[bars.length - 1]!;
-      bars[bars.length - 1] = { ...last, c: live, h: Math.max(last.h, live), l: Math.min(last.l, live) };
-    }
-    let e9: number | null = null;
-    let e21: number | null = null;
+    const limit = W < 500 ? 30 : 45;
+    const latest = candles.at(-1)?.t;
+    const bars: Candle[] = [];
     const e9s: number[] = [];
     const e21s: number[] = [];
-    for (const c of candles.slice(0, candles.length - bars.length)) { e9 = ema(e9, c.c, 60000, 540000); e21 = ema(e21, c.c, 60000, 1260000); }
-    for (const c of bars) { e9 = ema(e9, c.c, 60000, 540000); e21 = ema(e21, c.c, 60000, 1260000); e9s.push(e9); e21s.push(e21); }
+    let e9: number | null = null;
+    let e21: number | null = null;
+    let previous: number | null = null;
+    for (const candle of candles) {
+      if (previous !== null && candle.t - previous !== 60_000) {
+        e9 = null;
+        e21 = null;
+      }
+      previous = candle.t;
+      e9 = ema(e9, candle.c, 60_000, 540_000);
+      e21 = ema(e21, candle.c, 60_000, 1_260_000);
+      if (latest !== undefined && latest - candle.t < limit * 60_000) {
+        bars.push(candle);
+        e9s.push(e9);
+        e21s.push(e21);
+      }
+    }
     return { bars, e9s, e21s };
-  }, [candles, live, W]);
+  }, [candles, W]);
 
   if (!data.bars.length) {
     return (
@@ -45,10 +56,12 @@ export function CandleChart({ candles, reference, live, decimals, note }: { cand
   const hi = Math.max(...vals);
   const span = hi - lo || hi * 0.001 || 1;
   const y = (v: number) => PAD.t + (1 - (v - (lo - span * 0.05)) / (span * 1.1)) * (H - PAD.t - PAD.b);
-  const step = (W - PAD.l - PAD.r) / bars.length;
-  const x = (i: number) => PAD.l + i * step + step / 2;
-  const path = (s: number[]) => s.map((v, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join("");
-  const ticks = [hi, (hi + lo) / 2, lo];
+  const firstTime = bars[0]!.t;
+  const minutes = (bars[bars.length - 1]!.t - firstTime) / 60_000 + 1;
+  const step = (W - PAD.l - PAD.r) / minutes;
+  const x = (i: number) => PAD.l + ((bars[i]!.t - firstTime) / 60_000 + 0.5) * step;
+  const path = (s: number[]) => s.map((v, i) => `${i && bars[i]!.t - bars[i - 1]!.t === 60_000 ? "L" : "M"}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join("");
+  const ticks = [...new Set([hi, (hi + lo) / 2, lo])];
 
   return (
     <section className="desk-card">
@@ -75,6 +88,7 @@ export function CandleChart({ candles, reference, live, decimals, note }: { cand
           const h = Math.max(1, Math.abs(y(b.o) - y(b.c)));
           return (
             <g key={b.t} className={cls}>
+              <title>{new Date(b.t).toISOString()} · Open {fmtUsd(b.o, decimals)} · High {fmtUsd(b.h, decimals)} · Low {fmtUsd(b.l, decimals)} · Close {fmtUsd(b.c, decimals)}</title>
               <line x1={x(i)} x2={x(i)} y1={y(b.h)} y2={y(b.l)} strokeWidth={1} />
               <rect x={x(i) - step * 0.32} y={top} width={step * 0.64} height={h} />
             </g>
@@ -88,7 +102,7 @@ export function CandleChart({ candles, reference, live, decimals, note }: { cand
             <text x={PAD.l + 4} y={y(reference) - 4} className="desk-num fill-foreground" fontSize={10}>REF {fmtUsd(reference, decimals)}</text>
           </g>
         )}
-        {[0, Math.floor(bars.length / 2), bars.length - 1].map((i, k) => (
+        {[...new Set([0, Math.floor(bars.length / 2), bars.length - 1])].map((i, k) => (
           <text key={i} x={x(i)} y={H - 6} textAnchor={k === 0 ? "start" : k === 2 ? "end" : "middle"} className="desk-num fill-muted-foreground" fontSize={10}>{fmtEt(bars[i]!.t)}</text>
         ))}
       </svg>

@@ -187,7 +187,7 @@ export function ResearchDesk({ section }: { section: Exclude<Workspace, "methodo
         </>}
         {section === "markets" && <>
           {telemetry}
-          <CandleChart candles={chartCandles} reference={market?.reference ?? null} live={spots[asset]?.median ?? null} decimals={cfg.decimals} note={chartNote} />
+          <CandleChart candles={chartCandles} reference={market?.reference ?? null} decimals={cfg.decimals} note={chartNote} />
           <IndicatorsCard asset={cfg} spot={spots[asset]} market={market} f={f} />
           <ContractsTable markets={markets} forecasts={canonicalForecasts} now={now} onSelect={chooseAsset} selected={asset} />
           <p className="text-xs text-muted-foreground">Gold, silver and WTI are observational only. Continuous order-book depth is not available from this view.</p>
