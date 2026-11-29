@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   canPlaceLiveOrders,
   canUseDemoReadPaths,
+  demoCollidesWithProduction,
   getTradingEnvSnapshot,
   isLiveTradingArmed,
   resolveDemoCredentialStatus,
@@ -24,7 +25,7 @@ describe("trading-env", () => {
     expect(canPlaceLiveOrders(empty)).toBe(false);
   });
 
-  it("rejects demo credentials that match production", () => {
+  it("rejects demo credentials that match primary production aliases", () => {
     const env: NodeJS.ProcessEnv = {
       KALSHI_DEMO_API_KEY_ID: "same-id",
       KALSHI_DEMO_PRIVATE_KEY: "-----BEGIN PRIVATE KEY-----\nabc\n-----END PRIVATE KEY-----",
@@ -35,12 +36,28 @@ describe("trading-env", () => {
     expect(canUseDemoReadPaths(env)).toBe(false);
   });
 
+  it("rejects demo credentials that match LIVE-only aliases even when primary prod differs", () => {
+    const env: NodeJS.ProcessEnv = {
+      KALSHI_DEMO_API_KEY_ID: "live-only-id",
+      KALSHI_DEMO_PRIVATE_KEY: "-----BEGIN PRIVATE KEY-----\nlive-pem\n-----END PRIVATE KEY-----",
+      KALSHI_API_KEY_ID: "other-prod-id",
+      KALSHI_PRIVATE_KEY: "-----BEGIN PRIVATE KEY-----\nother-prod\n-----END PRIVATE KEY-----",
+      KALSHI_LIVE_API_KEY_ID: "live-only-id",
+      KALSHI_LIVE_PRIVATE_KEY: "-----BEGIN PRIVATE KEY-----\nlive-pem\n-----END PRIVATE KEY-----",
+    };
+    expect(demoCollidesWithProduction(env.KALSHI_DEMO_API_KEY_ID!, env.KALSHI_DEMO_PRIVATE_KEY!, env)).toBe(true);
+    expect(resolveDemoCredentialStatus(env)).toBe("rejected_same_as_production");
+    expect(canUseDemoReadPaths(env)).toBe(false);
+  });
+
   it("accepts isolated demo credentials", () => {
     const env: NodeJS.ProcessEnv = {
       KALSHI_DEMO_API_KEY_ID: "demo-id",
       KALSHI_DEMO_PRIVATE_KEY: "-----BEGIN PRIVATE KEY-----\ndemo\n-----END PRIVATE KEY-----",
       KALSHI_API_KEY_ID: "prod-id",
       KALSHI_PRIVATE_KEY: "-----BEGIN PRIVATE KEY-----\nprod\n-----END PRIVATE KEY-----",
+      KALSHI_LIVE_API_KEY_ID: "live-id",
+      KALSHI_LIVE_PRIVATE_KEY: "-----BEGIN PRIVATE KEY-----\nlive\n-----END PRIVATE KEY-----",
     };
     expect(resolveDemoCredentialStatus(env)).toBe("configured");
     expect(canUseDemoReadPaths(env)).toBe(true);
