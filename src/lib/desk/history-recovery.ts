@@ -7,11 +7,23 @@ export function hasFreshClosedCandle(t: number | undefined, now: number): boolea
   return typeof t === "number" && Number.isSafeInteger(t) && Number.isFinite(now) &&
     t % MINUTE_MS === 0 && t + MINUTE_MS <= now && now - t <= 2 * MINUTE_MS;
 }
-/** Prefer stale assets; rotate through them rather than allowing a failing asset to monopolize requests. */
+/** Prefer the most-stale asset (oldest newest candle). When several share the
+ * same lag, rotate by minute so a single failing series cannot monopolize forever. */
 export function selectHistoryAsset<T extends { id: string; newest: number }>(assets: readonly T[], now: number): T | undefined {
+  if (!assets.length || !Number.isFinite(now)) return undefined;
   const stale = assets.filter(a => !hasFreshClosedCandle(a.newest, now));
-  const candidates = stale.length ? stale : assets;
-  return candidates.length ? candidates[Math.floor(now / MINUTE_MS) % candidates.length] : undefined;
+  const candidates = stale.length ? stale : [...assets];
+  if (!candidates.length) return undefined;
+  const ranked = [...candidates].sort((a, b) => {
+    const an = Number.isFinite(a.newest) ? a.newest : Number.NEGATIVE_INFINITY;
+    const bn = Number.isFinite(b.newest) ? b.newest : Number.NEGATIVE_INFINITY;
+    if (an !== bn) return an - bn; // oldest newest first
+    return a.id.localeCompare(b.id);
+  });
+  // Among equally stale leaders, rotate so one broken provider path cannot starve the rest.
+  const oldest = ranked[0]!.newest;
+  const leaders = ranked.filter(a => (Number.isFinite(a.newest) ? a.newest : Number.NEGATIVE_INFINITY) === oldest);
+  return leaders[Math.floor(now / MINUTE_MS) % leaders.length];
 }
 /** Return only the first contiguous missing run, at most 300 already-closed minutes. */
 export function missingClosedRange(stamps: readonly number[], start: number, end: number): { start: number; end: number } | null {
