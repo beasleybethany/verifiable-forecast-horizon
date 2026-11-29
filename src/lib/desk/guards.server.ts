@@ -2,7 +2,8 @@
 import { ASSETS } from "./assets";
 import { accuracyBreaker, LIVE_ACCURACY, NO_GUARDS, type ActiveModel, type Guards } from "./forecast";
 import { settledSignalOutcomes } from "./accuracy";
-import type { ModelParams } from "./model";
+import { FEATURE_VERSION } from "./features";
+import { isValidModelParams } from "./model";
 import type { Admin } from "./server/admin";
 import { kalshiGet } from "../kalshi.server";
 
@@ -22,15 +23,25 @@ async function loadFeeVerification(): Promise<Record<string, boolean>> {
 }
 
 let cache: { at: number; guards: Record<string, Guards> } | null = null;
+let refreshVersion = 0;
 
 export async function loadGuards(admin: Admin, maxAgeMs = 15_000): Promise<Record<string, Guards>> {
   if (cache && Date.now() - cache.at < maxAgeMs) return cache.guards;
+  // A failed refresh must not leave an earlier snapshot available to later callers.
+  cache = null;
+  const version = ++refreshVersion;
   const [models, errors, drift, fees] = await Promise.all([
-    admin.from("models").select("id, asset, version, status, validated, params, metrics, trained_at").in("status", ["current_production", "experimental", "rejected"]).order("trained_at", { ascending: false }).limit(60),
-    admin.from("error_logs").select("asset, category, message").eq("status", "open").eq("blocks_signals", true).limit(50),
-    admin.from("drift_alerts").select("asset, kind, message").eq("active", true).limit(50),
+    admin.from("models").select("id, asset, version, feature_version, status, validated, params, metrics, trained_at").in("status", ["current_production", "experimental", "rejected"]).order("trained_at", { ascending: false }).limit(60),
+    admin.from("error_logs").select("asset, category, message").eq("status", "open").eq("blocks_signals", true).limit(51),
+    admin.from("drift_alerts").select("asset, kind, message").eq("active", true).limit(51),
     loadFeeVerification(),
   ]);
+  for (const [name, result] of [["models", models], ["blocking anomalies", errors], ["drift", drift]] as const) {
+    if (result.error || !result.data) throw new Error(`Guard lookup unavailable: ${name}`);
+  }
+  if (errors.data!.length > 50 || drift.data!.length > 50) {
+    throw new Error("Guard lookup incomplete: blocking anomaly or drift result limit exceeded");
+  }
   const signalOutcomes = await Promise.all(ASSETS.map(async (asset) => {
     const prod = (models.data ?? []).find((model) => model.asset === asset.id && model.status === "current_production");
     if (!prod) return [asset.id, [] as boolean[]] as const;
@@ -45,7 +56,8 @@ export async function loadGuards(admin: Admin, maxAgeMs = 15_000): Promise<Recor
       .not("settled_at", "is", null)
       .order("settled_at", { ascending: false })
       .limit(LIVE_ACCURACY.window);
-    return [asset.id, settledSignalOutcomes(result.data ?? [])] as const;
+    if (result.error || !result.data) throw new Error(`Guard lookup unavailable: ${asset.id} settled outcomes`);
+    return [asset.id, settledSignalOutcomes(result.data)] as const;
   }));
   const outcomesByAsset = new Map(signalOutcomes);
   const out: Record<string, Guards> = {};
@@ -54,13 +66,14 @@ export async function loadGuards(admin: Admin, maxAgeMs = 15_000): Promise<Recor
     const prod = list.find((m) => m.status === "current_production");
     const latest = list[0];
     const pick = prod ?? latest;
-    const model: ActiveModel | null = pick
-      ? { id: pick.id, version: pick.version, status: pick.status, validated: pick.validated, params: pick.params as unknown as ModelParams, brier: (pick.metrics as { modelBrier?: number } | null)?.modelBrier ?? null }
+    const model: ActiveModel | null = pick && pick.feature_version === FEATURE_VERSION && isValidModelParams(pick.params)
+      ? { id: pick.id, version: pick.version, status: pick.status, validated: pick.validated, params: pick.params, brier: (pick.metrics as { modelBrier?: number } | null)?.modelBrier ?? null }
       : null;
     const gateReason = (latest?.metrics as { gateReasons?: string[] } | null)?.gateReasons?.[0];
     const modelNote = a.kind === "commodity"
       ? "no spot feed connected for training"
-      : prod ? `${prod.version} passed walk-forward validation`
+      : pick && !model ? "Stored model metadata or calibration invalid — awaiting retrain"
+      : prod && prod.validated ? `${prod.version} passed walk-forward validation`
       : latest ? `latest candidate ${latest.version} ${latest.status}${gateReason ? `: ${gateReason}` : ""}`
       : "collecting price history and settled Kalshi windows for the first model";
     const err = (errors.data ?? []).find((e) => e.asset === a.id || e.asset == null);
@@ -69,6 +82,7 @@ export async function loadGuards(admin: Admin, maxAgeMs = 15_000): Promise<Recor
     out[a.id] = {
       ...NO_GUARDS,
       model,
+      modelRejected: !!pick && !model,
       modelNote,
       blockingError: err ? `${err.category}: ${err.message}` : null,
       driftAlert: dr ? dr.message : null,
@@ -76,6 +90,6 @@ export async function loadGuards(admin: Admin, maxAgeMs = 15_000): Promise<Recor
       feeVerified: fees[a.id] === true,
     };
   }
-  cache = { at: Date.now(), guards: out };
+  if (version === refreshVersion) cache = { at: Date.now(), guards: out };
   return out;
 }

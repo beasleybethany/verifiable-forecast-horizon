@@ -1,6 +1,6 @@
 // Pure model + validation engine: StandardScaler → L2 logistic regression (C = 0.5) → isotonic calibration,
 // chronological expanding-window walk-forward (5 folds) and the promotion gate against the Φ(z) baseline.
-import { FEATURE_VERSION } from "./features";
+import { FEATURE_NAMES, FEATURE_VERSION } from "./features";
 
 export const MODEL_CONFIG = {
   C: 0.5,
@@ -20,6 +20,7 @@ export interface Sample { key: number; t: number; x: number[]; y: 0 | 1; baseP: 
 export interface Isotonic { x: number[]; y: number[] }
 export interface ModelParams {
   featureVersion: string;
+  featureNames: string[];
   mean: number[];
   std: number[];
   w: number[];
@@ -28,22 +29,30 @@ export interface ModelParams {
   regime: { sigma: [number, number]; vol30: [number, number] };
 }
 
-/** Stored JSON is untrusted even when marked validated. */
-export function isUsableModelParams(value: unknown, dim: number): value is ModelParams {
-  if (!value || typeof value !== "object" || !Number.isInteger(dim) || dim <= 0) return false;
-  const p = value as Partial<ModelParams>;
-  const vector = (v: unknown, n: number): v is number[] =>
-    Array.isArray(v) && v.length === n && Array.from(v).every((x) => typeof x === "number" && Number.isFinite(x));
-  const ordered = (v: number[]) => v.every((x, i) => i === 0 || x >= v[i - 1]!);
-  if (p.featureVersion !== FEATURE_VERSION || !vector(p.mean, dim) || !vector(p.std, dim) ||
-      !vector(p.w, dim) || p.std.some((x) => x <= 0) || !Number.isFinite(p.b)) return false;
-  const iso = p.iso;
-  // Empty calibration arrays are explicitly produced by trainModel; missing arrays are not equivalent.
-  if (!iso || !Array.isArray(iso.x) || !vector(iso.x, iso.x.length) || !vector(iso.y, iso.x.length) ||
-      !ordered(iso.x) || !ordered(iso.y) || [...iso.x, ...iso.y].some((x) => x < 0 || x > 1)) return false;
-  const bands = p.regime;
-  return !!bands && vector(bands.sigma, 2) && vector(bands.vol30, 2) &&
-    ordered(bands.sigma) && ordered(bands.vol30) && bands.sigma[0]! >= 0 && bands.vol30[0]! >= 0;
+const objectValue = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+const finiteNumber = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
+const finiteVector = (v: unknown, length?: number): v is number[] =>
+  Array.isArray(v) && (length === undefined || v.length === length) && Array.from(v).every(finiteNumber);
+
+/** Persisted JSON is untrusted. Legacy models without exact feature metadata require retraining. */
+export function isValidModelParams(value: unknown): value is ModelParams {
+  if (!objectValue(value) || value["featureVersion"] !== FEATURE_VERSION) return false;
+  const names = value["featureNames"];
+  const d = FEATURE_NAMES.length;
+  if (!Array.isArray(names) || names.length !== d || !FEATURE_NAMES.every((name, i) => names[i] === name)) return false;
+  const mean = value["mean"], std = value["std"], w = value["w"], b = value["b"];
+  if (!finiteVector(mean, d) || !finiteVector(std, d) || std.some((v) => v <= 0) ||
+      !finiteVector(w, d) || !finiteNumber(b)) return false;
+  const iso = value["iso"];
+  if (!objectValue(iso)) return false;
+  const x = iso["x"], y = iso["y"];
+  if (!finiteVector(x) || !x.length || !finiteVector(y, x.length)) return false;
+  if (x.some((v, i) => v < 0 || v > 1 || (i > 0 && v <= x[i - 1]!))) return false;
+  if (y.some((v, i) => v < 0 || v > 1 || (i > 0 && v < y[i - 1]!))) return false;
+  const regime = value["regime"];
+  if (!objectValue(regime)) return false;
+  const orderedPair = (v: unknown) => finiteVector(v, 2) && v[0]! >= 0 && v[1]! >= v[0]!;
+  return orderedPair(regime["sigma"]) && orderedPair(regime["vol30"]);
 }
 
 export const sigmoid = (s: number) => (s >= 0 ? 1 / (1 + Math.exp(-s)) : Math.exp(s) / (1 + Math.exp(s)));
@@ -110,8 +119,15 @@ export function fitLogistic(Z: number[][], y: number[], C: number, iters = 30): 
 export function fitIsotonic(scores: number[], y: number[]): Isotonic {
   const idx = scores.map((_, i) => i).sort((a, b) => scores[a]! - scores[b]!);
   const blocks: { lo: number; hi: number; sum: number; n: number }[] = [];
+  const groups: typeof blocks = [];
   for (const i of idx) {
-    blocks.push({ lo: scores[i]!, hi: scores[i]!, sum: y[i]!, n: 1 });
+    const score = scores[i]!;
+    const last = groups.at(-1);
+    if (last && last.hi === score) { last.sum += y[i]!; last.n++; }
+    else groups.push({ lo: score, hi: score, sum: y[i]!, n: 1 });
+  }
+  for (const group of groups) {
+    blocks.push(group);
     while (blocks.length > 1) {
       const b = blocks[blocks.length - 1]!;
       const a = blocks[blocks.length - 2]!;
@@ -149,6 +165,19 @@ export const predict = (p: ModelParams, x: number[]) => clampP(predictIsotonic(p
 /** Per-feature contribution to the logit (w_j × standardized x_j). Positive pushes toward UP. */
 export const contributions = (p: ModelParams, x: number[]) => scale(x, p.mean, p.std).map((v, j) => v * p.w[j]!);
 
+/** Return null instead of scoring malformed inputs or numerically invalid logits. */
+export function scoreValidatedModel(params: unknown, x: unknown): { p: number; contrib: number[] } | null {
+  if (!isValidModelParams(params) || !finiteVector(x, FEATURE_NAMES.length)) return null;
+  const z = scale(x, params.mean, params.std);
+  if (!z.every(Number.isFinite)) return null;
+  const contrib = z.map((v, j) => v * params.w[j]!);
+  if (!contrib.every(Number.isFinite)) return null;
+  const logit = contrib.reduce((sum, v) => sum + v, params.b);
+  if (!Number.isFinite(logit)) return null;
+  const p = clampP(predictIsotonic(params.iso, sigmoid(logit)));
+  return Number.isFinite(p) ? { p, contrib } : null;
+}
+
 const quantile = (xs: number[], q: number) => {
   if (!xs.length) return 0;
   const s = [...xs].sort((a, b) => a - b);
@@ -172,7 +201,7 @@ export function trainModel(samples: Sample[], C: number = MODEL_CONFIG.C): Model
   const cal = samples.filter((s) => s.key >= cut);
   const { mean, std } = fitScaler(fit.map((s) => s.x));
   const { w, b } = fitLogistic(fit.map((s) => scale(s.x, mean, std)), fit.map((s) => s.y), C);
-  const partial: ModelParams = { featureVersion: FEATURE_VERSION, mean, std, w, b, iso: { x: [], y: [] }, regime: { sigma: [0, 0], vol30: [0, 0] } };
+  const partial: ModelParams = { featureVersion: FEATURE_VERSION, featureNames: [...FEATURE_NAMES], mean, std, w, b, iso: { x: [], y: [] }, regime: { sigma: [0, 0], vol30: [0, 0] } };
   const iso = cal.length >= 20 ? fitIsotonic(cal.map((s) => rawScore(partial, s.x)), cal.map((s) => s.y)) : { x: [], y: [] };
   const sig = samples.map((s) => s.sigma);
   const vol = samples.map((s) => s.vol30);
@@ -260,7 +289,12 @@ export function walkForward(samples: Sample[]): WalkForwardResult {
     const train = sorted.filter((s) => s.key < trainEnd);
     const test = sorted.filter((s) => s.key >= trainEnd && s.key < testEnd);
     const model = trainModel(train);
-    const fp = test.map((s) => predict(model, s.x));
+    const scores = test.map((s) => scoreValidatedModel(model, s.x));
+    if (scores.some((s) => s === null)) {
+      const reason = `Fold ${k} has invalid model or calibration evidence`;
+      return { ...empty, reason, gateReasons: [reason] };
+    }
+    const fp = scores.map((s) => s!.p);
     const fb = test.map((s) => clampP(s.baseP));
     const fy = test.map((s) => s.y);
     pm.push(...fp); pb.push(...fb); ys.push(...fy);
@@ -281,5 +315,10 @@ export function walkForward(samples: Sample[]): WalkForwardResult {
   };
   res.brierImprovement = res.baselineBrier - res.modelBrier;
   const gateReasons = evaluateGate(res);
-  return { ...res, gateReasons, passed: gateReasons.length === 0, final: trainModel(sorted) };
+  const final = trainModel(sorted);
+  if (!isValidModelParams(final)) {
+    const reason = "Final model or calibration evidence invalid";
+    return { ...res, ok: false, reason, gateReasons: [...gateReasons, reason], passed: false, final: null };
+  }
+  return { ...res, gateReasons, passed: gateReasons.length === 0, final };
 }

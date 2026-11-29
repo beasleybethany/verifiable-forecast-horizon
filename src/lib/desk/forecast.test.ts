@@ -33,7 +33,7 @@ const D = FEATURE_NAMES.length;
 const guards: Guards = {
   ...NO_GUARDS, feeVerified: true, modelNote: "test",
   model: { id: "m1", version: "test", status: "current_production", validated: true, brier: 0.24,
-    params: { featureVersion: FEATURE_VERSION, mean: Array(D).fill(0), std: Array(D).fill(1), w: Array(D).fill(0), b: 0, iso: { x: [], y: [] }, regime: { sigma: [0, 1], vol30: [0, 1] } } as never },
+    params: { featureVersion: FEATURE_VERSION, featureNames: [...FEATURE_NAMES], mean: Array(D).fill(0), std: Array(D).fill(1), w: Array(D).fill(0), b: 0, iso: { x: [0, 1], y: [0, 1] }, regime: { sigma: [0, 1], vol30: [0, 1] } } },
 };
 const run = (o: Partial<Parameters<typeof forecast>[0]> = {}) => forecast({ market, config: DEFAULT_CONFIG, live, guards, now, ...o });
 
@@ -177,12 +177,14 @@ describe("stored model integrity", () => {
     ["missing params", undefined],
     ["missing vectors", { featureVersion: FEATURE_VERSION }],
     ["wrong feature version", { ...valid, featureVersion: "obsolete" }],
+    ["wrong feature order", { ...valid, featureNames: [...FEATURE_NAMES].reverse() }],
     ["short weights", { ...valid, w: valid.w.slice(1) }],
     ["extra weights", { ...valid, w: [...valid.w, 1] }],
     ["zero scale", { ...valid, std: [0, ...valid.std.slice(1)] }],
     ["nonfinite weights", { ...valid, w: [NaN, ...valid.w.slice(1)] }],
     ["missing intercept", { ...valid, b: undefined }],
     ["missing calibration", { ...valid, iso: undefined }],
+    ["empty calibration", { ...valid, iso: { x: [], y: [] } }],
     ["invalid calibration", { ...valid, iso: { x: [0.2, 0.8], y: [0.5] } }],
     ["nonmonotonic calibration", { ...valid, iso: { x: [0.2, 0.8], y: [0.9, 0.1] } }],
     ["missing regime", { ...valid, regime: undefined }],
@@ -195,6 +197,7 @@ describe("stored model integrity", () => {
       expect(result.signal).toBe("NO SIGNAL");
       expect(result.gate).toBe("validation");
       expect(result.modelValidated).toBe(false);
+      expect(result.modelId).toBeNull();
       expect(result.pYes).toBeNull();
       expect(result.pUp).toBeNull();
       expect(result.pUpCalibrated).toBeNull();
@@ -205,9 +208,25 @@ describe("stored model integrity", () => {
       expect(result.regimeLiq).toBeNull();
     }
   });
-  it("preserves normal scoring for explicit empty calibration arrays", () => {
-    expect(run().signal).toBe("ENTER YES");
-    expect(run().pUpCalibrated).toBeCloseTo(0.5);
+  it("reports validation metadata only for a model that was scored", () => {
+    const result = run();
+    expect(result.signal).toBe("ENTER YES");
+    expect(result.pUpCalibrated).toBeCloseTo(0.5);
+    expect(result.modelValidated).toBe(true);
+    expect(result.modelId).toBe("m1");
+    expect(run({ market: null }).modelValidated).toBe(false);
+  });
+  it.each([false, true])("withholds forecasts after the loader rejects a stored model (preview=%s)", (previewMode) => {
+    const result = run({ guards: { ...guards, model: null, modelRejected: true }, config: { ...DEFAULT_CONFIG, previewMode } });
+    expect(result.signal).toBe("NO SIGNAL");
+    expect(result.gate).toBe("validation");
+    expect(result.modelId).toBeNull();
+    expect(result.pUp).toBeNull();
+    expect(result.pYes).toBeNull();
+    expect(result.pUpBaseline).toBeNull();
+    expect(result.pUpCalibrated).toBeNull();
+    expect(result.netEdge).toBeNull();
+    expect(result.side).toBeNull();
   });
 });
 

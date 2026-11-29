@@ -1,7 +1,7 @@
 // Pure, deterministic decision engine. No I/O, no clock reads: `now` is an input.
 // Shared by the live browser view and the server checkpoint recorder so both apply identical gates.
-import { buildFeatures, FEATURE_NAMES, normCdf, type Bar, type Features } from "./features";
-import { contributions, isUsableModelParams, predict, regimeOf, type ModelParams } from "./model";
+import { buildFeatures, normCdf, type Bar, type Features } from "./features";
+import { isValidModelParams, scoreValidatedModel, regimeOf, type ModelParams } from "./model";
 
 export { normCdf };
 export const BASELINE_VERSION = "baseline-gauss";
@@ -40,6 +40,8 @@ export interface ActiveModel { id: string; version: string; status: string; vali
 
 export interface Guards {
   model: ActiveModel | null;
+  /** Distinguish a rejected stored model from genuine absence of a model. */
+  modelRejected?: boolean;
   modelNote: string; // why there is (or is not) a validated model
   blockingError: string | null;
   driftAlert: string | null;
@@ -173,14 +175,13 @@ function fmtSec(s: number) {
 
 export function forecast(input: { market: MarketInput | null; config: ForecastConfig; live: LiveInput; guards: Guards; now: number }): ForecastResult {
   const { market, config, live, guards, now } = input;
-  const storedModel = guards.model;
-  const model = storedModel && isUsableModelParams(storedModel.params, FEATURE_NAMES.length) ? storedModel : null;
+  const model = guards.model;
   const base: ForecastResult = {
     pYes: null, pUp: null, pUpCalibrated: null, pUpBaseline: null, features: null, contrib: null, regimeVol: null, regimeLiq: null,
     yesFee: null, noFee: null, feeSource: guards.feeVerified ? "verified schedule" : "default allowance", yesCost: null, noCost: null,
     extraCost: config.extraCost, edgeYes: null, edgeNo: null, netEdge: null, side: null, signal: "NO SIGNAL", gate: null,
     reason: "Waiting for verified market and feed evidence", quality: quality(live), secondsLeft: 0, inTargetWindow: false,
-    modelVersion: model?.version ?? BASELINE_VERSION, modelId: model?.id ?? null, modelValidated: !!model?.validated && model.status === "current_production",
+    modelVersion: BASELINE_VERSION, modelId: null, modelValidated: false,
   };
   const no = (r: ForecastResult, gate: Gate, reason: string): ForecastResult => ({ ...r, signal: "NO SIGNAL", gate, reason });
   if (!market) return no(base, "rules", base.reason);
@@ -191,7 +192,7 @@ export function forecast(input: { market: MarketInput | null; config: ForecastCo
   if (!market.mappingVerified || !market.yesDirection) return no(out, "rules", "Contract rules SHA-256 / YES mapping unverified");
   if (market.reference == null || !Number.isFinite(market.reference)) return no(out, "reference", "Official window strike not published yet");
   if (secondsLeft <= 0) return no(out, "closed", "Window closed — awaiting official settlement");
-  if (storedModel && !model) return no(out, "validation", "Stored model incomplete or incompatible — awaiting retrain");
+  if (guards.modelRejected === true || (model && !isValidModelParams(model.params))) return no(out, "validation", "Stored model or calibration invalid — awaiting retrain");
   if (!live.healthy || live.median == null) return no(out, "feed", "Spot feed stale or incomplete");
   if (out.quality === "LOW") return no(out, "feed", "Data quality LOW — critical feed stale or too few feeds");
 
@@ -199,17 +200,13 @@ export function forecast(input: { market: MarketInput | null; config: ForecastCo
   if (!fr.ok) return no(out, "features", `Feature data incomplete: ${fr.reason}`);
   const f = fr.f;
   const pUpBaseline = f.baseP;
-  if (model && !isUsableModelParams(model.params, f.x.length)) {
-    return no({ ...out, modelValidated: false }, "validation", "Stored model does not match current features — awaiting retrain");
-  }
-  const pUpCalibrated = model ? predict(model.params, f.x) : null;
-  const contrib = model ? contributions(model.params, f.x) : null;
-  if (model && (!Number.isFinite(pUpCalibrated) || !contrib?.every(Number.isFinite))) {
-    return no({ ...out, modelValidated: false }, "validation", "Stored model produced invalid scores — awaiting retrain");
-  }
+  // A malformed persisted model is never scored or labeled as validated.
+  const score = model ? scoreValidatedModel(model.params, f.x) : null;
+  if (model && !score) return no(out, "validation", "Stored model or calibration invalid — awaiting retrain");
+  const pUpCalibrated = score?.p ?? null;
   const pUp = Math.min(0.99, Math.max(0.01, pUpCalibrated ?? pUpBaseline));
   const pYes = market.yesDirection === "UP" ? pUp : 1 - pUp;
-  const reg = regimeOf(model?.params ?? null, f.sigma, f.vol30);
+  const reg = regimeOf(score && model ? model.params : null, f.sigma, f.vol30);
 
   const yesCost = config.manualYesPrice ?? market.yesAsk;
   const noCost = market.noAsk ?? (config.manualYesPrice != null ? 1 - config.manualYesPrice : null);
@@ -223,7 +220,10 @@ export function forecast(input: { market: MarketInput | null; config: ForecastCo
   else if (edgeNo != null) { side = "NO"; netEdge = edgeNo; }
 
   const scored: ForecastResult = {
-    ...out, pYes, pUp, pUpCalibrated, pUpBaseline, features: f, contrib,
+    ...out, pYes, pUp, pUpCalibrated, pUpBaseline, features: f, contrib: score?.contrib ?? null,
+    modelVersion: score && model ? model.version : BASELINE_VERSION,
+    modelId: score && model ? model.id : null,
+    modelValidated: !!score && !!model && model.validated === true && model.status === "current_production",
     regimeVol: reg.vol, regimeLiq: reg.liq, yesFee, noFee, yesCost, noCost, edgeYes, edgeNo, netEdge, side,
   };
   const pct = netEdge == null ? "n/a" : `${netEdge >= 0 ? "+" : ""}${(netEdge * 100).toFixed(1)}%`;
