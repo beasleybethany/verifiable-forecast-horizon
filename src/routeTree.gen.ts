@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as MethodologyRouteImport } from './routes/methodology'
 import { Route as ApiWorkerRouteImport } from './routes/api.worker'
+import { Route as DeskSectionRouteImport } from './routes/desk.$section'
 import { Route as ApiPublicWorkerRouteImport } from './routes/api.public.worker'
 
 const IndexRoute = IndexRouteImport.update({
@@ -29,6 +30,11 @@ const ApiWorkerRoute = ApiWorkerRouteImport.update({
   path: '/api/worker',
   getParentRoute: () => rootRouteImport,
 } as any)
+const DeskSectionRoute = DeskSectionRouteImport.update({
+  id: '/desk/$section',
+  path: '/desk/$section',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiPublicWorkerRoute = ApiPublicWorkerRouteImport.update({
   id: '/api/public/worker',
   path: '/api/public/worker',
@@ -39,12 +45,14 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/methodology': typeof MethodologyRoute
   '/api/worker': typeof ApiWorkerRoute
+  '/desk/$section': typeof DeskSectionRoute
   '/api/public/worker': typeof ApiPublicWorkerRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/methodology': typeof MethodologyRoute
   '/api/worker': typeof ApiWorkerRoute
+  '/desk/$section': typeof DeskSectionRoute
   '/api/public/worker': typeof ApiPublicWorkerRoute
 }
 export interface FileRoutesById {
@@ -52,20 +60,38 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/methodology': typeof MethodologyRoute
   '/api/worker': typeof ApiWorkerRoute
+  '/desk/$section': typeof DeskSectionRoute
   '/api/public/worker': typeof ApiPublicWorkerRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/methodology' | '/api/worker' | '/api/public/worker'
+  fullPaths:
+    | '/'
+    | '/methodology'
+    | '/api/worker'
+    | '/desk/$section'
+    | '/api/public/worker'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/methodology' | '/api/worker' | '/api/public/worker'
-  id: '__root__' | '/' | '/methodology' | '/api/worker' | '/api/public/worker'
+  to:
+    | '/'
+    | '/methodology'
+    | '/api/worker'
+    | '/desk/$section'
+    | '/api/public/worker'
+  id:
+    | '__root__'
+    | '/'
+    | '/methodology'
+    | '/api/worker'
+    | '/desk/$section'
+    | '/api/public/worker'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   MethodologyRoute: typeof MethodologyRoute
   ApiWorkerRoute: typeof ApiWorkerRoute
+  DeskSectionRoute: typeof DeskSectionRoute
   ApiPublicWorkerRoute: typeof ApiPublicWorkerRoute
 }
 
@@ -92,6 +118,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiWorkerRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/desk/$section': {
+      id: '/desk/$section'
+      path: '/desk/$section'
+      fullPath: '/desk/$section'
+      preLoaderRoute: typeof DeskSectionRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/worker': {
       id: '/api/public/worker'
       path: '/api/public/worker'
@@ -106,6 +139,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   MethodologyRoute: MethodologyRoute,
   ApiWorkerRoute: ApiWorkerRoute,
+  DeskSectionRoute: DeskSectionRoute,
   ApiPublicWorkerRoute: ApiPublicWorkerRoute,
 }
 export const routeTree = rootRouteImport
