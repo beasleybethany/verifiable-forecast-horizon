@@ -1,6 +1,7 @@
 # Roadmap — Kalshi Edge Quant Desk (expanded spec)
 
-- [ ] Switch the research assistant to Lovable AI, remove provider-key routing, verify it, then delete `GEMINI_API_KEY`.
+- [x] Switch the research assistant to Lovable AI, remove provider-key routing, and verify a real preview answer.
+- [ ] Delete `GEMINI_API_KEY`: the secret-deletion action was declined, so the key remains stored but unused.
 
 - [ ] Rename to "Kalshi Edge Quant Desk", new subtitle, 4 top tabs (Live Terminal, Self-Improvement & Audit, Education & Post-Mortems, Research Reviews)
 - [ ] Checkpoints at 3,5,6,7,9,11,12,13m; phases incl. Sample Checkpoints; Coinbase clock sync
