@@ -14,3 +14,5 @@
 - [x] Dashboard-active browser notifications: permission control, service-worker display, deduplicated new ENTER YES/NO alerts across assets, and optional alert tone. Not true push delivery after the dashboard is closed; paper-trade-change alerts are not implemented.
 - [x] Server-side Telegram signal dispatcher: server-recomputed, validated ENTER signals only; persistent deduplication, private delivery ledger, and bounded retries. Requires fresh rotated Telegram secrets and a valid personal chat ID.
 - [ ] True 24/7 alerts while the dashboard is closed: independent scheduled worker plus Web Push/VAPID subscription and delivery infrastructure.
+- [ ] Stripe enablement: waits on the user's go-ahead. Built-in Stripe needs a paid plan; bring-your-own-keys works on Free. Nothing was enabled or changed.
+- [ ] Publish the desk so the once-a-minute scheduled runs get the ingest/settle fixes; then watch several runs for fresh prices and no blocking settlement alarms.
