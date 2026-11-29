@@ -2,6 +2,7 @@ import { FEATURE_NAMES } from "./features";
 import { describe, expect, it } from "vitest";
 import { DEFAULT_CONFIG, MARKS, NO_GUARDS, dueMark, dueMarksForCapture, ev, forecast, hasFreshMarketQuote, kalshiTakerFee, verifyRules, type Guards, type LiveInput, type MarketInput } from "./forecast";
 import type { Bar } from "./features";
+import { evaluateForecastPair } from "./forecast-pair";
 
 const now = Date.UTC(2026, 10, 17, 14, 26, 0); // 4:00 left in a 14:15–14:30 window
 const market: MarketInput = {
@@ -162,5 +163,27 @@ describe("research rules v2", () => {
     expect(f.quality).toBe("LOW");
     expect(f.signal).toBe("NO SIGNAL");
     expect(f.gate).toBe("feed");
+  });
+});
+
+describe("hypothetical forecast isolation", () => {
+  it("does not turn preview window bypass into a notification signal", () => {
+    const early = Date.UTC(2026, 10, 17, 14, 20, 0);
+    const pair = evaluateForecastPair({ market: { ...market, fetchedAt: early }, live, guards, now: early }, true, null);
+    expect(pair.display.signal).toBe("ENTER YES");
+    expect(pair.canonical.signal).toBe("NO SIGNAL");
+    expect(pair.canonical.gate).toBe("window");
+  });
+  it("does not allow a manual price to change the canonical forecast", () => {
+    const args = { market: { ...market, fetchedAt: now, yesAsk: 0.48, noAsk: 0.53 }, live, guards, now };
+    const pair = evaluateForecastPair(args, false, 0.1);
+    expect(pair.display.signal).toBe("ENTER YES");
+    expect(pair.canonical.signal).toBe("NO EDGE");
+    expect(pair.canonical).toEqual(evaluateForecastPair(args, false, null).canonical);
+  });
+  it("blocks stale quotes for both canonical and preview forecasts", () => {
+    const pair = evaluateForecastPair({ market: { ...market, fetchedAt: now - 4001 }, live, guards, now }, true, 0.1);
+    expect(pair.display.signal).toBe("NO SIGNAL");
+    expect(pair.canonical.signal).toBe("NO SIGNAL");
   });
 });
