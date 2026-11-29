@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { closedMinuteEnd, hasFreshClosedCandle, missingClosedRange, selectHistoryAsset, MINUTE_MS as M, MAX_RANGE_MS } from "./history-recovery";
+import { closedMinuteEnd, hasFreshClosedCandle, missingClosedRange, recoveryRange, selectHistoryAsset, MINUTE_MS as M, MAX_RANGE_MS } from "./history-recovery";
 import { cooldownDeadline, nextFailureStreak, persistedCooldown, rateLimitHeaders } from "./history-cooldown";
 
 describe("escalating historical cooldown", () => {
@@ -42,5 +42,28 @@ describe("missing closed range recovery", () => {
     const assets=[{id:"BTC",newest:9*M},{id:"ETH",newest:0},{id:"SOL",newest:0}];
     expect(selectHistoryAsset(assets,10*M)?.id).toBe("ETH");
     expect(selectHistoryAsset(assets,11*M)?.id).toBe("SOL");
+  });
+});
+
+describe("freshness-first closed candle recovery", () => {
+  it("recovers the newest missing suffix ahead of an old interior gap for stale assets", () => {
+    expect(recoveryRange([0,M,4*M,5*M],0,10*M,true)).toEqual({start:6*M,end:10*M});
+  });
+  it("retains interior backfill priority for fresh assets", () => {
+    expect(recoveryRange([0,M,4*M,5*M],0,6*M,false)).toEqual({start:2*M,end:4*M});
+    expect(recoveryRange([0,M,4*M,5*M],0,10*M,false)).toEqual({start:2*M,end:4*M});
+  });
+  it("caps a long missing suffix to the newest 300 closed minutes", () => {
+    expect(recoveryRange([0,M],0,500*M,true)).toEqual({start:200*M,end:500*M});
+    expect(recoveryRange([],0,500*M,true)).toEqual({start:200*M,end:500*M});
+  });
+  it("never refetches a present minute and falls back to an interior gap when there is no missing suffix", () => {
+    expect(recoveryRange([0,2*M,3*M],0,4*M,true)).toEqual({start:M,end:2*M});
+    expect(recoveryRange([0,M],0,2*M,true)).toBeNull();
+    expect(recoveryRange([],0,0,true)).toBeNull();
+  });
+  it("rejects malformed range boundaries", () => {
+    expect(() => recoveryRange([],0,M+1,true)).toThrow();
+    expect(() => recoveryRange([],2*M,M,true)).toThrow();
   });
 });

@@ -25,3 +25,17 @@ export function missingClosedRange(stamps: readonly number[], start: number, end
   }
   return null;
 }
+
+/** One request at most. Recover the newest closed suffix before older holes
+ * only when freshness is lost. Never include a stored minute or unfinished
+ * minute; the caller supplies the exclusive closed-minute boundary. */
+export function recoveryRange(stamps: readonly number[], start: number, end: number, prioritizeRecent: boolean): { start: number; end: number } | null {
+  if (![start,end].every(t => Number.isSafeInteger(t) && t % MINUTE_MS === 0) || end < start) throw new Error("Invalid closed range");
+  if (prioritizeRecent && end > start) {
+    const present = new Set(stamps);
+    let from = end;
+    while (from > start && end - from < MAX_RANGE_MS && !present.has(from - MINUTE_MS)) from -= MINUTE_MS;
+    if (from < end) return { start: from, end };
+  }
+  return missingClosedRange(stamps, start, end);
+}
