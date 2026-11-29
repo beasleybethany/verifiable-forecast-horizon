@@ -1,4 +1,4 @@
-import { FEATURE_NAMES } from "./features";
+import { FEATURE_NAMES, FEATURE_VERSION } from "./features";
 import { describe, expect, it } from "vitest";
 import { DEFAULT_CONFIG, MARKS, NO_GUARDS, dueMark, dueMarksForCapture, ev, forecast, hasFreshMarketQuote, kalshiTakerFee, verifyRules, type Guards, type LiveInput, type MarketInput } from "./forecast";
 import type { Bar } from "./features";
@@ -32,7 +32,7 @@ const D = FEATURE_NAMES.length;
 const guards: Guards = {
   ...NO_GUARDS, feeVerified: true, modelNote: "test",
   model: { id: "m1", version: "test", status: "current_production", validated: true, brier: 0.24,
-    params: { featureVersion: "test", mean: Array(D).fill(0), std: Array(D).fill(1), w: Array(D).fill(0), b: 0, iso: { x: [], y: [] }, regime: { sigma: [0, 1], vol30: [0, 1] } } as never },
+    params: { featureVersion: FEATURE_VERSION, mean: Array(D).fill(0), std: Array(D).fill(1), w: Array(D).fill(0), b: 0, iso: { x: [], y: [] }, regime: { sigma: [0, 1], vol30: [0, 1] } } as never },
 };
 const run = (o: Partial<Parameters<typeof forecast>[0]> = {}) => forecast({ market, config: DEFAULT_CONFIG, live, guards, now, ...o });
 
@@ -166,5 +166,46 @@ describe("research rules v2", () => {
     expect(f.quality).toBe("LOW");
     expect(f.signal).toBe("NO SIGNAL");
     expect(f.gate).toBe("feed");
+  });
+});
+
+describe("stored model integrity", () => {
+  const valid = guards.model!.params;
+  const malformed: [string, unknown][] = [
+    ["null params", null],
+    ["missing params", undefined],
+    ["missing vectors", { featureVersion: FEATURE_VERSION }],
+    ["wrong feature version", { ...valid, featureVersion: "obsolete" }],
+    ["short weights", { ...valid, w: valid.w.slice(1) }],
+    ["extra weights", { ...valid, w: [...valid.w, 1] }],
+    ["zero scale", { ...valid, std: [0, ...valid.std.slice(1)] }],
+    ["nonfinite weights", { ...valid, w: [NaN, ...valid.w.slice(1)] }],
+    ["missing intercept", { ...valid, b: undefined }],
+    ["missing calibration", { ...valid, iso: undefined }],
+    ["invalid calibration", { ...valid, iso: { x: [0.2, 0.8], y: [0.5] } }],
+    ["nonmonotonic calibration", { ...valid, iso: { x: [0.2, 0.8], y: [0.9, 0.1] } }],
+    ["missing regime", { ...valid, regime: undefined }],
+    ["invalid regime", { ...valid, regime: { sigma: [1, 0], vol30: [0, 1] } }],
+  ];
+  it.each(malformed)("fails closed for %s", (_label, params) => {
+    const broken = { ...guards, model: { ...guards.model!, params: params as never } };
+    for (const previewMode of [false, true]) {
+      const result = run({ guards: broken, config: { ...DEFAULT_CONFIG, previewMode } });
+      expect(result.signal).toBe("NO SIGNAL");
+      expect(result.gate).toBe("validation");
+      expect(result.modelValidated).toBe(false);
+      expect(result.pYes).toBeNull();
+      expect(result.pUp).toBeNull();
+      expect(result.pUpCalibrated).toBeNull();
+      expect(result.pUpBaseline).toBeNull();
+      expect(result.side).toBeNull();
+      expect(result.netEdge).toBeNull();
+      expect(result.regimeVol).toBeNull();
+      expect(result.regimeLiq).toBeNull();
+    }
+  });
+  it("preserves normal scoring for explicit empty calibration arrays", () => {
+    expect(run().signal).toBe("ENTER YES");
+    expect(run().pUpCalibrated).toBeCloseTo(0.5);
   });
 });
