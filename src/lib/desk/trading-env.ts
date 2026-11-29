@@ -37,16 +37,39 @@ function normalizePem(pem: string | undefined): string {
   return (pem ?? "").replace(/\\n/g, "\n").trim();
 }
 
+/** Collect every non-empty production/live key id alias. */
+export function productionKeyIds(env: NodeJS.ProcessEnv = process.env): string[] {
+  const ids = [env["KALSHI_API_KEY_ID"], env["KALSHI_LIVE_API_KEY_ID"]]
+    .map((v) => v?.trim())
+    .filter((v): v is string => present(v));
+  return [...new Set(ids)];
+}
+
+/** Collect every non-empty production/live private-key alias (normalized PEM). */
+export function productionPrivateKeys(env: NodeJS.ProcessEnv = process.env): string[] {
+  const pems = [env["KALSHI_PRIVATE_KEY"], env["KALSHI_LIVE_PRIVATE_KEY"]]
+    .map((v) => normalizePem(v))
+    .filter((v) => present(v));
+  return [...new Set(pems)];
+}
+
+/** True when demo material collides with any production/live alias. */
+export function demoCollidesWithProduction(
+  demoId: string,
+  demoPem: string,
+  env: NodeJS.ProcessEnv = process.env,
+): boolean {
+  if (productionKeyIds(env).includes(demoId.trim())) return true;
+  const normalized = normalizePem(demoPem);
+  return productionPrivateKeys(env).includes(normalized);
+}
+
 /** Resolve demo credential status without ever falling back to production. */
 export function resolveDemoCredentialStatus(env: NodeJS.ProcessEnv = process.env): CredentialStatus {
   const demoId = env["KALSHI_DEMO_API_KEY_ID"]?.trim();
   const demoPem = normalizePem(env["KALSHI_DEMO_PRIVATE_KEY"]);
   if (!present(demoId) || !present(demoPem)) return "not_configured";
-
-  const prodId = env["KALSHI_API_KEY_ID"]?.trim() ?? env["KALSHI_LIVE_API_KEY_ID"]?.trim();
-  const prodPem = normalizePem(env["KALSHI_PRIVATE_KEY"] ?? env["KALSHI_LIVE_PRIVATE_KEY"]);
-  if (present(prodId) && demoId === prodId) return "rejected_same_as_production";
-  if (present(prodPem) && demoPem === prodPem) return "rejected_same_as_production";
+  if (demoCollidesWithProduction(demoId, demoPem, env)) return "rejected_same_as_production";
   return "configured";
 }
 
