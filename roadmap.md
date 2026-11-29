@@ -16,3 +16,5 @@
 - [ ] True 24/7 alerts while the dashboard is closed: independent scheduled worker plus Web Push/VAPID subscription and delivery infrastructure.
 - [ ] Stripe enablement: waits on the user's go-ahead. Built-in Stripe needs a paid plan; bring-your-own-keys works on Free. Nothing was enabled or changed.
 - [ ] Publish the desk so the once-a-minute scheduled runs get the ingest/settle fixes; then watch several runs for fresh prices and no blocking settlement alarms.
+- [ ] Price history is stale on the live site (newest stored candle ~105 min old; Coinbase historical requests keep being deferred, candlesFetched 0). Recent candles must win over history backfill until candles are current.
+- [ ] No model exists yet: `models` is empty and training skips with "Insufficient history: 371/600 samples, 93/60 windows". Until a walk-forward validated model exists, every minute shows "Model not validated", so no ENTER signal and no Telegram alert can ever fire. The newest training run also reports ok=false.
