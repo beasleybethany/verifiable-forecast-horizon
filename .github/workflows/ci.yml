@@ -24,7 +24,8 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
       - name: Lint
-        run: bunx eslint . --rule "prettier/prettier: off"
+        run: |
+          bunx eslint . --rule "prettier/prettier: off"
       - name: Production build
         run: bun run build
       - name: Typecheck
