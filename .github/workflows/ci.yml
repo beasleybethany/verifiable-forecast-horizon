@@ -206,3 +206,9 @@ jobs:
           PGPASSWORD: postgres
         run: |
           psql -h 127.0.0.1 -U postgres -d forecast_ci -v ON_ERROR_STOP=1 -f ops/security/verify-fenced-settlements.sql
+
+      - name: Verify atomic fenced ingestion writes
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -h 127.0.0.1 -U postgres -d forecast_ci -v ON_ERROR_STOP=1 -f ops/security/verify-fenced-ingestion.sql

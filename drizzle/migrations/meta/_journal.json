@@ -71,6 +71,13 @@
       "when": 1795828215295,
       "tag": "0009_fenced_settlement_persistence",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1795828755701,
+      "tag": "0010_fenced_ingestion_persistence",
+      "breakpoints": true
     }
   ]
 }

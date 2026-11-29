@@ -6,7 +6,9 @@ import { coinbaseRange } from "../spot.server";
 import { rulesHash, num, type RawMarket } from "./markets.server";
 import { pool } from "./pool";
 import type { Candle } from "./types";
+import { closedCandleRange, isClosedHistoricalCandle } from "./historical-candles";
 import type { Admin, Check } from "./server/admin";
+import { persistFencedIngestion } from "./ingestion-persistence.server";
 
 export const HISTORY_DAYS = 4.5;
 const CRYPTO = ASSETS.filter((a) => a.kind === "crypto");
@@ -14,7 +16,7 @@ const CHUNK = 300 * 60_000;
 
 type Bounds = { candles: Record<string, { min: string; max: string; n: number }>; windows: Record<string, { min: string; max: string; n: number }> };
 
-export async function runIngest(admin: Admin, now: number) {
+export async function runIngest(admin: Admin, now: number, ownerToken: string) {
   const { data, error } = await admin.rpc("ingest_bounds");
   if (error) throw new Error(`ingest_bounds: ${error.message}`);
   const b = (data ?? { candles: {}, windows: {} }) as unknown as Bounds;
@@ -42,9 +44,14 @@ export async function runIngest(admin: Admin, now: number) {
   const checks: Check[] = [];
   const results = await pool(jobs, 6, async (j) => {
     if (j.kind === "cb") {
-      const cs: Candle[] = await coinbaseRange(j.asset.coinbase!, j.start!, j.end!);
-      for (const c of cs) candleRows.push({ asset: j.asset.id, source: "coinbase", t: new Date(c.t).toISOString(), o: c.o, h: c.h, l: c.l, c: c.c, v: c.v });
-      return cs.length;
+      const range = closedCandleRange(j.start!, j.end!, now);
+      if (!range) return 0;
+      const cs: Candle[] = await coinbaseRange(j.asset.coinbase!, range.start, range.end);
+      // Check the provider response again at the persistence boundary. Do not
+      // trust that a provider obeys the requested time range.
+      const closed = cs.filter((c) => isClosedHistoricalCandle(c, range));
+      for (const c of closed) candleRows.push({ asset: j.asset.id, source: "coinbase", t: new Date(c.t).toISOString(), o: c.o, h: c.h, l: c.l, c: c.c, v: c.v });
+      return closed.length;
     }
     const r = await kalshiGet<{ markets: RawMarket[] }>(j.path!);
     for (const m of r.body.markets) {
@@ -60,13 +67,6 @@ export async function runIngest(admin: Admin, now: number) {
     checks.push({ fingerprint: `ingest:${src}:${j.asset.id}`, ok: r.status === "fulfilled", category: "ingest", severity: "low", asset: j.asset.id,
       message: `${src} fetch failed: ${r.status === "rejected" ? String((r.reason as Error)?.message ?? r.reason) : ""}`, repair: "Retried automatically next minute", evidence: { at: new Date(now).toISOString() } });
   });
-  for (let i = 0; i < candleRows.length; i += 1000) {
-    const { error: e } = await admin.from("candles").upsert(candleRows.slice(i, i + 1000) as never, { onConflict: "asset,source,t", ignoreDuplicates: true });
-    if (e) throw new Error(`candles upsert: ${e.message}`);
-  }
-  if (windowRows.length) {
-    const { error: e } = await admin.from("kalshi_windows").upsert(windowRows as never, { onConflict: "ticker", ignoreDuplicates: true });
-    if (e) throw new Error(`windows upsert: ${e.message}`);
-  }
-  return { candles: candleRows.length, windows: windowRows.length, requests: jobs.length, checks };
+  const inserted = await persistFencedIngestion(admin, ownerToken, candleRows, windowRows);
+  return { ...inserted, requests: jobs.length, checks };
 }
