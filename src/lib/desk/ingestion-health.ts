@@ -19,7 +19,7 @@ export function ingestionHealth(assets:readonly string[], requests:readonly Requ
     const latest=typeof value==="string"?Date.parse(value):NaN;
     const age=now-latest;
     const closedMinute = Number.isFinite(now) && latest % MINUTE_MS === 0 && age >= MINUTE_MS;
-    const status = !closedMinute ? "unavailable" as const : age > INGEST_FRESH_MS ? "stale" as const : "fresh" as const;
+    const status = Number.isFinite(age) && age > INGEST_FRESH_MS ? "stale" as const : closedMinute ? "fresh" as const : "unavailable" as const;
     return {asset,status,latest:status==="unavailable"?null:new Date(latest).toISOString(),ageMs:status==="unavailable"?null:age};
   });
   const freshness=!data.length||data.some(x=>x.status==="unavailable")?"unavailable":data.some(x=>x.status==="stale")?"stale":"fresh";
