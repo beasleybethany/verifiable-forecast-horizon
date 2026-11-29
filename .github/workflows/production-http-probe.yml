@@ -1,0 +1,19 @@
+name: Production HTTP probe
+on:
+  push:
+    branches: [auto/production-http-probe]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  public-http:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Test smoke response validation
+        run: python3 -m unittest discover -s ops/smoke -p 'test_*.py'
+      - name: Verify public production HTTP response
+        run: python3 ops/smoke/production_http_probe.py

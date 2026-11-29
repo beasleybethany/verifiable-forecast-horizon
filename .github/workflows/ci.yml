@@ -23,17 +23,9 @@ jobs:
           bun-version: latest
       - name: Install dependencies
         run: bun install --frozen-lockfile
-      - name: Lint changed source files
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
-          TARGET_SHA: ${{ github.sha }}
+      - name: Lint
         run: |
-          mapfile -t files < <(git diff --name-only "$BASE_SHA" "$TARGET_SHA" -- '*.js' '*.jsx' '*.ts' '*.tsx' '*.mjs' '*.cjs')
-          if [ "${#files[@]}" -gt 0 ]; then
-            bunx eslint --rule "prettier/prettier: off" "${files[@]}"
-          else
-            echo "No changed JavaScript or TypeScript files to lint."
-          fi
+          bunx eslint . --rule "prettier/prettier: off"
       - name: Production build
         run: bun run build
       - name: Typecheck
@@ -158,3 +150,8 @@ jobs:
           $$;
           ROLLBACK;
           SQL
+
+      - name: Verify public worker snapshot isolation
+        env:
+          PGPASSWORD: postgres
+        run: psql -h 127.0.0.1 -U postgres -d forecast_ci -v ON_ERROR_STOP=1 -f ops/security/verify-public-worker-snapshot.sql

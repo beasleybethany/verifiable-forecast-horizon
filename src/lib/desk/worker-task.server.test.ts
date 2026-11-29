@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { runWorkerTask } from "./worker-task.server";
+import { runWorkerTask, WorkerStageFailure } from "./worker-task.server";
 import type { Admin } from "./server/admin";
 
 function mockAdmin(finishErrors: ({ message: string } | null)[] = [], startError: { message: string } | null = null) {
@@ -27,6 +27,14 @@ describe("worker task logging", () => {
     const result = await runWorkerTask(admin, "checkpoint", "test", async () => { throw new Error("provider failed"); });
     expect(result).toMatchObject({ ok: false, error: "provider failed" });
     expect(update).toHaveBeenCalledWith(expect.objectContaining({ ok: false, error: "provider failed" }));
+  });
+
+  it("persists sanitized structured evidence for an explicitly unhealthy stage", async () => {
+    const {admin,update}=mockAdmin();
+    const evidence={status:"no_new_candles",succeeded:5,deferred:0,failed:0};
+    const result=await runWorkerTask(admin,"ingest","test",async()=>{throw new WorkerStageFailure("Ingestion unhealthy",evidence);});
+    expect(result).toMatchObject({ok:false,error:"Ingestion unhealthy",result:evidence});
+    expect(update).toHaveBeenCalledWith(expect.objectContaining({ok:false,steps:expect.objectContaining({result:evidence})}));
   });
 
   it("aborts if the stage failure cannot be saved", async () => {

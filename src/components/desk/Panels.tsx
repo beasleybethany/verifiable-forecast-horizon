@@ -52,7 +52,7 @@ export function TelemetryGrid({ asset, spot, market, now }: { asset: AssetConfig
   );
 }
 
-export function DecisionBanner({ f, preview, onPreview }: { f: ForecastResult; preview: boolean; onPreview: (v: boolean) => void }) {
+export function DecisionBanner({ f, market, preview, onPreview }: { f: ForecastResult; market: Pick<MarketView, "mappingVerified" | "yesDirection"> | undefined; preview: boolean; onPreview: (v: boolean) => void }) {
   const pYes = f.pYes;
   const tone = f.signal === "ENTER YES" ? "text-up" : f.signal === "ENTER NO" ? "text-dn" : f.signal === "NO EDGE" ? "text-wa" : "text-foreground";
   const isUnvalidated = !f.modelValidated || f.gate === "validation";
@@ -74,7 +74,7 @@ export function DecisionBanner({ f, preview, onPreview }: { f: ForecastResult; p
         </label>
       </div>
       <div className={cn("desk-num mt-2 text-3xl font-bold tracking-tight sm:text-4xl", tone)}>
-        {signalLabel(f.signal, f.side == null ? null : f.pYes != null && f.pUp != null && Math.abs(f.pYes - f.pUp) < 1e-9 ? "UP" : "DOWN")}
+        {signalLabel(f.signal, market?.mappingVerified ? market.yesDirection : null)}
       </div>
       <p className="mt-1 text-sm text-muted-foreground">
         {f.reason}
@@ -148,6 +148,11 @@ export function MarketSizingCard(props: {
       <div className={cn("desk-num text-lg font-semibold", f.netEdge == null ? "" : f.netEdge >= 0.065 ? "text-up" : f.netEdge < 0 ? "text-dn" : "text-wa")}>
         {f.netEdge == null || !f.modelValidated || f.gate === "validation" ? "—" : `${fmtPct(f.netEdge * 100, 1, true)} ${f.side ?? ""}`}
       </div>
+      {(f.netEdge == null || !f.modelValidated || f.gate === "validation") && (
+        <p className="mt-1 text-[11px] leading-relaxed text-muted-foreground">
+          Edge unavailable: {f.reason}
+        </p>
+      )}
       <div className="desk-num text-[11px] text-muted-foreground">
         fee {fmtCents(f.side === "NO" ? f.noFee : f.yesFee)} · buffer {fmtCents(f.extraCost)}
         {contracts > 0 && ` · paper size ${contracts} @ ${fmtCents(cost)}`}

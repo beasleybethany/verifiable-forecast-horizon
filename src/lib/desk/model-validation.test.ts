@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { FEATURE_NAMES, FEATURE_VERSION } from "./features";
-import { fitIsotonic, isValidModelParams, scoreValidatedModel, type ModelParams } from "./model";
+import { fitIsotonic, isValidModelParams, scoreValidatedModel, walkForward, type ModelParams } from "./model";
 
 const d = FEATURE_NAMES.length;
 const valid: ModelParams = {
@@ -38,5 +38,18 @@ describe("persisted model validation", () => {
     const iso = fitIsotonic([0.2, 0.2, 0.8], [1, 0, 1]);
     expect(iso).toEqual({ x: [0.2, 0.8], y: [0.5, 1] });
     expect(isValidModelParams({ ...valid, iso })).toBe(true);
+  });
+  it("trains a scoreable model through all five chronological folds", () => {
+    const samples = Array.from({ length: 150 }, (_, window) => {
+      const y = (window % 2) as 0 | 1;
+      const x = [y ? 1 : -1, ...Array<number>(d - 1).fill(0)];
+      return Array.from({ length: 4 }, (_, checkpoint) => ({
+        key: window, t: window * 4 + checkpoint, x, y, baseP: 0.5, sigma: 0.01, vol30: 10,
+      }));
+    }).flat();
+    const result = walkForward(samples);
+    expect(result.folds).toHaveLength(5);
+    expect(result.passed).toBe(true);
+    expect(isValidModelParams(result.final)).toBe(true);
   });
 });

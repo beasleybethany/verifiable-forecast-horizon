@@ -6,10 +6,11 @@ import type { MarketView } from "./types";
 import { serverEvidence, type Evidence } from "../spot.server";
 import { pool } from "./pool";
 import { iso, type Admin, type Check } from "./server/admin";
+import { buildMinuteSignals, type MinuteSignal } from "./minute-signals";
 
 const done = new Set<string>(); // isolate-local optimization only; the unique constraint is the source of truth
 
-export async function recordCheckpoints(admin: Admin, views: MarketView[], now: number, guards: Record<string, Guards>): Promise<{ written: number; checks: Check[]; quality: number }> {
+export async function recordCheckpoints(admin: Admin, views: MarketView[], now: number, guards: Record<string, Guards>, scheduledMinute?: number): Promise<{ written: number; checks: Check[]; quality: number; minuteSignals?: MinuteSignal[] | undefined }> {
   const checks: Check[] = [];
   for (const v of views) {
     checks.push({ fingerprint: `contract_parse:${v.asset}`, ok: v.mappingVerified, category: "contract_parse", severity: "high", asset: v.asset, blocks: true,
@@ -18,18 +19,23 @@ export async function recordCheckpoints(admin: Admin, views: MarketView[], now: 
   const live = views.filter((v) => v.mappingVerified && getAsset(v.asset).kind === "crypto");
   const dueOf = (v: MarketView, at: number) => MARKS.map((minute) => ({ minute, d: dueMark(v.windowStart, minute, at) })).filter((x) => x.d && !done.has(`${v.ticker}:${x.minute}`));
   let candidates = live.filter((v) => dueOf(v, now).length);
-  if (!candidates.length) return { written: 0, checks, quality: 0 };
+  if (!candidates.length && scheduledMinute === undefined) return { written: 0, checks, quality: 0 };
   // Freeze due marks before the database lookup and evidence requests. A later mark
   // must never be graded with evidence sampled before that mark became due.
   const dueMinutesAtStart = new Map(candidates.map((v) => [v.ticker, dueOf(v, now).map((x) => x.minute)]));
-  const { data: existing, error: lookupError } = await admin.from("records").select("ticker, minute").in("ticker", candidates.map((v) => v.ticker)).eq("kind", "prediction");
-  if (lookupError) throw new Error(`checkpoint lookup: ${lookupError.message}`);
-  if (!existing) throw new Error("checkpoint lookup: missing result");
-  for (const r of existing) done.add(`${r.ticker}:${r.minute}`);
-  candidates = candidates.filter((v) => dueOf(v, now).length);
-  if (!candidates.length) return { written: 0, checks, quality: 0 };
+  if (candidates.length) {
+    const { data: existing, error: lookupError } = await admin.from("records").select("ticker, minute").in("ticker", candidates.map((v) => v.ticker)).eq("kind", "prediction");
+    if (lookupError) throw new Error(`checkpoint lookup: ${lookupError.message}`);
+    if (!existing) throw new Error("checkpoint lookup: missing result");
+    for (const r of existing) done.add(`${r.ticker}:${r.minute}`);
+    candidates = candidates.filter((v) => dueOf(v, now).length);
+  }
+  if (!candidates.length && scheduledMinute === undefined) return { written: 0, checks, quality: 0 };
 
-  const needEvidence = candidates.filter((v) => (dueMinutesAtStart.get(v.ticker) ?? []).some((minute) => !dueMark(v.windowStart, minute, now)!.missed));
+  const dueEvidence = candidates.filter((v) => (dueMinutesAtStart.get(v.ticker) ?? []).some((minute) => !dueMark(v.windowStart, minute, now)!.missed));
+  // Scheduled minute snapshots share the checkpoint provider requests.
+  const minuteEvidence = scheduledMinute === undefined ? [] : live.filter(v => v.windowStart <= now && now < v.windowEnd);
+  const needEvidence = [...new Map([...dueEvidence, ...minuteEvidence].map(v => [v.asset, v])).values()];
   const ev = new Map<string, Evidence>();
   const captureStartedAt = new Map<string, number>();
   const res = await pool(needEvidence, 2, (v) => {
@@ -103,6 +109,8 @@ export async function recordCheckpoints(admin: Admin, views: MarketView[], now: 
         ticker: v.ticker, asset: v.asset, kind: "prediction", minute,
         window_start: iso(v.windowStart), window_end: iso(v.windowEnd), scheduled_at: iso(scheduledAt), captured_at: iso(capturedAt),
         yes_ask: v.yesAsk, no_ask: v.noAsk, reference: v.reference, rules_sha256: v.rulesSha256,
+        // Every row in a bulk upsert must supply the NOT NULL validation flag.
+        model_validated: false,
       };
       const g = guards[v.asset];
       const captureIssue = classifyCheckpointCapture(missed, !!e, !!g);
@@ -128,17 +136,18 @@ export async function recordCheckpoints(admin: Admin, views: MarketView[], now: 
         entry_price: enter ? (f.side === "YES" ? f.yesCost : f.noCost) : null,
         fees: enter ? (f.side === "YES" ? f.yesFee : f.noFee) : null,
         spot: e.live.median, p_up_calibrated: f.pUpCalibrated, p_up_baseline: f.pUpBaseline,
-        model_id: f.modelId, model_version: f.modelVersion, model_validated: f.modelValidated,
+        model_id: f.modelId, model_version: f.modelVersion, model_validated: f.modelValidated === true,
         features: f.features ? { ...f.features, contrib: f.contrib } : null,
         regime_vol: f.regimeVol, regime_liq: f.regimeLiq, would_side: f.side, would_edge: f.netEdge,
         inputs: { sources: e.quotes, secondsLeft: f.secondsLeft, pUp: f.pUp, bars: e.live.bars.length, lastBarT: e.live.bars.at(-1)?.t ?? null, feeSource: f.feeSource },
       });
     }
   }
-  if (!rows.length) return { written: 0, checks, quality: dq.length };
+  const minuteSignals = scheduledMinute === undefined ? undefined : buildMinuteSignals(views, ev, guards, scheduledMinute);
+  if (!rows.length) return { written: 0, checks, quality: 0, minuteSignals };
   const { error } = await admin.from("records").upsert(rows as never, { onConflict: "ticker,minute,kind", ignoreDuplicates: true });
   if (error) throw new Error(`records insert: ${error.message}`);
   for (const r of rows) done.add(`${r["ticker"]}:${r["minute"]}`);
   if (dq.length) await admin.from("data_quality").insert(dq as never);
-  return { written: rows.length, checks, quality: dq.length };
+  return { written: rows.length, checks, quality: dq.length, minuteSignals };
 }

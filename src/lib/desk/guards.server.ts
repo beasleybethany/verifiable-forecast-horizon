@@ -2,23 +2,41 @@
 import { ASSETS } from "./assets";
 import { accuracyBreaker, LIVE_ACCURACY, NO_GUARDS, type ActiveModel, type Guards } from "./forecast";
 import { settledSignalOutcomes } from "./accuracy";
-import { isValidModelParams } from "./model";
 import { FEATURE_VERSION } from "./features";
+import { isValidModelParams } from "./model";
 import type { Admin } from "./server/admin";
+import { kalshiGet } from "../kalshi.server";
+
+// Fee schedule is checked against Kalshi's public series metadata, never private worker history.
+let feeCache: { at: number; fees: Record<string, boolean> } | null = null;
+async function loadFeeVerification(): Promise<Record<string, boolean>> {
+  if (feeCache && Date.now() - feeCache.at < 10 * 60_000) return feeCache.fees;
+  const fees: Record<string, boolean> = { ...(feeCache?.fees ?? {}) };
+  await Promise.all(ASSETS.map(async (a) => {
+    try {
+      const r = await kalshiGet<{ series: { fee_type?: string; fee_multiplier?: number } }>(`/series/${a.series}`);
+      fees[a.id] = r.body.series.fee_type === "quadratic" && Number(r.body.series.fee_multiplier) === 1;
+    } catch { /* unknown this time; keep previous state */ }
+  }));
+  feeCache = { at: Date.now(), fees };
+  return fees;
+}
 
 let cache: { at: number; guards: Record<string, Guards> } | null = null;
+let refreshVersion = 0;
 
 export async function loadGuards(admin: Admin, maxAgeMs = 15_000): Promise<Record<string, Guards>> {
   if (cache && Date.now() - cache.at < maxAgeMs) return cache.guards;
-  // A failed refresh must not leave an older verified snapshot available to later callers.
+  // A failed refresh must not leave an earlier snapshot available to later callers.
   cache = null;
-  const [models, errors, drift, audit] = await Promise.all([
+  const version = ++refreshVersion;
+  const [models, errors, drift, fees] = await Promise.all([
     admin.from("models").select("id, asset, version, feature_version, status, validated, params, metrics, trained_at").in("status", ["current_production", "experimental", "rejected"]).order("trained_at", { ascending: false }).limit(60),
     admin.from("error_logs").select("asset, category, message").eq("status", "open").eq("blocks_signals", true).limit(51),
     admin.from("drift_alerts").select("asset, kind, message").eq("active", true).limit(51),
-    admin.from("worker_runs").select("steps").eq("task", "audit").eq("ok", true).order("started_at", { ascending: false }).limit(1),
+    loadFeeVerification(),
   ]);
-  for (const [name, result] of [["models", models], ["blocking anomalies", errors], ["drift", drift], ["audit", audit]] as const) {
+  for (const [name, result] of [["models", models], ["blocking anomalies", errors], ["drift", drift]] as const) {
     if (result.error || !result.data) throw new Error(`Guard lookup unavailable: ${name}`);
   }
   if (errors.data!.length > 50 || drift.data!.length > 50) {
@@ -42,7 +60,6 @@ export async function loadGuards(admin: Admin, maxAgeMs = 15_000): Promise<Recor
     return [asset.id, settledSignalOutcomes(result.data)] as const;
   }));
   const outcomesByAsset = new Map(signalOutcomes);
-  const fees = ((audit.data?.[0]?.steps as { fees?: Record<string, boolean> } | null)?.fees) ?? {};
   const out: Record<string, Guards> = {};
   for (const a of ASSETS) {
     const list = (models.data ?? []).filter((m) => m.asset === a.id);
@@ -65,6 +82,7 @@ export async function loadGuards(admin: Admin, maxAgeMs = 15_000): Promise<Recor
     out[a.id] = {
       ...NO_GUARDS,
       model,
+      modelRejected: !!pick && !model,
       modelNote,
       blockingError: err ? `${err.category}: ${err.message}` : null,
       driftAlert: dr ? dr.message : null,
@@ -72,6 +90,6 @@ export async function loadGuards(admin: Admin, maxAgeMs = 15_000): Promise<Recor
       feeVerified: fees[a.id] === true,
     };
   }
-  cache = { at: Date.now(), guards: out };
+  if (version === refreshVersion) cache = { at: Date.now(), guards: out };
   return out;
 }

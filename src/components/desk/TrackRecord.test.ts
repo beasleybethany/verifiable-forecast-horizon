@@ -15,10 +15,8 @@ function row(overrides: Partial<RecordRow> = {}): RecordRow {
     captured_at: "2026-11-26T12:03:00.000Z",
     window_start: "2026-11-26T12:00:00.000Z",
     window_end: "2026-11-26T12:15:00.000Z",
-    scheduled_at: "2026-11-26T12:03:00.000Z",
     signal: "NO SIGNAL",
     model_version: "baseline-gauss",
-    quantity: 1,
     probability: null,
     edge: null,
     entry_price: null,
@@ -27,26 +25,12 @@ function row(overrides: Partial<RecordRow> = {}): RecordRow {
     no_ask: null,
     spot: null,
     reference: null,
-    settled_at: "2026-11-26T12:15:01.000Z",
     net_pnl: null,
     inputs: null,
-    p_up_calibrated: null,
-    p_up_baseline: null,
-    model_id: null,
-    model_validated: false,
-    features: null,
-    regime_vol: null,
-    regime_liq: null,
-    gate: null,
-    would_side: null,
-    would_edge: null,
-    outcome_class: null,
-    reason: null,
-    quality: null,
     side: null,
     rules_sha256: null,
     ...overrides,
-  } as RecordRow;
+  };
 }
 
 describe("track-record summary", () => {
@@ -64,6 +48,18 @@ describe("track-record summary", () => {
     expect(result.windows).toBe(2);
   });
 
+
+  it("counts reused tickers as separate windows when window_start differs", () => {
+    const result = summarize([
+      row({ ticker: "KXBTC15M-REUSED", minute: 3, window_start: "2026-11-26T12:00:00.000Z", signal: "ENTER YES", side: "YES", entry_price: 0.55, fees: 0.03, net_pnl: 0.42 }),
+      row({ ticker: "KXBTC15M-REUSED", minute: 3, window_start: "2026-11-26T12:15:00.000Z", window_end: "2026-11-26T12:30:00.000Z", captured_at: "2026-11-26T12:18:00.000Z", signal: "ENTER YES", side: "YES", entry_price: 0.55, fees: 0.03, net_pnl: -0.58 }),
+    ]);
+    expect(result.scored).toBe(2);
+    expect(result.windows).toBe(2);
+    expect(result.trades).toBe(2);
+    expect(result.tradeWins).toBe(1);
+    expect(result.paper).toBeCloseTo(-0.16);
+  });
 
   it("keeps checkpoint accuracy separate from the number of evaluated windows", () => {
     const rows: RecordRow[] = [];
@@ -158,6 +154,44 @@ describe("track-record summary", () => {
     expect(result.paper).toBeCloseTo(-0.58);
   });
 
+
+  it("reconciles recorded marks, scored accuracy, missed captures and absent closed-window slots", () => {
+    const start = "2026-11-26T12:00:00.000Z";
+    const end = "2026-11-26T12:15:00.000Z";
+    const rows = [
+      row({ ticker:"A", minute:3, direction:"UP" }),
+      row({ ticker:"A", minute:6, direction:"DOWN", captured_at:"2026-11-26T12:06:00.000Z" }),
+      row({ ticker:"A", minute:9, missed:true, direction:null }),
+      row({ ticker:"A", minute:12, direction:null }),
+      row({ ticker:"B", minute:3, direction:"UP" }),
+      row({ ticker:"B", minute:6, official_result:"PENDING", official_direction:null }),
+      row({ ticker:"B", minute:9, missed:true, direction:null }),
+      row({ ticker:"C", minute:3, missed:true, direction:null }),
+      row({ ticker:"C", minute:6, missed:true, direction:null }),
+      row({ ticker:"OPEN", minute:3, window_start:"2026-11-26T12:15:00.000Z", window_end:"2026-11-26T12:30:00.000Z", official_result:"PENDING", official_direction:null }),
+      row({ ticker:"A", minute:3, captured_at:"2026-11-26T12:03:01.000Z" }),
+      row({ ticker:"LEGACY", minute:5 }),
+      row({ ticker:"PAPER", kind:"paper" }),
+    ];
+    expect(rows.filter(r=>r.ticker==="A").every(r=>r.window_start===start&&r.window_end===end)).toBe(true);
+    const result=summarize(rows,Date.parse("2026-11-26T12:20:00.000Z"));
+    expect(result.scored).toBe(3);
+    expect(result.right).toBe(2);
+    expect(result.windows).toBe(2);
+    expect(result.checkpointAccuracy).toBeCloseTo(2/3);
+    expect(result.coverage).toEqual({
+      recorded:10, recordedWindows:4, missed:4, otherUnscored:3,
+      closedWindows:3, completeClosedWindows:1, absentClosedSlots:3,
+      duplicateRows:1,
+    });
+    expect(result.coverage.recorded).toBe(result.scored+result.coverage.missed+result.coverage.otherUnscored);
+  });
+
+  it("does not count an absent row as missed or invent windows with no records", () => {
+    const result=summarize([row({minute:3})], Date.parse("2026-11-26T12:16:00.000Z"));
+    expect(result.coverage).toMatchObject({ recorded:1, recordedWindows:1, missed:0, closedWindows:1, completeClosedWindows:0, absentClosedSlots:3 });
+    expect(summarize([],Date.parse("2026-11-26T12:16:00.000Z")).coverage).toMatchObject({recorded:0,recordedWindows:0,absentClosedSlots:0});
+  });
   it("shows no paper-trade win rate when no trade has settled", () => {
     const result = summarize([row()]);
     expect(result.trades).toBe(0);

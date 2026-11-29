@@ -3,13 +3,14 @@
 import { loadMarkets } from "./markets.server";
 import { loadGuards } from "./guards.server";
 import { recordCheckpoints } from "./checkpoint.server";
+import { minuteBucket } from "./minute-signals";
 import { settlePending } from "./settle.server";
 import { runIngest } from "./ingest.server";
 import { runAudit } from "./audit.server";
 import { runTrain } from "./train.server";
 import { maybeDispatchTelegramAlerts } from "./telegram.server";
 import { getAdmin, iso, logChecks } from "./server/admin";
-import { runWorkerTask, type TaskResult } from "./worker-task.server";
+import { runWorkerTask, WorkerStageFailure, type TaskResult } from "./worker-task.server";
 import { hasBlockingFailedChecks, hasFailedChecks, shouldDispatchWorkerAlerts } from "./worker-gates";
 
 const LEASE_NAME = "kalshi-desk-minute-worker";
@@ -53,13 +54,13 @@ export async function runDeskWorker(trigger = "cron") {
       if (!loaded.views.length) throw new Error(errors.join("; ") || "No active Kalshi markets were loaded");
       marketLoadComplete = errors.length === 0;
       context.guards = guards;
-      const cp = await recordCheckpoints(admin, loaded.views, Date.now(), guards);
+      const cp = await recordCheckpoints(admin, loaded.views, Date.now(), guards, minuteBucket(startedAt));
       const marketChecks = errors.map((message) => ({ fingerprint: `market_load:${message.split(":")[0]}`, ok: false, category: "market_load", severity: "medium" as const, message, evidence: { at: iso(Date.now()) } }));
       await logChecks(admin, [...cp.checks, ...marketChecks]);
       if (hasBlockingFailedChecks(cp.checks)) {
         throw new Error("One or more Kalshi contract mappings failed verification; checkpoint stage is blocked and alert evaluation is disabled");
       }
-      return { markets: context.loaded.views.length, written: cp.written, qualityRecords: cp.quality, marketErrors: errors };
+      return { markets: context.loaded.views.length, written: cp.written, qualityRecords: cp.quality, marketErrors: errors, minuteSignals: cp.minuteSignals };
     });
 
     const settlement = await run("settle", async () => {
@@ -74,10 +75,11 @@ export async function runDeskWorker(trigger = "cron") {
     const ingestion = await run("ingest", async () => {
       const ingested = await runIngest(admin, Date.now());
       await logChecks(admin, ingested.checks);
-      if (hasFailedChecks(ingested.checks)) {
-        throw new Error("One or more market-data ingestion requests failed; alert evaluation is disabled");
+      const evidence={candles:ingested.candles,windows:ingested.windows,requests:ingested.requests,health:ingested.health};
+      if (hasFailedChecks(ingested.checks) || !ingested.health.healthy) {
+        throw new WorkerStageFailure("Market-data ingestion unhealthy: "+ingested.health.status+"; alert evaluation is disabled",evidence);
       }
-      return { candles: ingested.candles, windows: ingested.windows, requests: ingested.requests };
+      return evidence;
     });
 
     const minute = new Date(startedAt).getUTCMinutes();

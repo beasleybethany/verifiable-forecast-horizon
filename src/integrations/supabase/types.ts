@@ -398,6 +398,33 @@ export type Database = {
         }
         Relationships: []
       }
+      public_worker_snapshot: {
+        Row: {
+          finished_at: string | null
+          id: boolean
+          minute_signals: Json
+          ok: boolean | null
+          source_run_id: number
+          started_at: string
+        }
+        Insert: {
+          finished_at?: string | null
+          id?: boolean
+          minute_signals?: Json
+          ok?: boolean | null
+          source_run_id: number
+          started_at: string
+        }
+        Update: {
+          finished_at?: string | null
+          id?: boolean
+          minute_signals?: Json
+          ok?: boolean | null
+          source_run_id?: number
+          started_at?: string
+        }
+        Relationships: []
+      }
       records: {
         Row: {
           asset: string

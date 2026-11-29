@@ -7,33 +7,22 @@ import { checkKalshiAuth } from "./kalshi.server";
 import { coinbaseCandles, krakenBars } from "./spot.server";
 import { loadMarkets } from "./desk/markets.server";
 
-let lastSettleRun = 0;
-
+// Public dashboard reads must not invoke checkpoint or settlement writers.
+// The authenticated scheduled worker owns those operations and their lease.
 export const getDeskState = createServerFn({ method: "GET" }).handler(async (): Promise<DeskState> => {
   const t0 = Date.now();
   const errors: string[] = [];
   const [kalshiAuth, loaded] = await Promise.all([checkKalshiAuth(), loadMarkets(t0, errors)]);
-  let checkpointsWritten = 0;
-  let settlementsWritten = 0;
   let guards: Record<string, Guards> = {};
   try {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { loadGuards } = await import("./desk/guards.server");
-    const { recordCheckpoints } = await import("./desk/checkpoint.server");
-    guards = await loadGuards(supabaseAdmin).catch((e) => { errors.push(`guards: ${(e as Error).message}`); return {}; });
-    const cp = await recordCheckpoints(supabaseAdmin, loaded.views, Date.now(), guards).catch((e) => { errors.push(`checkpoint: ${(e as Error).message}`); return null; });
-    checkpointsWritten = cp?.written ?? 0;
-    if (Date.now() - lastSettleRun > 15_000) {
-      lastSettleRun = Date.now();
-      const { settlePending } = await import("./desk/settle.server");
-      const st = await settlePending(supabaseAdmin, Date.now()).catch((e) => { errors.push(`settlement: ${(e as Error).message}`); return null; });
-      settlementsWritten = st?.settled ?? 0;
-    }
-  } catch (e) {
-    errors.push(`storage: ${(e as Error).message}`);
+    guards = await loadGuards(supabaseAdmin).catch(() => { errors.push("Safety guard data unavailable"); return {}; });
+  } catch {
+    errors.push("Research storage unavailable");
   }
   for (const m of loaded.views) guards[m.asset] ??= NO_GUARDS;
-  return { type: "state", serverNow: Date.now(), kalshiAuth, signedRequests: loaded.signed, markets: loaded.views, guards, errors, latencyMs: Date.now() - t0, checkpointsWritten, settlementsWritten };
+  return { type: "state", serverNow: Date.now(), kalshiAuth, signedRequests: loaded.signed, markets: loaded.views, guards, errors, latencyMs: Date.now() - t0, checkpointsWritten: 0, settlementsWritten: 0 };
 });
 
 export const getCandles = createServerFn({ method: "GET" })

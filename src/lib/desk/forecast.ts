@@ -1,7 +1,7 @@
 // Pure, deterministic decision engine. No I/O, no clock reads: `now` is an input.
 // Shared by the live browser view and the server checkpoint recorder so both apply identical gates.
 import { buildFeatures, normCdf, type Bar, type Features } from "./features";
-import { scoreValidatedModel, regimeOf, type ModelParams } from "./model";
+import { isValidModelParams, scoreValidatedModel, regimeOf, type ModelParams } from "./model";
 
 export { normCdf };
 export const BASELINE_VERSION = "baseline-gauss";
@@ -40,6 +40,8 @@ export interface ActiveModel { id: string; version: string; status: string; vali
 
 export interface Guards {
   model: ActiveModel | null;
+  /** Distinguish a rejected stored model from genuine absence of a model. */
+  modelRejected?: boolean;
   modelNote: string; // why there is (or is not) a validated model
   blockingError: string | null;
   driftAlert: string | null;
@@ -190,6 +192,7 @@ export function forecast(input: { market: MarketInput | null; config: ForecastCo
   if (!market.mappingVerified || !market.yesDirection) return no(out, "rules", "Contract rules SHA-256 / YES mapping unverified");
   if (market.reference == null || !Number.isFinite(market.reference)) return no(out, "reference", "Official window strike not published yet");
   if (secondsLeft <= 0) return no(out, "closed", "Window closed — awaiting official settlement");
+  if (guards.modelRejected === true || (model && !isValidModelParams(model.params))) return no(out, "validation", "Stored model or calibration invalid — awaiting retrain");
   if (!live.healthy || live.median == null) return no(out, "feed", "Spot feed stale or incomplete");
   if (out.quality === "LOW") return no(out, "feed", "Data quality LOW — critical feed stale or too few feeds");
 
@@ -199,6 +202,7 @@ export function forecast(input: { market: MarketInput | null; config: ForecastCo
   const pUpBaseline = f.baseP;
   // A malformed persisted model is never scored or labeled as validated.
   const score = model ? scoreValidatedModel(model.params, f.x) : null;
+  if (model && !score) return no(out, "validation", "Stored model or calibration invalid — awaiting retrain");
   const pUpCalibrated = score?.p ?? null;
   const pUp = Math.min(0.99, Math.max(0.01, pUpCalibrated ?? pUpBaseline));
   const pYes = market.yesDirection === "UP" ? pUp : 1 - pUp;
@@ -225,13 +229,13 @@ export function forecast(input: { market: MarketInput | null; config: ForecastCo
   const pct = netEdge == null ? "n/a" : `${netEdge >= 0 ? "+" : ""}${(netEdge * 100).toFixed(1)}%`;
 
   if (!inTargetWindow && !config.previewMode) return no(scored, "window", `Outside 3:00–5:30 actionable window (${fmtSec(secondsLeft)} left) · best net edge ${pct}`);
-  if (model && !score) return no(scored, "validation", "Stored model or calibration invalid — awaiting retrain");
   if (!model || !scored.modelValidated) return no(scored, "validation", `No walk-forward validated model · ${guards.modelNote}`);
   if (guards.blockingError) return no(scored, "anomaly", `High-severity anomaly open: ${guards.blockingError}`);
   if (guards.driftAlert) return no(scored, "drift", `Drift circuit breaker: ${guards.driftAlert}`);
   if (guards.accuracyBreaker) return no(scored, "accuracy", `Live accuracy breaker: ${guards.accuracyBreaker}`);
   if (netEdge == null || side == null) return no(scored, "quotes", "Quotes or fees unavailable — cannot price edge");
-  if (netEdge < config.minEdge) return { ...scored, signal: "NO EDGE", gate: "edge", reason: `Net edge ${pct} below ${(config.minEdge * 100).toFixed(1)}% minimum` };
+  // Avoid rejecting a mathematically exact threshold edge due to binary floating-point subtraction.
+  if (netEdge + Number.EPSILON < config.minEdge) return { ...scored, signal: "NO EDGE", gate: "edge", reason: `Net edge ${pct} below ${(config.minEdge * 100).toFixed(1)}% minimum` };
   const where = inTargetWindow ? "inside 3:00–5:30 actionable window" : "preview mode · outside target window";
   return { ...scored, signal: side === "YES" ? "ENTER YES" : "ENTER NO", gate: null, reason: `Net edge ${pct} ${where}` };
 }
