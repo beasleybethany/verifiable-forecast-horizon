@@ -182,9 +182,33 @@ describe("stored model integrity", () => {
     expect(f.modelId).toBeNull();
     expect(f.modelValidated).toBe(false);
     expect(f.pUpCalibrated).toBeNull();
+    expect(f.pUp).toBeNull();
+    expect(f.pYes).toBeNull();
+    expect(f.pUpBaseline).toBeNull();
+    expect(f.netEdge).toBeNull();
+    expect(f.side).toBeNull();
     expect(f.contrib).toBeNull();
     expect(f.regimeVol).toBeNull();
     expect(f.regimeLiq).toBeNull();
+  });
+  it.each([false, true])("suppresses every probability when the loader rejected a stored model (preview=%s)", (previewMode) => {
+    const f = run({ guards: { ...guards, model: null, modelRejected: true }, config: { ...DEFAULT_CONFIG, previewMode } });
+    expect(f.signal).toBe("NO SIGNAL");
+    expect(f.gate).toBe("validation");
+    expect(f.modelValidated).toBe(false);
+    expect(f.pUp).toBeNull();
+    expect(f.pYes).toBeNull();
+    expect(f.pUpBaseline).toBeNull();
+    expect(f.pUpCalibrated).toBeNull();
+    expect(f.netEdge).toBeNull();
+    expect(f.side).toBeNull();
+  });
+  it("still permits explicitly unvalidated baseline research when no stored model exists", () => {
+    const f = run({ guards: { ...guards, model: null, modelRejected: false } });
+    expect(f.pUp).not.toBeNull();
+    expect(f.pUpCalibrated).toBeNull();
+    expect(f.modelValidated).toBe(false);
+    expect(f.signal).toBe("NO SIGNAL");
   });
   it("reports only a model actually scored", () => {
     const f = run();
