@@ -12,7 +12,8 @@ describe("candle evidence", () => {
     const original = chart(null);
     expect(chart(999).outerHTML).toBe(original.outerHTML);
     const positions = Array.from(original.querySelectorAll("rect"), r => Number(r.getAttribute("x")));
-    expect(positions[2] - positions[1]).toBeCloseTo(2 * (positions[1] - positions[0]));
+    expect(positions).toHaveLength(3);
+    expect(positions[2]! - positions[1]!).toBeCloseTo(2 * (positions[1]! - positions[0]!));
     for (const overlay of original.querySelectorAll("path")) {
       expect(overlay.getAttribute("d")?.match(/M/g)).toHaveLength(2);
     }
