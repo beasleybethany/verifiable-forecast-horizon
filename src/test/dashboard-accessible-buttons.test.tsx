@@ -1,6 +1,8 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { Route } from "@/routes/index";
+import { createMemoryHistory, createRootRoute, createRoute, createRouter, RouterProvider } from "@tanstack/react-router";
+import { ResearchDesk } from "@/components/desk/ResearchDesk";
+import { isDeskSection, workspacePath, type Workspace } from "@/lib/desk/workspaces";
 
 const mocks = vi.hoisted(() => ({
   authListener: null as null | ((event: string, session: { user: { id: string } } | null) => void),
@@ -58,9 +60,24 @@ function checkAllButtons() {
     if (label) expect(button).toHaveAccessibleName(label);
   }
 }
-function dashboard() {
-  const Desk = Route.options.component!;
-  return render(<Desk />);
+async function dashboard(workspace: Exclude<Workspace, "methodology"> = "home") {
+  const root = createRootRoute();
+  const home = createRoute({ getParentRoute: () => root, path: "/", component: () => <ResearchDesk section="home" /> });
+  const desk = createRoute({
+    getParentRoute: () => root,
+    path: "/desk/$section",
+    component: () => {
+      const { section } = desk.useParams();
+      if (!isDeskSection(section)) throw new Error(`Unexpected test workspace: ${section}`);
+      return <ResearchDesk section={section} />;
+    },
+  });
+  const router = createRouter({
+    routeTree: root.addChildren([home, desk]),
+    history: createMemoryHistory({ initialEntries: [workspacePath(workspace)] }),
+  });
+  await router.load();
+  return render(<RouterProvider router={router} />);
 }
 beforeEach(() => {
   mocks.authListener = null;
@@ -75,23 +92,34 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe("dashboard button accessible names", () => {
-  it.each(["success", "pending", "error"] as const)("names every visible dashboard button with history %s", status => {
+  it.each(["success", "pending", "error"] as const)("names every visible track record button with history %s", async status => {
     mocks.status = status;
-    const { container } = dashboard();
+    await dashboard("track-record");
+    expect(screen.getByRole("heading", { name: "Track Record" })).toBeInTheDocument();
     checkAllButtons();
-    const signIn = container.querySelector('section[aria-label="Owner access"] details')!;
-    const submit = signIn.querySelector('button[type="submit"]')!;
-    expect(submit).toHaveTextContent("Send sign-in link");
-    act(() => { (signIn as HTMLDetailsElement).open = true; });
-    expect(screen.getByRole("button", {name:"Send sign-in link"})).toHaveAccessibleName("Send sign-in link");
+  });
+  it("names dashboard and expanded system diagnostics buttons", async () => {
+    await dashboard();
+    checkAllButtons();
+    cleanup();
+    await dashboard("system-health");
     checkAllButtons();
     fireEvent.click(screen.getByRole("button", {name:"Show diagnostics"}));
     checkAllButtons();
   });
+  it("navigates from Command Center to the dedicated Track Record workspace", async () => {
+    await dashboard();
+    const navigation = screen.getByRole("navigation", { name: "Research workspaces" });
+    const trackRecord = within(navigation).getByRole("link", { name: "Track Record" });
+    expect(trackRecord).toHaveAttribute("href", "/desk/track-record");
+    fireEvent.click(trackRecord);
+    await screen.findByRole("heading", { name: "Track Record" });
+    expect(within(navigation).getByRole("link", { name: "Track Record" })).toHaveAttribute("aria-current", "page");
+  });
   it("matches the sign-in button name to its visible text before, during and after a request", async () => {
     let finish!: (value: {error:null}) => void;
     mocks.signIn.mockImplementationOnce(() => new Promise<{error:null}>(resolve => { finish = resolve; }));
-    const { container } = dashboard();
+    const { container } = await dashboard("owner-administration");
     const details = container.querySelector('section[aria-label="Owner access"] details') as HTMLDetailsElement;
     act(() => { details.open = true; });
     const button = screen.getByRole("button", {name:"Send sign-in link"});
@@ -108,7 +136,7 @@ describe("dashboard button accessible names", () => {
     checkAllButtons();
   });
   it("names every visible button in the verified owner console and after sign-out", async () => {
-    dashboard();
+    await dashboard("owner-administration");
     act(() => mocks.authListener?.("SIGNED_IN", {user:{id:"fixture-owner"}}));
     const tab = await screen.findByRole("button", {name:"Trading · research only"});
     checkAllButtons();
@@ -121,7 +149,7 @@ describe("dashboard button accessible names", () => {
   });
   it("does not expose the owner control to a rejected authenticated subject", async () => {
     mocks.ownerStatus.mockRejectedValueOnce(new Error("Owner access required"));
-    dashboard();
+    await dashboard("owner-administration");
     act(() => mocks.authListener?.("SIGNED_IN", {user:{id:"fixture-not-owner"}}));
     await screen.findByText("Owner access not verified.");
     expect(screen.queryByRole("button",{name:"Trading · research only"})).not.toBeInTheDocument();
