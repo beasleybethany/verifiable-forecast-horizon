@@ -38,10 +38,18 @@ describe("missing closed range recovery", () => {
     expect(hasFreshClosedCandle(10*M,10*M+1)).toBe(false);
     expect(hasFreshClosedCandle(undefined,10*M)).toBe(false);
   });
-  it("rotates one selected asset and prioritizes stale ones", () => {
+  it("selects the most-stale asset and rotates only among equal lag leaders", () => {
     const assets=[{id:"BTC",newest:9*M},{id:"ETH",newest:0},{id:"SOL",newest:0}];
-    expect(selectHistoryAsset(assets,10*M)?.id).toBe("ETH");
-    expect(selectHistoryAsset(assets,11*M)?.id).toBe("SOL");
+    // ETH and SOL share oldest newest; BTC is fresh-enough relative to them.
+    const a = selectHistoryAsset(assets,10*M)?.id;
+    const b = selectHistoryAsset(assets,11*M)?.id;
+    expect(["ETH","SOL"]).toContain(a);
+    expect(["ETH","SOL"]).toContain(b);
+    expect(a).not.toBe(b);
+    // Single most-stale always wins over fresher stale peers.
+    const lagged=[{id:"BTC",newest:8*M},{id:"ETH",newest:0},{id:"SOL",newest:3*M}];
+    expect(selectHistoryAsset(lagged,10*M)?.id).toBe("ETH");
+    expect(selectHistoryAsset(lagged,11*M)?.id).toBe("ETH");
   });
 });
 
