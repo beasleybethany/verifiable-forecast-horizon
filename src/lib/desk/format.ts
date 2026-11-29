@@ -1,3 +1,5 @@
+import { DEFAULT_CONFIG } from "./forecast";
+
 export const fmtUsd = (v: number | null | undefined, d = 2) =>
   v == null || !Number.isFinite(v) ? "—" : `$${v.toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d })}`;
 export const fmtPct = (v: number | null | undefined, d = 1, sign = false) =>
@@ -14,13 +16,13 @@ export const fmtClock = (ms: number) => {
 export const fmtEt = (ms: number) =>
   new Intl.DateTimeFormat("en-US", { timeZone: "America/Chicago", hour: "numeric", minute: "2-digit" }).format(ms);
 
-export type Phase = "Warmup 0–3m" | "Active" | "Target Window 3–5m left" | "Settlement Lock <60s" | "Closed";
+export type Phase = "Warmup 0–3m" | "Active" | "Target Window 3:00–5:30 left" | "Settlement Lock <60s" | "Closed";
 export function windowPhase(start: number, end: number, now: number): Phase {
   const left = (end - now) / 1000;
   const elapsed = (now - start) / 1000;
   if (left <= 0) return "Closed";
   if (left < 60) return "Settlement Lock <60s";
-  if (left >= 180 && left <= 300) return "Target Window 3–5m left";
+  if (left >= DEFAULT_CONFIG.targetMinSec && left <= DEFAULT_CONFIG.targetMaxSec) return "Target Window 3:00–5:30 left";
   if (elapsed < 180) return "Warmup 0–3m";
   return "Active";
 }
