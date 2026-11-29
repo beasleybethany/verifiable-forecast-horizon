@@ -1,5 +1,6 @@
 import { isDeferredCoinbaseSkip } from "./ingestion-pool";
 import { ProviderHttpError } from "./history-cooldown";
+import { MINUTE_MS } from "./history-recovery";
 
 export type RequestOutcome = { provider:"coinbase"|"kalshi"; asset:string; status:"succeeded"|"deferred"|"failed"; rows:number; httpStatus?:number; retryAfter?:string|null; responseHeaders?:Record<string,string> };
 export function requestOutcome(job:{kind:"cb"|"kw";asset:string}, result:PromiseSettledResult<number>, deferCoinbase?:string):RequestOutcome {
@@ -17,7 +18,8 @@ export function ingestionHealth(assets:readonly string[], requests:readonly Requ
     const value=bounds?.[asset]?.max;
     const latest=typeof value==="string"?Date.parse(value):NaN;
     const age=now-latest;
-    const status=!Number.isFinite(now)||!Number.isFinite(latest)||age<0?"unavailable" as const:age>INGEST_FRESH_MS?"stale" as const:"fresh" as const;
+    const closedMinute = Number.isFinite(now) && latest % MINUTE_MS === 0 && age >= MINUTE_MS;
+    const status = !closedMinute ? "unavailable" as const : age > INGEST_FRESH_MS ? "stale" as const : "fresh" as const;
     return {asset,status,latest:status==="unavailable"?null:new Date(latest).toISOString(),ageMs:status==="unavailable"?null:age};
   });
   const freshness=!data.length||data.some(x=>x.status==="unavailable")?"unavailable":data.some(x=>x.status==="stale")?"stale":"fresh";
