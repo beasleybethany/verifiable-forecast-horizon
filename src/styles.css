@@ -256,3 +256,36 @@
 .horizon-desk[data-density="expert"] .desk-card { padding: .75rem .9rem; }
 .horizon-desk[data-density="minimal"] .desk-card { padding: 1.35rem; }
 .horizon-desk[data-density="minimal"] .desk-table td { padding: .95rem .8rem; }
+
+/* Route workspace layout. Shared chrome, not an additional data collector. */
+.horizon-workspace { display: grid; grid-template-columns: 230px minmax(0, 1fr); max-width: 1920px; margin-inline: auto; min-height: 100vh; }
+.workspace-sidebar { position: sticky; top: 0; height: 100dvh; overflow-y: auto; border-right: 1px solid var(--border); padding: 1rem .75rem; background: var(--card); }
+.workspace-brand { display: flex; align-items: center; gap: .65rem; padding: .7rem .5rem 1rem; color: var(--primary); }
+.workspace-brand strong, .workspace-brand span { display: block; font-size: .9rem; font-weight: 700; letter-spacing: .08em; }
+.workspace-brand span { font-size: .62rem; color: var(--muted-foreground); }
+.workspace-desktop-nav { display: grid; gap: .2rem; }
+.workspace-link { display: flex; gap: .55rem; min-height: 44px; align-items: center; padding: .55rem .65rem; font-size: .82rem; border-radius: .45rem; color: var(--muted-foreground); text-decoration: none; }
+.workspace-link svg { flex: none; }
+.workspace-link[aria-current="page"] { background: var(--secondary); color: var(--foreground); box-shadow: inset 3px 0 var(--primary); font-weight: 600; }
+.workspace-link:hover { background: var(--secondary); color: var(--foreground); }
+.workspace-link:focus-visible, .workspace-more summary:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+.workspace-disclosure { font-size: .68rem; color: var(--muted-foreground); padding: 1rem .5rem; }
+.workspace-mobile-nav { display: none; }
+.workspace-content { width: 100%; min-width: 0; border-radius: 0; display: grid; align-content: start; gap: 1rem; padding: clamp(.75rem,2vw,1.5rem); }
+.workspace-page-heading h2 { font-size: clamp(1.4rem,2.6vw,2rem); font-weight: 650; letter-spacing: -.035em; }
+.workspace-page-heading p { color: var(--muted-foreground); font-size: .87rem; }
+.workspace-content .horizon-hero { grid-template-columns: 1fr; padding: 1rem; }
+.workspace-content .horizon-hero h2 { font-size: clamp(1.5rem,3vw,2.5rem); }
+.workspace-timeline { display: grid; grid-template-columns: repeat(6,minmax(0,1fr)); margin-block: 1rem; gap: .2rem; }
+.workspace-timeline div { display: grid; gap: .3rem; border-top: 2px solid var(--primary); padding-top: .5rem; font-size: .7rem; text-align: center; }
+.workspace-timeline span { color: var(--muted-foreground); overflow-wrap: anywhere; }
+@media (max-width: 900px) {
+  .horizon-workspace { grid-template-columns: minmax(0,1fr); }
+  .workspace-sidebar { height: auto; position: sticky; top: 0; z-index: 20; overflow: visible; border: 0; border-bottom: 1px solid var(--border); padding: .25rem .4rem; }
+  .workspace-brand, .workspace-desktop-nav, .workspace-disclosure { display: none; }
+  .workspace-mobile-nav { display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); gap: .15rem; align-items: stretch; }
+  .workspace-mobile-nav > .workspace-link { flex-direction: column; gap: .15rem; justify-content: center; padding: .2rem; font-size: .66rem; min-height: 48px; }
+  .workspace-more summary { display: grid; min-height: 48px; place-items: center; cursor: pointer; font-size: .75rem; }
+  .workspace-more-menu { position: absolute; right: .5rem; left: .5rem; top: 100%; background: var(--card); border: 1px solid var(--border); border-radius: .5rem; max-height: 65dvh; overflow-y: auto; padding: .5rem; }
+  .workspace-content { padding-bottom: max(1rem,env(safe-area-inset-bottom)); }
+}
