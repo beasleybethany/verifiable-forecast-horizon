@@ -2,7 +2,8 @@
 
 ## Phase 1 — Research quality (active)
 - [x] Safe trading environment scaffold (`src/lib/desk/trading-env.ts`): research / paper / demo / live separation; demo never falls back to production; live off by default and not order-enabled in this build.
-- [ ] Price history is stale on the live site (newest stored candle can lag; Coinbase historical requests may be deferred). Recent candles must win over history backfill until candles are current.
+- [x] Candle recovery selects the most-stale crypto asset first (oldest newest candle), with rotation only among equal-lag leaders, so lagging series catch up faster while recent-suffix recovery remains preferred when freshness is lost.
+- [ ] Price history can still lag on the live site when Coinbase historical requests are deferred (429 cooldown) or the independent worker is not firing every minute. Operator must ensure scheduler + cooldown recovery.
 - [ ] No validated production model yet: training can still report insufficient history (needs ≥600 samples and ≥60 windows with walk-forward gate). Until a model promotes, desk correctly shows NO SIGNAL / model not validated.
 - [ ] Publish/deploy so the once-a-minute scheduled worker runs continuously; watch several runs for fresh prices and no blocking settlement alarms.
 - [ ] External one-minute scheduler must be configured by the owner (code does not enable it).
