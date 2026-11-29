@@ -10,12 +10,20 @@ let cache: { at: number; guards: Record<string, Guards> } | null = null;
 
 export async function loadGuards(admin: Admin, maxAgeMs = 15_000): Promise<Record<string, Guards>> {
   if (cache && Date.now() - cache.at < maxAgeMs) return cache.guards;
+  // A failed refresh must not leave an older verified snapshot available to later callers.
+  cache = null;
   const [models, errors, drift, audit] = await Promise.all([
     admin.from("models").select("id, asset, version, feature_version, status, validated, params, metrics, trained_at").in("status", ["current_production", "experimental", "rejected"]).order("trained_at", { ascending: false }).limit(60),
-    admin.from("error_logs").select("asset, category, message").eq("status", "open").eq("blocks_signals", true).limit(50),
-    admin.from("drift_alerts").select("asset, kind, message").eq("active", true).limit(50),
+    admin.from("error_logs").select("asset, category, message").eq("status", "open").eq("blocks_signals", true).limit(51),
+    admin.from("drift_alerts").select("asset, kind, message").eq("active", true).limit(51),
     admin.from("worker_runs").select("steps").eq("task", "audit").eq("ok", true).order("started_at", { ascending: false }).limit(1),
   ]);
+  for (const [name, result] of [["models", models], ["blocking anomalies", errors], ["drift", drift], ["audit", audit]] as const) {
+    if (result.error || !result.data) throw new Error(`Guard lookup unavailable: ${name}`);
+  }
+  if (errors.data!.length > 50 || drift.data!.length > 50) {
+    throw new Error("Guard lookup incomplete: blocking anomaly or drift result limit exceeded");
+  }
   const signalOutcomes = await Promise.all(ASSETS.map(async (asset) => {
     const prod = (models.data ?? []).find((model) => model.asset === asset.id && model.status === "current_production");
     if (!prod) return [asset.id, [] as boolean[]] as const;
@@ -30,7 +38,8 @@ export async function loadGuards(admin: Admin, maxAgeMs = 15_000): Promise<Recor
       .not("settled_at", "is", null)
       .order("settled_at", { ascending: false })
       .limit(LIVE_ACCURACY.window);
-    return [asset.id, settledSignalOutcomes(result.data ?? [])] as const;
+    if (result.error || !result.data) throw new Error(`Guard lookup unavailable: ${asset.id} settled outcomes`);
+    return [asset.id, settledSignalOutcomes(result.data)] as const;
   }));
   const outcomesByAsset = new Map(signalOutcomes);
   const fees = ((audit.data?.[0]?.steps as { fees?: Record<string, boolean> } | null)?.fees) ?? {};
