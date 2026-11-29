@@ -692,12 +692,6 @@ export type Database = {
         }
         Relationships: []
       }
-      public_worker_snapshot: {
-        Row: { id: boolean; source_run_id: number; started_at: string; finished_at: string | null; ok: boolean | null; minute_signals: Json }
-        Insert: { id?: boolean; source_run_id: number; started_at: string; finished_at?: string | null; ok?: boolean | null; minute_signals?: Json }
-        Update: { id?: boolean; source_run_id?: number; started_at?: string; finished_at?: string | null; ok?: boolean | null; minute_signals?: Json }
-        Relationships: []
-      }
       worker_runs: {
         Row: {
           error: string | null
