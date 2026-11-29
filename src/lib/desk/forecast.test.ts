@@ -1,6 +1,6 @@
 import { FEATURE_NAMES, FEATURE_VERSION } from "./features";
 import { describe, expect, it } from "vitest";
-import { DEFAULT_CONFIG, MARKS, NO_GUARDS, dueMark, dueMarksForCapture, ev, forecast, hasFreshMarketQuote, kalshiTakerFee, verifyRules, type Guards, type LiveInput, type MarketInput } from "./forecast";
+import { DEFAULT_CONFIG, MARKS, NO_GUARDS, dueMark, dueMarksForCapture, ev, feeFor, forecast, hasFreshMarketQuote, kalshiTakerFee, verifyRules, type Guards, type LiveInput, type MarketInput } from "./forecast";
 import type { Bar } from "./features";
 
 const now = Date.UTC(2026, 10, 17, 14, 26, 0); // 4:00 left in a 14:15–14:30 window
@@ -185,5 +185,28 @@ describe("stored model integrity", () => {
     expect(f.modelValidated).toBe(true);
     expect(f.pUpCalibrated).toBe(0.5);
     expect(run({ market: null }).modelValidated).toBe(false);
+  });
+});
+
+describe("unverified fees fail closed", () => {
+  it("never substitutes a fee allowance", () => {
+    expect(feeFor(0.3, false)).toBeNull();
+    expect(feeFor(0.3, true)).toBe(kalshiTakerFee(0.3));
+    for (const value of [null, NaN, Infinity, -0.1, 0, 1, 1.1]) {
+      expect(feeFor(value, true)).toBeNull();
+    }
+  });
+  it.each([false, true])("withholds fees, edges and signals in preview=%s", (previewMode) => {
+    const result = run({ guards: { ...guards, feeVerified: false }, config: { ...DEFAULT_CONFIG, previewMode } });
+    expect(result.signal).toBe("NO SIGNAL");
+    expect(result.reason).toContain("fee schedule unverified");
+    expect(result.feeSource).toBe("unavailable");
+    expect(result.yesFee).toBeNull();
+    expect(result.noFee).toBeNull();
+    expect(result.edgeYes).toBeNull();
+    expect(result.edgeNo).toBeNull();
+    expect(result.netEdge).toBeNull();
+    expect(result.side).toBeNull();
+    expect(result.pUp).not.toBeNull();
   });
 });

@@ -23,7 +23,7 @@ export async function runAudit(admin: Admin, now: number) {
     const ok = s.fee_type === "quadratic" && Number(s.fee_multiplier) === 1;
     fees[a.id] = ok;
     checks.push({ fingerprint: `fee_schedule:${a.id}`, ok, category: "fee_anomaly", severity: "high", asset: a.id, blocks: true,
-      message: `${a.series} fee schedule changed (type ${s.fee_type}, multiplier ${s.fee_multiplier}); using $0.02 default allowance and blocking signals`,
+      message: `${a.series} fee schedule changed (type ${s.fee_type}, multiplier ${s.fee_multiplier}); net edge unavailable; blocking signals`,
       evidence: { fee_type: s.fee_type, fee_multiplier: s.fee_multiplier, checked_at: iso(now) } });
   });
 

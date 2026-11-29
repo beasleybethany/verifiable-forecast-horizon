@@ -12,7 +12,6 @@ export type Direction = "UP" | "DOWN";
 export type Quality = "HIGH" | "MEDIUM" | "LOW";
 export type Gate = "rules" | "reference" | "closed" | "feed" | "features" | "validation" | "anomaly" | "drift" | "accuracy" | "quotes" | "window" | "edge" | null;
 
-export const DEFAULT_FEE_ALLOWANCE = 0.02;
 export const LIVE_ACCURACY = { window: 100, minSamples: 30, minAccuracy: 0.5 } as const;
 
 export interface MarketInput {
@@ -73,7 +72,7 @@ export interface ForecastResult {
   regimeLiq: string | null;
   yesFee: number | null;
   noFee: number | null;
-  feeSource: "verified schedule" | "default allowance";
+  feeSource: "verified schedule" | "unavailable";
   yesCost: number | null;
   noCost: number | null;
   extraCost: number;
@@ -110,7 +109,7 @@ export function kalshiTakerFee(price: number | null): number | null {
 
 export function feeFor(price: number | null, verified: boolean): number | null {
   if (price == null || !Number.isFinite(price) || price <= 0 || price >= 1) return null;
-  return verified ? kalshiTakerFee(price) : DEFAULT_FEE_ALLOWANCE;
+  return verified === true ? kalshiTakerFee(price) : null;
 }
 
 export function dueMark(start: number, minute: number, now: number, grace = 5000) {
@@ -176,7 +175,7 @@ export function forecast(input: { market: MarketInput | null; config: ForecastCo
   const model = guards.model;
   const base: ForecastResult = {
     pYes: null, pUp: null, pUpCalibrated: null, pUpBaseline: null, features: null, contrib: null, regimeVol: null, regimeLiq: null,
-    yesFee: null, noFee: null, feeSource: guards.feeVerified ? "verified schedule" : "default allowance", yesCost: null, noCost: null,
+    yesFee: null, noFee: null, feeSource: guards.feeVerified === true ? "verified schedule" : "unavailable", yesCost: null, noCost: null,
     extraCost: config.extraCost, edgeYes: null, edgeNo: null, netEdge: null, side: null, signal: "NO SIGNAL", gate: null,
     reason: "Waiting for verified market and feed evidence", quality: quality(live), secondsLeft: 0, inTargetWindow: false,
     modelVersion: BASELINE_VERSION, modelId: null, modelValidated: false,
@@ -230,6 +229,7 @@ export function forecast(input: { market: MarketInput | null; config: ForecastCo
   if (guards.blockingError) return no(scored, "anomaly", `High-severity anomaly open: ${guards.blockingError}`);
   if (guards.driftAlert) return no(scored, "drift", `Drift circuit breaker: ${guards.driftAlert}`);
   if (guards.accuracyBreaker) return no(scored, "accuracy", `Live accuracy breaker: ${guards.accuracyBreaker}`);
+  if (guards.feeVerified !== true) return no(scored, "quotes", "Applicable fee schedule unverified — net edge unavailable");
   if (netEdge == null || side == null) return no(scored, "quotes", "Quotes or fees unavailable — cannot price edge");
   if (netEdge < config.minEdge) return { ...scored, signal: "NO EDGE", gate: "edge", reason: `Net edge ${pct} below ${(config.minEdge * 100).toFixed(1)}% minimum` };
   const where = inTargetWindow ? "inside 3:00–5:30 actionable window" : "preview mode · outside target window";
