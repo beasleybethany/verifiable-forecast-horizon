@@ -1,6 +1,8 @@
 // Server-only Kalshi client. Signs every request with the account's API key (Ed25519, or RSA-PSS / SHA-256)
 // when KALSHI_API_KEY_ID + KALSHI_PRIVATE_KEY are configured; read-only endpoints only.
 
+import { demoCollidesWithProduction } from "./desk/trading-env";
+
 export const KALSHI_HOST = "https://api.elections.kalshi.com";
 export const KALSHI_PREFIX = "/trade-api/v2";
 
@@ -61,8 +63,8 @@ async function importKey(pemRaw: string): Promise<{ key: CryptoKey; alg: "Ed2551
 }
 
 async function signedHeaders(method: string, path: string): Promise<Record<string, string> | null> {
-  const keyId = process.env["KALSHI_API_KEY_ID"];
-  const pem = process.env["KALSHI_PRIVATE_KEY"];
+  const keyId = process.env["KALSHI_API_KEY_ID"] ?? process.env["KALSHI_LIVE_API_KEY_ID"];
+  const pem = process.env["KALSHI_PRIVATE_KEY"] ?? process.env["KALSHI_LIVE_PRIVATE_KEY"];
   if (!keyId || !pem) return null;
   return signWithExplicitKey(method, path, keyId, pem);
 }
@@ -91,6 +93,7 @@ export async function kalshiGet<T>(path: string, opts: { requireAuth?: boolean }
   let headers: Record<string, string> = { Accept: "application/json" };
   let signed = false;
   const state = authCache?.state;
+  // Do not keep signing after a known rejection/invalid key unless the caller requires auth.
   const useAuth = opts.requireAuth || state === undefined || state === "authenticated";
   if (useAuth) {
     try {
@@ -101,8 +104,15 @@ export async function kalshiGet<T>(path: string, opts: { requireAuth?: boolean }
       if (opts.requireAuth) throw new KalshiError("Kalshi private key could not be read", 0);
     }
   }
-  const res = await fetch(url, { headers, signal: AbortSignal.timeout(10000) });
-  if (res.status === 401 && signed && !opts.requireAuth) {
+  let res: Response;
+  try {
+    res = await fetch(url, { headers, signal: AbortSignal.timeout(10000) });
+  } catch {
+    // Network / timeout: fail closed for auth status; do not preserve a prior authenticated cache.
+    if (signed) authCache = { state: "rejected", checkedAt: Date.now() };
+    throw new KalshiError("Kalshi network failure", -1);
+  }
+  if ((res.status === 401 || res.status === 403) && signed && !opts.requireAuth) {
     // Key rejected: fall back to public market data so the desk keeps working, and report it.
     authCache = { state: "rejected", checkedAt: Date.now() };
     const retry = await fetch(url, { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(10000) });
@@ -115,7 +125,9 @@ export async function kalshiGet<T>(path: string, opts: { requireAuth?: boolean }
 
 /** Verifies the configured key against an authenticated read-only endpoint. Cached for 5 minutes. */
 export async function checkKalshiAuth(): Promise<KalshiAuthState> {
-  if (!process.env["KALSHI_API_KEY_ID"] || !process.env["KALSHI_PRIVATE_KEY"]) return "not_configured";
+  const keyId = process.env["KALSHI_API_KEY_ID"] ?? process.env["KALSHI_LIVE_API_KEY_ID"];
+  const pem = process.env["KALSHI_PRIVATE_KEY"] ?? process.env["KALSHI_LIVE_PRIVATE_KEY"];
+  if (!keyId || !pem) return "not_configured";
   if (authCache && Date.now() - authCache.checkedAt < 5 * 60_000) return authCache.state;
   try {
     // Response body (account balance) is intentionally discarded: only the status is exposed.
@@ -123,7 +135,10 @@ export async function checkKalshiAuth(): Promise<KalshiAuthState> {
     authCache = { state: "authenticated", checkedAt: Date.now() };
   } catch (e) {
     const status = e instanceof KalshiError ? e.status : -1;
-    authCache = { state: status === 0 ? "invalid_key" : status === 401 || status === 403 ? "rejected" : (authCache?.state ?? "rejected"), checkedAt: Date.now() };
+    // Fail closed: never retain a prior authenticated state after any check failure.
+    const next: KalshiAuthState =
+      status === 0 ? "invalid_key" : status === 401 || status === 403 ? "rejected" : "rejected";
+    authCache = { state: next, checkedAt: Date.now() };
   }
   return authCache.state;
 }
@@ -143,7 +158,8 @@ export async function readDemoBalance(): Promise<
   const keyId = process.env["KALSHI_DEMO_API_KEY_ID"]?.trim();
   const pem = process.env["KALSHI_DEMO_PRIVATE_KEY"];
   if (!keyId || !pem?.trim()) return { status: "not_configured" };
-  if (keyId === process.env["KALSHI_API_KEY_ID"]?.trim() || pem.replace(/\\n/g, "\n").trim() === process.env["KALSHI_PRIVATE_KEY"]?.replace(/\\n/g, "\n").trim()) return { status: "unavailable" };
+  // Reject when demo material matches any production/live alias (not only the primary pair).
+  if (demoCollidesWithProduction(keyId, pem)) return { status: "unavailable" };
   const path = "/trade-api/v2/portfolio/balance";
   try {
     const auth = await signWithExplicitKey("GET", path, keyId, pem);
