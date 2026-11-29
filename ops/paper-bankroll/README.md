@@ -1,0 +1,9 @@
+# Paper bankroll — first release candidate
+
+This is a pure integer-cent accounting core for simulated research, not a payment account, stored-value wallet, funded brokerage account, order submission module, or actual append-only database. The event replay tests use synthetic fixtures only. No production simulation history is created by the library. Funding/removal entries are virtual, cannot be redeemed, and must never be labelled real funds.
+
+Before integration: authenticated owner-only account storage with unique event IDs, transaction locks, immutable events and no public writes; persist idempotency and atomic append in a database transaction; trusted official settlement verification (the evidence string is a reference, not validation); actual contemporaneous market depth, fee and slippage evidence; stale-feed/ingestion/settlement/validated-model gates; risk caps, kill switch and independent reconciliation. Keep live execution and real-money endpoints absent. This stage does not implement those controls or simulate fills automatically.
+
+Research evaluation proposal: at least 300 distinct settled paper positions across at least 60 days and diverse regimes, positive net performance and conservative uncertainty bounds, calibrated out-of-sample probabilities beating the baseline, no unresolved integrity errors. This is a proposed sample floor, not proof of future profitability. Do not change existing model or edge thresholds.
+
+Payments: do not connect Stripe to this use until written account eligibility and relevant legal review are established. Apple Pay acceptance is not proof of a permitted trading-funding flow or payout entitlement. A later authorized test-only payments project must be isolated from redeemable balances and use verified webhook/account/amount/currency mapping and event plus business-object deduplication. No secret keys in Git or client bundles.

@@ -1,0 +1,250 @@
+import { DeskNavigation } from "@/components/desk/DeskNavigation";
+import { WORKSPACES, type Workspace } from "@/lib/desk/workspaces";
+import { useQueries, useQuery } from "@tanstack/react-query";
+import { useEffect, useMemo, useState } from "react";
+import { ASSETS, getAsset, type AssetId } from "@/lib/desk/assets";
+import { DEFAULT_CONFIG, NO_GUARDS, forecast, hasFreshMarketQuote, type ForecastResult, type LiveInput } from "@/lib/desk/forecast";
+import type { Candle, MarketView } from "@/lib/desk/types";
+import { getCandles } from "@/lib/desk.functions";
+import { getPublicTrackRecords, getPublicDiagnostics } from "@/lib/desk-data.functions";
+import { useBackendStream } from "@/hooks/useBackendStream";
+import { useSpotFeeds, type SpotView } from "@/hooks/useSpotFeeds";
+import { DeskHeader } from "@/components/desk/DeskHeader";
+import { WorkerHeartbeat } from "@/components/desk/WorkerHeartbeat";
+import { OwnerResearchConsole } from "@/components/desk/OwnerResearchConsole";
+import { MinuteSignals } from "@/components/desk/MinuteSignals";
+import { DecisionBanner, IndicatorsCard, MarketSizingCard, TelemetryGrid } from "@/components/desk/Panels";
+import { CandleChart } from "@/components/desk/CandleChart";
+import { ContractsTable } from "@/components/desk/ContractsTable";
+import { AssistantPanel } from "@/components/desk/AssistantPanel";
+import { summarize, TrackRecord, TrackRecordAvailability } from "@/components/desk/TrackRecord";
+import { FooterPanels } from "@/components/desk/FooterPanels";
+import { useSignalNotifier } from "@/hooks/useSignalNotifier";
+import { evaluateForecastPair } from "@/lib/desk/forecast-pair";
+import { HorizonObservatory } from "@/components/desk/HorizonObservatory";
+import { ExperiencePanel } from "@/components/desk/ExperiencePanel";
+import { DEFAULT_PREFERENCES, parsePreferences, researchSummary, type ExperiencePreferences } from "@/lib/desk/experience-preferences";
+
+const CRYPTO = ASSETS.filter((a) => a.kind === "crypto");
+const EMPTY_LIVE: LiveInput = { healthy: false, median: null, feedsLive: 0, spreadPct: null, bars: [] };
+
+function toLive(spot: SpotView | undefined, closed: Candle[] | undefined): LiveInput {
+  if (!spot) return EMPTY_LIVE;
+  return { healthy: spot.healthy, median: spot.median, feedsLive: spot.feedsLive, spreadPct: spot.spreadPct,
+    feedList: spot.sources.map((source) => ({ name: source.source, ageSec: Math.max(0, source.ageMs) / 1000, critical: source.source === "coinbase" || source.source === "kraken" })),
+    bars: closed ?? [] };
+}
+
+export function ResearchDesk({ section }: { section: Exclude<Workspace, "methodology"> }) {
+  const [asset, setAsset] = useState<AssetId>("BTC");
+  const [preferences, setPreferences] = useState<ExperiencePreferences>(DEFAULT_PREFERENCES);
+  const sound = preferences.sound;
+  const changePreferences = (next: ExperiencePreferences) => {
+    setPreferences(next);
+    try { localStorage.setItem("desk.experience.v1", JSON.stringify(next)); } catch { /* Session-only preferences when storage is unavailable. */ }
+  };
+  const [alerts, setAlerts] = useState(false);
+  const [notificationPermission, setNotificationPermission] = useState<NotificationPermission | "unsupported">("default");
+  const [preview, setPreview] = useState(false);
+  const [manual, setManual] = useState("");
+  const [bankroll, setBankroll] = useState("100");
+  const [onlyAsset, setOnlyAsset] = useState(false);
+  const [clearedAt, setClearedAt] = useState<number | null>(null);
+
+  useEffect(() => {
+    const saved = localStorage.getItem("desk.asset");
+    if (saved && ASSETS.some((a) => a.id === saved)) setAsset(saved as AssetId);
+    const c = Number(localStorage.getItem("desk.clearedAt"));
+    if (c > 0) setClearedAt(c);
+    try {
+      const stored = localStorage.getItem("desk.experience.v1");
+      setPreferences(stored ? parsePreferences(stored) : { ...DEFAULT_PREFERENCES, sound: localStorage.getItem("desk.sound") === "1" });
+    } catch { /* Use silent defaults. */ }
+    setAlerts(localStorage.getItem("desk.alerts") === "1");
+    setNotificationPermission(typeof Notification === "undefined" ? "unsupported" : Notification.permission);
+  }, []);
+  const chooseAsset = (a: AssetId) => { setAsset(a); setManual(""); localStorage.setItem("desk.asset", a); };
+
+  const toggleNotifications = async () => {
+    if (alerts) {
+      setAlerts(false);
+      localStorage.setItem("desk.alerts", "0");
+      return;
+    }
+    if (typeof Notification === "undefined") {
+      setNotificationPermission("unsupported");
+      return;
+    }
+    const permission = Notification.permission === "granted" ? "granted" : await Notification.requestPermission();
+    setNotificationPermission(permission);
+    const enabled = permission === "granted";
+    setAlerts(enabled);
+    localStorage.setItem("desk.alerts", enabled ? "1" : "0");
+  };
+
+  const stream = useBackendStream();
+  const markets: MarketView[] = stream.state?.markets ?? [];
+
+  const candleQs = useQueries({
+    queries: CRYPTO.map((a) => ({
+      queryKey: ["candles", a.id],
+      queryFn: () => getCandles({ data: { asset: a.id } }),
+      refetchInterval: 30000,
+      staleTime: 20000,
+    })),
+  });
+  const candleData = candleQs.map((q) => q.data);
+  const candlesByAsset = useMemo(() => {
+    const out: Partial<Record<AssetId, Candle[]>> = {};
+    CRYPTO.forEach((a, i) => { const d = candleData[i]; if (d?.candles.length) out[a.id] = d.candles; });
+    return out;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, candleData);
+
+  const closedByAsset = useMemo(() => {
+    const out: Partial<Record<AssetId, Candle[]>> = {};
+    CRYPTO.forEach((a, i) => { const d = candleData[i]; if (d?.closed.length) out[a.id] = d.closed; });
+    return out;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, candleData);
+  const { views: spots, feeds } = useSpotFeeds(candlesByAsset);
+  const guards = stream.state?.guards ?? {};
+  const now = stream.now;
+  const manualYes = (() => { const n = Number(manual); return manual !== "" && n >= 1 && n <= 99 ? n / 100 : null; })();
+
+  const { forecasts, canonicalForecasts } = useMemo(() => {
+    const forecasts: Partial<Record<AssetId, ForecastResult>> = {};
+    const canonicalForecasts: Partial<Record<AssetId, ForecastResult>> = {};
+    for (const m of markets) {
+      const pair = evaluateForecastPair({
+        market: m, live: toLive(spots[m.asset], closedByAsset[m.asset]),
+        guards: guards[m.asset] ?? NO_GUARDS, now,
+      }, preview, m.asset === asset ? manualYes : null);
+      forecasts[m.asset] = pair.display;
+      canonicalForecasts[m.asset] = pair.canonical;
+    }
+    return { forecasts, canonicalForecasts };
+  }, [markets, spots, closedByAsset, guards, now, preview, manualYes, asset]);
+
+  const cfg = getAsset(asset);
+  const market = markets.find((m) => m.asset === asset);
+  const f = forecasts[asset] ?? forecast({ market: null, config: DEFAULT_CONFIG, live: EMPTY_LIVE, guards: NO_GUARDS, now });
+
+  useSignalNotifier(markets, canonicalForecasts, alerts, sound, preferences.quiet);
+
+  const needsHistory = section === "home" || section === "track-record" || section === "paper-trading-ev";
+  const records = useQuery({
+    enabled: needsHistory,
+    queryKey: ["records"],
+    queryFn: () => getPublicTrackRecords(),
+    refetchInterval: 60000,
+    staleTime: 30000,
+  });
+  const diagnostics = useQuery({
+    enabled: section === "system-health" || section === "evidence-archive",
+    queryKey: ["diagnostics"],
+    queryFn: () => getPublicDiagnostics(),
+    refetchInterval: 30000,
+  });
+
+  const chartCandles = asset in candlesByAsset ? candlesByAsset[asset] ?? [] : [];
+  const chartNote = cfg.kind === "commodity" ? `No spot price feed connected for ${cfg.label}. Kalshi quotes stay live; settlement uses ${cfg.settlementIndex}.` : null;
+
+  const title = WORKSPACES.find(item => item.id === section)!;
+  const current = stream.status === "healthy" && market != null && market.mappingVerified && hasFreshMarketQuote(market.fetchedAt, now) && f.quality !== "LOW" && !preview && manualYes === null;
+  const experience = <ExperiencePanel preferences={preferences} onChange={changePreferences} summary={researchSummary(asset, current ? f.pYes : null, f.modelValidated)} />;
+  const telemetry = <TelemetryGrid asset={cfg} spot={spots[asset]} market={market} now={now} />;
+  const decision = <DecisionBanner f={f} market={market} preview={preview} onPreview={setPreview} />;
+  const sizing = <MarketSizingCard market={market} f={f} manual={manual} onManual={setManual} bankroll={bankroll} onBankroll={setBankroll} />;
+  const history = <TrackRecordAvailability status={records.status} retrying={records.isFetching} onRetry={() => void records.refetch()}>
+    <TrackRecord rows={records.data ?? []} asset={asset} onlyAsset={onlyAsset} onOnlyAsset={setOnlyAsset} clearedAt={clearedAt}
+      onClear={() => { const t = Date.now(); setClearedAt(t); try { localStorage.setItem("desk.clearedAt", String(t)); } catch { /* session only */ } }} />
+  </TrackRecordAvailability>;
+  const summary = section === "home" && records.status === "success" ? summarize(records.data ?? [], now) : null;
+  const model = guards[asset]?.model;
+  return (
+    <div className="horizon-workspace" data-density={preferences.density} data-reduced-motion={preferences.reducedMotion ? "true" : "false"}>
+      <DeskNavigation active={section} />
+      <main id="workspace-main" className="horizon-desk workspace-content">
+        <DeskHeader asset={asset} onAsset={chooseAsset} status={stream.status} auth={stream.state?.kalshiAuth ?? null} sound={sound}
+          onSound={() => changePreferences({ ...preferences, sound: !sound })}
+          notifications={alerts} notificationPermission={notificationPermission} onNotifications={() => void toggleNotifications()} />
+        <header className="workspace-page-heading"><h2>{title.label}</h2><p>{title.description}</p></header>
+        {section === "home" && <>
+          <div className="grid gap-3 lg:grid-cols-2">
+            <HorizonObservatory asset={cfg.label} ticker={market?.ticker} forecast={f} preview={preview || manualYes !== null} current={current} />
+            <div className="grid gap-3 content-start">{decision}{telemetry}<WorkerHeartbeat /></div>
+          </div>
+          <ContractsTable markets={markets} forecasts={canonicalForecasts} now={now} onSelect={chooseAsset} selected={asset} />
+          <section className="desk-card" aria-label="Research history overview">
+            <h3 className="desk-label">Recorded history · all loaded assets</h3>
+            {summary ? <dl className="mt-3 grid gap-3 sm:grid-cols-3 text-sm">
+              <div><dt>Checkpoint accuracy</dt><dd className="text-xl desk-num">{summary.checkpointAccuracy == null ? "—" : (summary.checkpointAccuracy * 100).toFixed(1) + "%"}</dd><p className="text-xs text-muted-foreground">{summary.right}/{summary.scored} scored checkpoints, not trading win rate</p></div>
+              <div><dt>Evaluated windows</dt><dd className="text-xl desk-num">{summary.windows}</dd></div>
+              <div><dt>Recorded missed checkpoints</dt><dd className="text-xl desk-num">{summary.coverage.missed}</dd></div>
+            </dl> : <p role="status" className="mt-2 text-sm text-muted-foreground">{records.isError ? "History unavailable." : "Loading recorded history…"}</p>}
+          </section>
+        </>}
+        {section === "markets" && <>
+          {telemetry}
+          <CandleChart candles={chartCandles} reference={market?.reference ?? null} live={spots[asset]?.median ?? null} decimals={cfg.decimals} note={chartNote} />
+          <IndicatorsCard asset={cfg} spot={spots[asset]} market={market} f={f} />
+          <ContractsTable markets={markets} forecasts={canonicalForecasts} now={now} onSelect={chooseAsset} selected={asset} />
+          <p className="text-xs text-muted-foreground">Gold, silver and WTI are observational only. Continuous order-book depth is not available from this view.</p>
+        </>}
+        {section === "prediction-engine" && <>
+          <HorizonObservatory asset={cfg.label} ticker={market?.ticker} forecast={f} preview={preview || manualYes !== null} current={current} />
+          {decision}
+          <IndicatorsCard asset={cfg} spot={spots[asset]} market={market} f={f} />
+          <section className="desk-card text-sm"><h3 className="desk-label">Decision evidence</h3><dl className="mt-3 grid gap-2 sm:grid-cols-2">
+            <div><dt>Blocking gate</dt><dd>{f.gate ?? "No gate reported"}</dd></div>
+            <div><dt>Model version</dt><dd>{f.modelVersion}</dd></div>
+            <div><dt>Contract quote received</dt><dd>{market?.fetchedAt != null && Number.isFinite(market.fetchedAt) ? new Date(market.fetchedAt).toISOString() : "—"}</dd></div>
+            <div><dt>Measured uncertainty interval</dt><dd>Unavailable</dd></div>
+          </dl></section>
+        </>}
+        {section === "minute-intelligence" && <>
+          <WorkerHeartbeat /><MinuteSignals markets={markets} now={now} />
+          <section className="desk-card"><h3 className="desk-label">Canonical checkpoint schedule</h3><div className="workspace-timeline">{[0,3,6,9,12,15].map(minute => <div key={minute}><strong>{minute}m</strong><span>{minute === 0 ? "Open" : minute === 15 ? "Close" : "Scheduled"}</span></div>)}</div><p className="text-xs text-muted-foreground">Schedule only, not evidence of capture. Closing estimates are separate from checkpoint accuracy.</p></section>
+        </>}
+        {section === "track-record" && history}
+        {section === "research-laboratory" && <section className="desk-card space-y-3 text-sm">
+          <h3 className="desk-label">Current model evidence · {cfg.label}</h3>
+          <dl className="grid gap-3 sm:grid-cols-2">
+            <div><dt>Production model reported</dt><dd>{model?.version ?? "Unavailable"}</dd></div>
+            <div><dt>Validation status</dt><dd>{f.modelValidated && current ? "Marked validated by current guards" : "Not established by current evidence"}</dd></div>
+            <div><dt>Stored model Brier score</dt><dd>{current && model?.brier != null && Number.isFinite(model.brier) ? model.brier.toFixed(4) : "—"}</dd></div>
+            <div><dt>Baseline</dt><dd>Gaussian reference estimate</dd></div>
+          </dl><p className="text-muted-foreground">{guards[asset]?.modelNote ?? "Model status unavailable."}</p>
+          <p className="text-muted-foreground">Full fold results, calibration bins, uncertainty intervals and challenger comparisons are not available on this page yet. No simulated validation results are shown.</p>
+        </section>}
+        {section === "paper-trading-ev" && <>
+          <p className="desk-card text-sm">Hypothetical research inputs are separate from recorded positions. No orders, balances or funds are accessed.</p>
+          {decision}{sizing}{history}
+        </>}
+        {section === "evidence-archive" && <section className="desk-card">
+          <h3 className="desk-label">Recent public settlement evidence</h3>
+          {diagnostics.status !== "success" ? <p role="status" className="mt-2 text-sm">{diagnostics.isError ? "Settlement evidence unavailable." : "Loading settlement evidence…"}</p> :
+          diagnostics.data.audits.length === 0 ? <p className="mt-2 text-sm">No public settlement evidence returned.</p> :
+          <div className="overflow-x-auto"><table className="desk-table w-full"><thead><tr><th>Contract</th><th>Received (UTC)</th><th>Result</th><th>Rules hash</th><th>Source</th></tr></thead><tbody>{diagnostics.data.audits.map(a => <tr key={a.id}><td>{a.ticker}</td><td>{a.received_at}</td><td>{a.result ?? "—"}</td><td>{a.rules_sha256 ?? "—"}</td><td>{a.source_url ? <a className="underline" href={a.source_url} rel="noreferrer" target="_blank">Official source</a> : "—"}</td></tr>)}</tbody></table></div>}
+          <p className="mt-3 text-xs text-muted-foreground">Limited to the latest public audit records. Raw infrastructure and private data remain restricted.</p>
+        </section>}
+        {section === "system-health" && <>
+          <WorkerHeartbeat />
+          <FooterPanels state={stream.state} spot={spots[asset]} feeds={feeds} clockOffset={stream.clockOffset} retry={stream.retry} lastError={stream.lastError}
+            incidents={diagnostics.data?.incidents ?? []} audits={diagnostics.data?.audits ?? []} diagnosticsUnavailable={diagnostics.isError} />
+        </>}
+        {section === "ai-research-assistant" && <AssistantPanel />}
+        {section === "alerts-notifications" && <>
+          <section className="desk-card space-y-3 text-sm"><h3 className="desk-label">Delivery preferences</h3>
+            <p>Browser permission: {notificationPermission}. Browser alerts require an open desk. Telegram delivery has not been verified by this page.</p>
+            <button type="button" className="min-h-11 rounded border border-border px-3" disabled={notificationPermission === "unsupported" || notificationPermission === "denied"} onClick={() => void toggleNotifications()}>{alerts ? "Disable browser alerts" : "Enable browser alerts"}</button>
+            <a className="ml-3 inline-block underline" href="https://t.me/Kalshiresearchedgebot" target="_blank" rel="noreferrer">Open Telegram bot</a>
+          </section>{experience}
+        </>}
+        {section === "settings" && experience}
+        {section === "owner-administration" && <OwnerResearchConsole />}
+      </main>
+    </div>
+  );
+}

@@ -64,6 +64,10 @@ async function signedHeaders(method: string, path: string): Promise<Record<strin
   const keyId = process.env["KALSHI_API_KEY_ID"];
   const pem = process.env["KALSHI_PRIVATE_KEY"];
   if (!keyId || !pem) return null;
+  return signWithExplicitKey(method, path, keyId, pem);
+}
+
+async function signWithExplicitKey(method: string, path: string, keyId: string, pem: string): Promise<Record<string, string>> {
   const { key, alg } = await importKey(pem);
   const ts = String(Date.now());
   const msg = new TextEncoder().encode(ts + method.toUpperCase() + path.split("?")[0]);
@@ -127,4 +131,35 @@ export async function checkKalshiAuth(): Promise<KalshiAuthState> {
 export async function sha256Hex(text: string): Promise<string> {
   const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
   return Array.from(new Uint8Array(d)).map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+/** Fixed, read-only demo balance path. Not a production order client.
+ * Server-only; no public RPC or UI is connected to this function.
+ */
+export async function readDemoBalance(): Promise<
+  { status: "unavailable" | "not_configured" | "rate_limited" } |
+  { status: "available"; balanceCents: number; portfolioValueCents: number; updatedTimestamp: number }
+> {
+  const keyId = process.env["KALSHI_DEMO_API_KEY_ID"]?.trim();
+  const pem = process.env["KALSHI_DEMO_PRIVATE_KEY"];
+  if (!keyId || !pem?.trim()) return { status: "not_configured" };
+  if (keyId === process.env["KALSHI_API_KEY_ID"]?.trim() || pem.replace(/\\n/g, "\n").trim() === process.env["KALSHI_PRIVATE_KEY"]?.replace(/\\n/g, "\n").trim()) return { status: "unavailable" };
+  const path = "/trade-api/v2/portfolio/balance";
+  try {
+    const auth = await signWithExplicitKey("GET", path, keyId, pem);
+    const response = await fetch("https://external-api.demo.kalshi.co" + path, {
+      method: "GET", headers: { Accept: "application/json", ...auth },
+      redirect: "error", cache: "no-store", signal: AbortSignal.timeout(10_000),
+    });
+    if (response.status === 429) return { status: "rate_limited" };
+    if (!response.ok) return { status: "unavailable" };
+    const data: unknown = await response.json();
+    if (!data || typeof data !== "object") return { status: "unavailable" };
+    const d = data as Record<string, unknown>;
+    const valid = (v: unknown): v is number => typeof v === "number" && Number.isSafeInteger(v) && v >= 0;
+    if (!valid(d["balance"]) || !valid(d["portfolio_value"]) || !valid(d["updated_ts"]) || d["updated_ts"] === 0) return { status: "unavailable" };
+    return { status: "available", balanceCents: d["balance"], portfolioValueCents: d["portfolio_value"], updatedTimestamp: d["updated_ts"] };
+  } catch {
+    return { status: "unavailable" };
+  }
 }

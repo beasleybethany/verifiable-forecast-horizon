@@ -1,7 +1,7 @@
 // Pure, deterministic decision engine. No I/O, no clock reads: `now` is an input.
 // Shared by the live browser view and the server checkpoint recorder so both apply identical gates.
-import { buildFeatures, normCdf, type Bar, type Features } from "./features";
-import { contributions, predict, regimeOf, type ModelParams } from "./model";
+import { buildFeatures, FEATURE_NAMES, normCdf, type Bar, type Features } from "./features";
+import { contributions, isUsableModelParams, predict, regimeOf, type ModelParams } from "./model";
 
 export { normCdf };
 export const BASELINE_VERSION = "baseline-gauss";
@@ -173,7 +173,8 @@ function fmtSec(s: number) {
 
 export function forecast(input: { market: MarketInput | null; config: ForecastConfig; live: LiveInput; guards: Guards; now: number }): ForecastResult {
   const { market, config, live, guards, now } = input;
-  const model = guards.model;
+  const storedModel = guards.model;
+  const model = storedModel && isUsableModelParams(storedModel.params, FEATURE_NAMES.length) ? storedModel : null;
   const base: ForecastResult = {
     pYes: null, pUp: null, pUpCalibrated: null, pUpBaseline: null, features: null, contrib: null, regimeVol: null, regimeLiq: null,
     yesFee: null, noFee: null, feeSource: guards.feeVerified ? "verified schedule" : "default allowance", yesCost: null, noCost: null,
@@ -190,6 +191,7 @@ export function forecast(input: { market: MarketInput | null; config: ForecastCo
   if (!market.mappingVerified || !market.yesDirection) return no(out, "rules", "Contract rules SHA-256 / YES mapping unverified");
   if (market.reference == null || !Number.isFinite(market.reference)) return no(out, "reference", "Official window strike not published yet");
   if (secondsLeft <= 0) return no(out, "closed", "Window closed — awaiting official settlement");
+  if (storedModel && !model) return no(out, "validation", "Stored model incomplete or incompatible — awaiting retrain");
   if (!live.healthy || live.median == null) return no(out, "feed", "Spot feed stale or incomplete");
   if (out.quality === "LOW") return no(out, "feed", "Data quality LOW — critical feed stale or too few feeds");
 
@@ -197,9 +199,14 @@ export function forecast(input: { market: MarketInput | null; config: ForecastCo
   if (!fr.ok) return no(out, "features", `Feature data incomplete: ${fr.reason}`);
   const f = fr.f;
   const pUpBaseline = f.baseP;
-  // A stored model trained on a different feature set cannot score these features; fall back to baseline.
-  const fits = !!model && [model.params.mean, model.params.std, model.params.w].every((a) => Array.isArray(a) && a.length === f.x.length);
-  const pUpCalibrated = model && fits ? predict(model.params, f.x) : null;
+  if (model && !isUsableModelParams(model.params, f.x.length)) {
+    return no({ ...out, modelValidated: false }, "validation", "Stored model does not match current features — awaiting retrain");
+  }
+  const pUpCalibrated = model ? predict(model.params, f.x) : null;
+  const contrib = model ? contributions(model.params, f.x) : null;
+  if (model && (!Number.isFinite(pUpCalibrated) || !contrib?.every(Number.isFinite))) {
+    return no({ ...out, modelValidated: false }, "validation", "Stored model produced invalid scores — awaiting retrain");
+  }
   const pUp = Math.min(0.99, Math.max(0.01, pUpCalibrated ?? pUpBaseline));
   const pYes = market.yesDirection === "UP" ? pUp : 1 - pUp;
   const reg = regimeOf(model?.params ?? null, f.sigma, f.vol30);
@@ -216,19 +223,19 @@ export function forecast(input: { market: MarketInput | null; config: ForecastCo
   else if (edgeNo != null) { side = "NO"; netEdge = edgeNo; }
 
   const scored: ForecastResult = {
-    ...out, pYes, pUp, pUpCalibrated, pUpBaseline, features: f, contrib: model && fits ? contributions(model.params, f.x) : null,
+    ...out, pYes, pUp, pUpCalibrated, pUpBaseline, features: f, contrib,
     regimeVol: reg.vol, regimeLiq: reg.liq, yesFee, noFee, yesCost, noCost, edgeYes, edgeNo, netEdge, side,
   };
   const pct = netEdge == null ? "n/a" : `${netEdge >= 0 ? "+" : ""}${(netEdge * 100).toFixed(1)}%`;
 
   if (!inTargetWindow && !config.previewMode) return no(scored, "window", `Outside 3:00–5:30 actionable window (${fmtSec(secondsLeft)} left) · best net edge ${pct}`);
-  if (model && !fits) return no(scored, "validation", "Stored model does not match current features — awaiting retrain");
   if (!model || !scored.modelValidated) return no(scored, "validation", `No walk-forward validated model · ${guards.modelNote}`);
   if (guards.blockingError) return no(scored, "anomaly", `High-severity anomaly open: ${guards.blockingError}`);
   if (guards.driftAlert) return no(scored, "drift", `Drift circuit breaker: ${guards.driftAlert}`);
   if (guards.accuracyBreaker) return no(scored, "accuracy", `Live accuracy breaker: ${guards.accuracyBreaker}`);
   if (netEdge == null || side == null) return no(scored, "quotes", "Quotes or fees unavailable — cannot price edge");
-  if (netEdge < config.minEdge) return { ...scored, signal: "NO EDGE", gate: "edge", reason: `Net edge ${pct} below ${(config.minEdge * 100).toFixed(1)}% minimum` };
+  // Avoid rejecting a mathematically exact threshold edge due to binary floating-point subtraction.
+  if (netEdge + Number.EPSILON < config.minEdge) return { ...scored, signal: "NO EDGE", gate: "edge", reason: `Net edge ${pct} below ${(config.minEdge * 100).toFixed(1)}% minimum` };
   const where = inTargetWindow ? "inside 3:00–5:30 actionable window" : "preview mode · outside target window";
   return { ...scored, signal: side === "YES" ? "ENTER YES" : "ENTER NO", gate: null, reason: `Net edge ${pct} ${where}` };
 }

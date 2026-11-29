@@ -6,9 +6,11 @@ import { buildPost, type PostRow } from "./explain";
 import { kalshiGet } from "../kalshi.server";
 import { num, rulesHash, type RawMarket } from "./markets.server";
 import { fmtEt } from "./format";
+import { isStrikeTie } from "./settlement-tie";
 import { asJson, iso, type Admin, type Check } from "./server/admin";
+import { settlementProvenanceIssue } from "./settlement-provenance";
 
-const COLS = "id, ticker, asset, minute, missed, signal, gate, reason, direction, side, entry_price, fees, would_side, would_edge, p_up_calibrated, p_up_baseline, yes_ask, no_ask, spot, features, regime_vol, regime_liq, model_version, window_end";
+const COLS = "id, ticker, asset, minute, missed, signal, gate, reason, direction, side, entry_price, fees, would_side, would_edge, p_up_calibrated, p_up_baseline, yes_ask, no_ask, spot, features, regime_vol, regime_liq, model_version, window_start, window_end, rules_sha256, reference";
 
 export async function settlePending(admin: Admin, now: number): Promise<{ settled: number; posts: number; checks: Check[] }> {
   const checks: Check[] = [];
@@ -34,6 +36,15 @@ export async function settlePending(admin: Admin, now: number): Promise<{ settle
     const sv = num(m.settlement_value_dollars);
     const expVal = num(m.expiration_value);
     const strike = num(m.floor_strike);
+    // An index that lands on the strike within quoted precision cannot be resolved
+    // to a side from this evidence. Report it, leave the window ungraded, and never
+    // let it block alerting: it is a construction limit, not a data contradiction.
+    if (isStrikeTie(expVal, strike)) {
+      checks.push({ fingerprint: `settlement_tie:${asset.id}`, ok: false, category: "settlement_tie", severity: "low", asset: asset.id, blocks: false,
+        message: `${m.ticker}: index ${expVal} ties strike ${strike} within the tie band; window left ungraded`,
+        evidence: { ticker: m.ticker, result, expiration_value: expVal, strike }, repair: "None: the window is indeterminate by construction" });
+      continue;
+    }
     const valueOk = sv == null || sv === (result === "YES" ? 1 : 0);
     const indexOk = expVal == null || strike == null || (v.yesDirection === "UP" ? expVal >= strike : expVal < strike) === (result === "YES");
     checks.push({ fingerprint: `settlement_consistency:${asset.id}`, ok: valueOk && indexOk, category: "settlement_mismatch", severity: "high", asset: asset.id, blocks: true,
@@ -42,9 +53,16 @@ export async function settlePending(admin: Admin, now: number): Promise<{ settle
     if (!valueOk || !indexOk) continue; // never grade on contradictory evidence
     const dir: Direction = result === "YES" ? v.yesDirection : v.yesDirection === "UP" ? "DOWN" : "UP";
     const sha = await rulesHash(m);
+    const rows = pending.filter((p) => p.ticker === m.ticker).filter((p) => {
+      const issue = settlementProvenanceIssue(p, { ticker: m.ticker, asset: asset.id, rulesHash: sha, strike, openTime: m.open_time, closeTime: m.close_time });
+      checks.push({ fingerprint: `settlement_provenance:${p.id}`, ok: issue === null, category: "settlement_provenance", severity: "high", asset: asset.id, blocks: true,
+        message: issue ?? "Captured contract identity, rules, reference and window match finalized market", evidence: { ticker: p.ticker, record_id: p.id },
+        repair: issue ? "Review captured and official evidence; never rewrite capture history to force a match" : null });
+      return issue === null;
+    });
+    if (!rows.length) continue;
     audits.push({ ticker: m.ticker, source_url: `${r.url.split("?")[0]}/${m.ticker}`, result, rules_sha256: sha, response: asJson(m) });
     windows.push({ ticker: m.ticker, asset: asset.id, series: asset.series, open_time: m.open_time, close_time: m.close_time, strike, result: m.result, expiration_value: expVal, yes_direction: v.yesDirection, rules_sha256: sha });
-    const rows = pending.filter((p) => p.ticker === m.ticker);
     const postRows: PostRow[] = [];
     for (const p of rows) {
       const outcome = classifyOutcome(p, result, dir, rows);

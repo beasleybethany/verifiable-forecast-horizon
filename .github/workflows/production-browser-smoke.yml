@@ -1,0 +1,21 @@
+name: Production browser smoke
+on:
+  push:
+    branches: [auto/production-mobile-smoke]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  browser-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: google-chrome --version
+      - name: Check desktop and mobile research desk
+        run: node ops/smoke/production_browser_probe.mjs

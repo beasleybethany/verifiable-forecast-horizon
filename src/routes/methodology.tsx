@@ -1,4 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { DeskNavigation } from "@/components/desk/DeskNavigation";
 
 export const Route = createFileRoute("/methodology")({
   head: () => ({
@@ -18,7 +19,8 @@ export const Route = createFileRoute("/methodology")({
 
 function MethodologyPage() {
   return (
-    <main className="mx-auto w-full max-w-4xl space-y-8 px-4 py-8 sm:px-6">
+    <div className="horizon-workspace"><DeskNavigation active="methodology" />
+    <main className="horizon-desk workspace-content mx-auto w-full max-w-4xl space-y-4">
       <header className="space-y-3 border-b border-border pb-6">
         <Link to="/" className="text-sm text-muted-foreground hover:text-foreground">← Back to research desk</Link>
         <p className="text-xs font-semibold uppercase tracking-[0.18em] text-muted-foreground">Research notes · Versioned methodology</p>
@@ -86,6 +88,6 @@ function MethodologyPage() {
         </p>
         <Link to="/" className="inline-flex text-sm font-medium text-foreground underline underline-offset-4">Return to the live research desk</Link>
       </section>
-    </main>
+    </main></div>
   );
 }

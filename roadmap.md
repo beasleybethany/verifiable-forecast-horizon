@@ -1,5 +1,8 @@
 # Roadmap — Kalshi Edge Quant Desk (expanded spec)
 
+- [x] Switch the research assistant to Lovable AI, remove provider-key routing, and verify a real preview answer.
+- [ ] Delete `GEMINI_API_KEY`: the secret-deletion action was declined, so the key remains stored but unused.
+
 - [ ] Rename to "Kalshi Edge Quant Desk", new subtitle, 4 top tabs (Live Terminal, Self-Improvement & Audit, Education & Post-Mortems, Research Reviews)
 - [ ] Checkpoints at 3,5,6,7,9,11,12,13m; phases incl. Sample Checkpoints; Coinbase clock sync
 - [ ] Features (sigma, mom3, mom5, RSI14, ema_gap, volratio, rem, z) + Gaussian baseline Φ(z)
@@ -14,3 +17,7 @@
 - [x] Dashboard-active browser notifications: permission control, service-worker display, deduplicated new ENTER YES/NO alerts across assets, and optional alert tone. Not true push delivery after the dashboard is closed; paper-trade-change alerts are not implemented.
 - [x] Server-side Telegram signal dispatcher: server-recomputed, validated ENTER signals only; persistent deduplication, private delivery ledger, and bounded retries. Requires fresh rotated Telegram secrets and a valid personal chat ID.
 - [ ] True 24/7 alerts while the dashboard is closed: independent scheduled worker plus Web Push/VAPID subscription and delivery infrastructure.
+- [ ] Stripe enablement: waits on the user's go-ahead. Built-in Stripe needs a paid plan; bring-your-own-keys works on Free. Nothing was enabled or changed.
+- [ ] Publish the desk so the once-a-minute scheduled runs get the ingest/settle fixes; then watch several runs for fresh prices and no blocking settlement alarms.
+- [ ] Price history is stale on the live site (newest stored candle ~105 min old; Coinbase historical requests keep being deferred, candlesFetched 0). Recent candles must win over history backfill until candles are current.
+- [ ] No model exists yet: `models` is empty and training skips with "Insufficient history: 371/600 samples, 93/60 windows". Until a walk-forward validated model exists, every minute shows "Model not validated", so no ENTER signal and no Telegram alert can ever fire. The newest training run also reports ok=false.

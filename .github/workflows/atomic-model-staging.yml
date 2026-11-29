@@ -1,0 +1,41 @@
+name: Atomic model persistence staging
+on:
+  push:
+    branches: [auto/atomic-model-evidence]
+  pull_request:
+    branches: [main]
+    paths: ['ops/database/atomic-model*', '.github/workflows/atomic-model-staging.yml']
+permissions:
+  contents: read
+jobs:
+  postgres-regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    services:
+      postgres:
+        image: postgres:15
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: forecast_ci
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres -d forecast_ci"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      PGPASSWORD: postgres
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Apply schema and staging RPC to disposable database
+        run: |
+          set -eu
+          psql -h 127.0.0.1 -U postgres -d forecast_ci -v ON_ERROR_STOP=1 -c "CREATE ROLE anon; CREATE ROLE authenticated; CREATE ROLE service_role BYPASSRLS;"
+          for file in drizzle/migrations/*.sql ops/database/atomic-model-promotion.sql; do
+            psql -h 127.0.0.1 -U postgres -d forecast_ci -v ON_ERROR_STOP=1 -f "$file"
+          done
+      - name: Verify permissions, promotion and rollback
+        run: psql -h 127.0.0.1 -U postgres -d forecast_ci -v ON_ERROR_STOP=1 -f ops/database/atomic-model-promotion.test.sql

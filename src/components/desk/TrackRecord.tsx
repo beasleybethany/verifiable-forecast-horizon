@@ -1,17 +1,17 @@
-import { useMemo } from "react";
-import type { Tables } from "@/integrations/supabase/types";
+import { useMemo, type ReactNode } from "react";
+import type { PublicRecord } from "@/lib/desk/public-research";
 import { fmtEt } from "@/lib/desk/format";
 import { cn } from "@/lib/utils";
 import { MARKS } from "@/lib/desk/forecast";
 
-export type RecordRow = Tables<"records">;
+export type RecordRow = PublicRecord;
 
 function pUp(r: RecordRow): number | null {
   const inp = r.inputs as { pUp?: number } | null;
   return typeof inp?.pUp === "number" ? inp.pUp : null;
 }
 
-export function summarize(rows: RecordRow[]) {
+export function summarize(rows: RecordRow[], asOf = Date.now()) {
   // The accuracy denominator is unique, resolved prediction checkpoints—not paper rows,
   // missed captures, pending settlements, or duplicate records for the same mark.
   const settled = rows.filter((r) =>
@@ -22,15 +22,45 @@ export function summarize(rows: RecordRow[]) {
     (r.direction === "UP" || r.direction === "DOWN") &&
     (r.official_direction === "UP" || r.official_direction === "DOWN"),
   );
+  const windowKey = (row: RecordRow) => `${row.ticker}:${row.window_start}`;
   const checkpoints = new Map<string, RecordRow>();
   for (const row of settled) {
-    const key = `${row.ticker}:${row.minute}`;
+    const key = `${windowKey(row)}:${row.minute}`;
     const previous = checkpoints.get(key);
     if (!previous || Date.parse(row.captured_at) > Date.parse(previous.captured_at)) checkpoints.set(key, row);
   }
   const scored = [...checkpoints.values()];
+  // Coverage is based on the same canonical mark identity as accuracy. Missing
+  // slots in recorded, closed windows are NOT evidence of a missed capture.
+  const canonical = rows.filter(r => r.kind === "prediction" && MARKS.includes(r.minute as (typeof MARKS)[number]));
+  const recorded = new Map<string, RecordRow>();
+  for (const r of canonical) {
+    const key = `${windowKey(r)}:${r.minute}`;
+    const previous = recorded.get(key);
+    if (!previous || Date.parse(r.captured_at) > Date.parse(previous.captured_at)) recorded.set(key, r);
+  }
+  const recordedWindows = new Map<string, { end: number; marks: number }>();
+  let missed = 0;
+  for (const [key,r] of recorded) {
+    if (!checkpoints.has(key) && r.missed) missed++;
+    const w = windowKey(r);
+    const prior = recordedWindows.get(w);
+    const end = Date.parse(r.window_end);
+    recordedWindows.set(w, { end: prior ? Math.max(prior.end,end) : end, marks: (prior?.marks ?? 0)+1 });
+  }
+  const closed = [...recordedWindows.values()].filter(w => Number.isFinite(w.end) && w.end <= asOf);
+  const coverage = {
+    recorded: recorded.size,
+    recordedWindows: recordedWindows.size,
+    missed,
+    otherUnscored: recorded.size - scored.length - missed,
+    closedWindows: closed.length,
+    completeClosedWindows: closed.filter(w => w.marks === MARKS.length).length,
+    absentClosedSlots: closed.reduce((n,w) => n + MARKS.length - w.marks,0),
+    duplicateRows: canonical.length - recorded.size,
+  };
   const right = scored.filter((r) => r.direction === r.official_direction).length;
-  const windows = new Set(scored.map((r) => r.ticker)).size;
+  const windows = new Set(scored.map(windowKey)).size;
   // A paper trade exists only when the checkpoint actually recorded an ENTER
   // signal and a complete position (side, entry price and fees). The settlement
   // writer only computes net_pnl for that complete position; mirror that contract
@@ -52,7 +82,7 @@ export function summarize(rows: RecordRow[]) {
   // duplicate captures must not inflate trade count, win rate, or aggregate PnL.
   const latestTrades = new Map<string, RecordRow>();
   for (const row of eligibleTradeRows) {
-    const key = `${row.ticker}:${row.minute}`;
+    const key = `${windowKey(row)}:${row.minute}`;
     const previous = latestTrades.get(key);
     if (!previous || Date.parse(row.captured_at) > Date.parse(previous.captured_at)) latestTrades.set(key, row);
   }
@@ -61,6 +91,7 @@ export function summarize(rows: RecordRow[]) {
   const tradeWins = tradeRows.filter((r) => r.net_pnl! > 0).length;
   const paper = tradeRows.reduce((sum, r) => sum + r.net_pnl!, 0);
   return {
+    coverage,
     scored: scored.length,
     right,
     checkpointAccuracy: scored.length ? right / scored.length : null,
@@ -81,6 +112,31 @@ function toCsv(rows: RecordRow[]) {
       .join(",");
   });
   return [head.join(","), ...lines].join("\n");
+}
+
+/** Do not render an empty or cached summary as a successful history response. */
+export function TrackRecordAvailability({ status, retrying, onRetry, children }: {
+  status: "pending" | "error" | "success";
+  retrying: boolean;
+  onRetry: () => void;
+  children: ReactNode;
+}) {
+  if (status === "success") return <>{children}</>;
+  return (
+    <section className="desk-card">
+      <div className="desk-label">Track record &amp; prediction log</div>
+      {status === "pending" ? (
+        <p role="status" className="mt-2 text-sm text-muted-foreground">Loading prediction history…</p>
+      ) : (
+        <>
+          <p role="alert" className="mt-2 text-sm text-wa">Prediction history unavailable. No statistics or CSV can be verified until the history loads successfully.</p>
+          <button type="button" disabled={retrying} onClick={onRetry} className="mt-2 rounded-md border border-border px-2 py-1 text-xs hover:bg-secondary disabled:opacity-50">
+            {retrying ? "Retrying…" : "Retry history"}
+          </button>
+        </>
+      )}
+    </section>
+  );
 }
 
 export function TrackRecord({ rows, asset, onlyAsset, onOnlyAsset, onClear, clearedAt }: {
@@ -117,6 +173,11 @@ export function TrackRecord({ rows, asset, onlyAsset, onOnlyAsset, onClear, clea
         <dl className="desk-num mt-2 space-y-2 text-sm">
           <div className="flex justify-between"><dt className="text-muted-foreground">Checkpoint accuracy</dt><dd>{s.checkpointAccuracy == null ? "—" : `${(s.checkpointAccuracy * 100).toFixed(1)}%`} <span className="text-xs text-muted-foreground">({s.right}/{s.scored} checkpoints)</span></dd></div>
           <div className="flex justify-between"><dt className="text-muted-foreground">Windows evaluated</dt><dd>{s.windows}</dd></div>
+          <div className="flex justify-between"><dt className="text-muted-foreground">Recorded checkpoints</dt><dd>{s.coverage.recorded}</dd></div>
+          <div className="flex justify-between"><dt className="text-muted-foreground">Recorded missed checkpoints</dt><dd>{s.coverage.missed}</dd></div>
+          <div className="flex justify-between"><dt className="text-muted-foreground">Other unscored checkpoints</dt><dd>{s.coverage.otherUnscored}</dd></div>
+          {!clearedAt && <div className="flex justify-between"><dt className="text-muted-foreground">Complete closed windows</dt><dd>{s.coverage.completeClosedWindows}/{s.coverage.closedWindows}</dd></div>}
+          {!clearedAt && <div className="flex justify-between"><dt className="text-muted-foreground">Absent slots in recorded closed windows</dt><dd>{s.coverage.absentClosedSlots}</dd></div>}
           <div className="flex justify-between"><dt className="text-muted-foreground">Paper trade win rate</dt><dd>{s.tradeWinRate == null ? "—" : `${(s.tradeWinRate * 100).toFixed(1)}%`} <span className="text-xs text-muted-foreground">({s.tradeWins}/{s.trades})</span></dd></div>
           <div className="flex justify-between"><dt className="text-muted-foreground">Paper trades</dt><dd>{s.trades}</dd></div>
           <div className="flex justify-between">
@@ -125,7 +186,7 @@ export function TrackRecord({ rows, asset, onlyAsset, onOnlyAsset, onClear, clea
           </div>
         </dl>
         <p className="mt-3 text-[11px] leading-relaxed text-muted-foreground">
-          Checkpoint accuracy is the share of unique, settled prediction checkpoints with the correct direction; it is not a trading win rate. Paper-trade win rate counts only officially settled rows with recorded paper PnL. Paper PnL counts BUY signals, 1 contract at the ask plus fees.
+          Checkpoint accuracy is the share of unique, settled prediction checkpoints with the correct direction; it is not a trading win rate. Evaluated windows have at least one scored mark. Recorded missed marks are distinct from absent rows. Coverage is limited to windows present in the loaded, filtered history; windows with no records cannot be counted here. Paper-trade win rate counts only officially settled rows with recorded paper PnL. Paper PnL counts BUY signals, 1 contract at the ask plus fees.
         </p>
         {s.trades === 0 && (
           <p className="mt-2 rounded border border-border bg-secondary/40 px-2 py-1.5 text-[11px] leading-relaxed text-muted-foreground">
