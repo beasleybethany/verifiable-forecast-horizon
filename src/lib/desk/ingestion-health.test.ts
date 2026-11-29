@@ -9,6 +9,15 @@ const success={provider:"coinbase" as const,asset:"BTC",status:"succeeded" as co
 const deferred={provider:"coinbase" as const,asset:"ETH",status:"deferred" as const,rows:0};
 
 describe("ingestion evidence",()=>{
+  it("requires stored candle timestamps to identify complete UTC minutes", () => {
+    for (const invalid of [now, now - 30_000, now - 90_000]) {
+      const stored = { ...fresh, ETH: { max: new Date(invalid).toISOString() } };
+      const health = ingestionHealth(assets, [success], stored, now);
+      expect(health.healthy).toBe(false);
+      expect(health.data.find(row => row.asset === "ETH")?.status).toBe("unavailable");
+    }
+    expect(ingestionHealth(assets, [success], fresh, now).healthy).toBe(true);
+  });
   it("distinguishes actual successes, failures and deferrals, even with zero rows",()=>{
     expect(requestOutcome({kind:"cb",asset:"BTC"},{status:"fulfilled",value:0})).toEqual({provider:"coinbase",asset:"BTC",status:"succeeded",rows:0});
     expect(requestOutcome({kind:"cb",asset:"ETH"},{status:"rejected",reason:new Error(CB_DEFERRED_AFTER_429)})).toMatchObject({status:"deferred",rows:0});
