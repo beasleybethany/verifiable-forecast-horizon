@@ -65,7 +65,7 @@ async function importKey(pemRaw: string): Promise<{ key: CryptoKey; alg: "Ed2551
 async function signedHeaders(method: string, path: string): Promise<Record<string, string> | null> {
   const keyId = process.env["KALSHI_API_KEY_ID"] ?? process.env["KALSHI_LIVE_API_KEY_ID"];
   const pem = process.env["KALSHI_PRIVATE_KEY"] ?? process.env["KALSHI_LIVE_PRIVATE_KEY"];
-  if (!keyId || !pem) return null;
+  if (!keyId?.trim() || !pem?.trim()) return null;
   return signWithExplicitKey(method, path, keyId, pem);
 }
 
@@ -104,9 +104,10 @@ export async function kalshiGet<T>(path: string, opts: { requireAuth?: boolean }
       if (opts.requireAuth) throw new KalshiError("Kalshi private key could not be read", 0);
     }
   }
+  if (opts.requireAuth && !signed) throw new KalshiError("Kalshi authentication is not configured", 0);
   let res: Response;
   try {
-    res = await fetch(url, { headers, signal: AbortSignal.timeout(10000) });
+    res = await fetch(url, { method: "GET", headers, redirect: "error", cache: "no-store", signal: AbortSignal.timeout(10000) });
   } catch {
     // Network / timeout: fail closed for auth status; do not preserve a prior authenticated cache.
     if (signed) authCache = { state: "rejected", checkedAt: Date.now() };
@@ -115,7 +116,7 @@ export async function kalshiGet<T>(path: string, opts: { requireAuth?: boolean }
   if ((res.status === 401 || res.status === 403) && signed && !opts.requireAuth) {
     // Key rejected: fall back to public market data so the desk keeps working, and report it.
     authCache = { state: "rejected", checkedAt: Date.now() };
-    const retry = await fetch(url, { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(10000) });
+    const retry = await fetch(url, { method: "GET", headers: { Accept: "application/json" }, redirect: "error", cache: "no-store", signal: AbortSignal.timeout(10000) });
     if (!retry.ok) throw new KalshiError(`Kalshi HTTP ${retry.status}`, retry.status);
     return { body: (await retry.json()) as T, url, signed: false };
   }
@@ -127,7 +128,7 @@ export async function kalshiGet<T>(path: string, opts: { requireAuth?: boolean }
 export async function checkKalshiAuth(): Promise<KalshiAuthState> {
   const keyId = process.env["KALSHI_API_KEY_ID"] ?? process.env["KALSHI_LIVE_API_KEY_ID"];
   const pem = process.env["KALSHI_PRIVATE_KEY"] ?? process.env["KALSHI_LIVE_PRIVATE_KEY"];
-  if (!keyId || !pem) return "not_configured";
+  if (!keyId?.trim() || !pem?.trim()) return "not_configured";
   if (authCache && Date.now() - authCache.checkedAt < 5 * 60_000) return authCache.state;
   try {
     // Response body (account balance) is intentionally discarded: only the status is exposed.
