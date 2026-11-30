@@ -45,7 +45,7 @@ export function ContractsTable({ markets, forecasts, now, onSelect, selected }: 
           </thead>
           <tbody>
             {markets.length === 0 && (
-              <tr><td colSpan={7} className="py-6 text-center text-muted-foreground">No verified markets configured.</td></tr>
+              <tr><td colSpan={7} className="py-6 text-center text-muted-foreground">No verified active contracts returned.</td></tr>
             )}
             {sortedAssets.map((a) => {
               const m = markets.find((x) => x.asset === a.id);
