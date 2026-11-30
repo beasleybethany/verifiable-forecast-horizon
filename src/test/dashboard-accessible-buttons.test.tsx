@@ -92,6 +92,19 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe("dashboard button accessible names", () => {
+  it("opens Live Markets directly and reports a connecting feed", async () => {
+    await dashboard("markets");
+    expect(screen.getByRole("heading", { name: "Live Markets" })).toBeInTheDocument();
+    expect(screen.getByRole("status", { name: "Market feed status" })).toHaveTextContent("Connecting to the market feed");
+  });
+  it("keeps Live Markets available when browser storage is blocked", async () => {
+    const read = vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => { throw new DOMException("Storage blocked", "SecurityError"); });
+    try {
+      await dashboard("markets");
+      expect(screen.getByRole("heading", { name: "Live Markets" })).toBeInTheDocument();
+      expect(screen.getByRole("status", { name: "Market feed status" })).toBeInTheDocument();
+    } finally { read.mockRestore(); }
+  });
   it.each(["success", "pending", "error"] as const)("names every visible track record button with history %s", async status => {
     mocks.status = status;
     await dashboard("track-record");
