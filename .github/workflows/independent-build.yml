@@ -15,6 +15,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
+      NITRO_PRESET: node-server
       VITE_SUPABASE_URL: https://example.invalid
       VITE_SUPABASE_PUBLISHABLE_KEY: ci-placeholder
       SUPABASE_URL: https://example.invalid
