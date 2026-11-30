@@ -29,7 +29,7 @@ export type TradingEnvSnapshot = {
   notes: string[];
 };
 
-function present(v: string | undefined): boolean {
+function present(v: string | undefined): v is string {
   return typeof v === "string" && v.trim().length > 0;
 }
 

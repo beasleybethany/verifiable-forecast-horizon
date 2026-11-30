@@ -45,7 +45,13 @@ describe("trading-env", () => {
       KALSHI_LIVE_API_KEY_ID: "live-only-id",
       KALSHI_LIVE_PRIVATE_KEY: "-----BEGIN PRIVATE KEY-----\nlive-pem\n-----END PRIVATE KEY-----",
     };
-    expect(demoCollidesWithProduction(env.KALSHI_DEMO_API_KEY_ID!, env.KALSHI_DEMO_PRIVATE_KEY!, env)).toBe(true);
+    expect(
+      demoCollidesWithProduction(
+        env["KALSHI_DEMO_API_KEY_ID"]!,
+        env["KALSHI_DEMO_PRIVATE_KEY"]!,
+        env,
+      ),
+    ).toBe(true);
     expect(resolveDemoCredentialStatus(env)).toBe("rejected_same_as_production");
     expect(canUseDemoReadPaths(env)).toBe(false);
   });
