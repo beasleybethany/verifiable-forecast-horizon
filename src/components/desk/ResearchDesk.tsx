@@ -52,23 +52,23 @@ export function ResearchDesk({ section }: { section: Exclude<Workspace, "methodo
   const [clearedAt, setClearedAt] = useState<number | null>(null);
 
   useEffect(() => {
-    const saved = localStorage.getItem("desk.asset");
-    if (saved && ASSETS.some((a) => a.id === saved)) setAsset(saved as AssetId);
-    const c = Number(localStorage.getItem("desk.clearedAt"));
-    if (c > 0) setClearedAt(c);
     try {
+      const saved = localStorage.getItem("desk.asset");
+      if (saved && ASSETS.some((a) => a.id === saved)) setAsset(saved as AssetId);
+      const c = Number(localStorage.getItem("desk.clearedAt"));
+      if (c > 0) setClearedAt(c);
       const stored = localStorage.getItem("desk.experience.v1");
       setPreferences(stored ? parsePreferences(stored) : { ...DEFAULT_PREFERENCES, sound: localStorage.getItem("desk.sound") === "1" });
-    } catch { /* Use silent defaults. */ }
-    setAlerts(localStorage.getItem("desk.alerts") === "1");
+      setAlerts(localStorage.getItem("desk.alerts") === "1");
+    } catch { /* Storage may be blocked; keep session-only defaults. */ }
     setNotificationPermission(typeof Notification === "undefined" ? "unsupported" : Notification.permission);
   }, []);
-  const chooseAsset = (a: AssetId) => { setAsset(a); setManual(""); localStorage.setItem("desk.asset", a); };
+  const chooseAsset = (a: AssetId) => { setAsset(a); setManual(""); try { localStorage.setItem("desk.asset", a); } catch { /* Session-only selection. */ } };
 
   const toggleNotifications = async () => {
     if (alerts) {
       setAlerts(false);
-      localStorage.setItem("desk.alerts", "0");
+      try { localStorage.setItem("desk.alerts", "0"); } catch { /* Session only. */ }
       return;
     }
     if (typeof Notification === "undefined") {
@@ -79,7 +79,7 @@ export function ResearchDesk({ section }: { section: Exclude<Workspace, "methodo
     setNotificationPermission(permission);
     const enabled = permission === "granted";
     setAlerts(enabled);
-    localStorage.setItem("desk.alerts", enabled ? "1" : "0");
+    try { localStorage.setItem("desk.alerts", enabled ? "1" : "0"); } catch { /* Session only. */ }
   };
 
   const stream = useBackendStream();
@@ -186,6 +186,19 @@ export function ResearchDesk({ section }: { section: Exclude<Workspace, "methodo
           </section>
         </>}
         {section === "markets" && <>
+          <section className="desk-card text-sm" role="status" aria-label="Market feed status">
+            {stream.lastError
+              ? "Market feed unavailable. Reconnecting automatically."
+              : stream.status === "connecting"
+                ? "Connecting to the market feed…"
+                : stream.status === "stale"
+                  ? "Market feed delayed. Displayed quotes may be stale."
+                  : markets.length === 0
+                    ? "No verified active contracts returned. Checking for new windows automatically."
+                    : `${markets.length} of ${ASSETS.length} configured assets returned a contract.`}
+            {stream.status !== "healthy" && markets.length > 0 && <p className="text-muted-foreground">Last received snapshot only; not live quotes.</p>}
+            {stream.state?.errors.length ? <p className="text-muted-foreground">Some data sources reported errors. See System Health for details.</p> : null}
+          </section>
           {telemetry}
           <CandleChart candles={chartCandles} reference={market?.reference ?? null} decimals={cfg.decimals} note={chartNote} />
           <IndicatorsCard asset={cfg} spot={spots[asset]} market={market} f={f} />
