@@ -5,7 +5,8 @@
 - [x] Candle recovery selects the most-stale crypto asset first (oldest newest candle), with rotation only among equal-lag leaders, so lagging series catch up faster while recent-suffix recovery remains preferred when freshness is lost.
 - [ ] Price history can still lag on the live site when Coinbase historical requests are deferred (429 cooldown) or the independent worker is not firing every minute. Operator must ensure scheduler + cooldown recovery.
 - [ ] No validated production model yet: training can still report insufficient history (needs ≥600 samples and ≥60 windows with walk-forward gate). Until a model promotes, desk correctly shows NO SIGNAL / model not validated.
-- [ ] Publish/deploy so the once-a-minute scheduled worker runs continuously; watch several runs for fresh prices and no blocking settlement alarms.
+- [x] Published/deployed the current build (2026-11-30) so the once-a-minute scheduled worker can run against the live site.
+- [ ] Watch several consecutive scheduled runs for fresh prices and no blocking settlement alarms.
 - [ ] External one-minute scheduler must be configured by the owner (code does not enable it).
 
 ## Trading path (locked / staged)

@@ -32,7 +32,8 @@ use the editor.
 ## Architecture rules
 - Probability/EV logic lives only in `src/lib/desk/forecast.ts` (pure, no I/O); browser view and server checkpoint recorder both call it so recorded predictions match what the desk shows.
 - Kalshi calls go through `src/lib/kalshi.server.ts`, which signs with the account key (Ed25519 or RSA-PSS auto-detected) and falls back to public reads if the key is rejected; never return account data to the browser.
-- Checkpoint records and settlements are written only server-side (service role) inside `getDeskState`; tables are public-read, no client writes, so the log stays verifiable.
+- Checkpoint records and settlements are written only server-side (service role) inside `getDeskState`; `records` stays public-read with no client writes so the log stays verifiable, while internal tables (`worker_runs`, `error_logs`, `validation_runs`, `research_reviews`) are service-role only.
 - Live crypto spot comes from public exchange websockets in the browser (`useSpotFeeds`); commodities have no spot feed until a provider is connected.
 - Research assistant calls Lovable AI Gateway only from `src/lib/assistant/llm.server.ts`; its snapshot uses public research tables only (never worker_runs/audit/error data), ≤8 messages, ≤400 tokens, per-IP rate limit, no order endpoints — the endpoint is public, so it must not leak internal state.
 - Background worker runs every minute via the managed schedule "desk-minute-worker" → POST /api/public/worker (cron-auth); it must not depend on any browser being open.
+- Schema changes are applied directly with the backend SQL tool and recorded as a note + SQL file in `ops/database/`; the managed migration tool replays the whole journal from the start and aborts on the already-applied `0004` change, so it cannot add new migrations.
