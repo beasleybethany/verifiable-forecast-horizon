@@ -14,6 +14,12 @@ export type Database = {
   }
   public: {
     Tables: {
+      assistant_quota: {
+        Row: { scope: string; bucket: string; window_start: string; hits: number }
+        Insert: { scope: string; bucket: string; window_start: string; hits: number }
+        Update: { scope?: string; bucket?: string; window_start?: string; hits?: number }
+        Relationships: []
+      }
       candles: {
         Row: {
           asset: string
@@ -757,6 +763,7 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      reserve_assistant_quota: { Args: { p_subject: string }; Returns: boolean }
       acquire_worker_lease: {
         Args: { p_name: string; p_ttl_seconds: number }
         Returns: string

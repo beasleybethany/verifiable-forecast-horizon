@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
+import { supabase } from "@/integrations/supabase/client";
 import { askDeskAssistant } from "@/lib/assistant.functions";
 
 type Msg = { role: "user" | "assistant"; content: string; error?: boolean };
@@ -19,12 +20,17 @@ export function AssistantPanel() {
     const next = [...msgs, { role: "user" as const, content: q }];
     setMsgs(next); setInput(""); setBusy(true);
     try {
+      const { data: { session }, error } = await supabase.auth.getSession();
+      if (error || !session || session.user.is_anonymous) {
+        setMsgs([...next, { role: "assistant", content: "Sign in with an authorized account in Owner Administration before using the assistant.", error: true }]);
+        return;
+      }
       const history = next.filter((m) => !m.error).map(({ role, content }) => ({ role, content })).slice(-8);
       const r = await ask({ data: { messages: history.filter((m): m is { role: "user"; content: string } => m.role === "user") } });
       if (r.provider) setProvider(r.provider);
       setMsgs([...next, r.reply ? { role: "assistant", content: r.reply } : { role: "assistant", content: r.error ?? "No response.", error: true }]);
     } catch {
-      setMsgs([...next, { role: "assistant", content: "Request failed. Try again.", error: true }]);
+      setMsgs([...next, { role: "assistant", content: "Request failed. Check your sign-in and try again.", error: true }]);
     } finally { setBusy(false); }
   }
 
@@ -34,6 +40,7 @@ export function AssistantPanel() {
         <h2 className="text-sm font-semibold text-foreground">Research Assistant</h2>
         <span className="text-xs text-muted-foreground">Read-only · no orders{provider ? <span className="ml-2 rounded border border-border px-1.5 py-0.5 text-primary">Assistant · {provider}</span> : null}</span>
       </div>
+      <p className="mb-2 text-xs text-muted-foreground">An authenticated account is required. <a href="/desk/owner-administration" className="underline">Sign in via Owner Administration</a>.</p>
       <div ref={box} role="log" aria-label="Research conversation" aria-live="polite" className="h-80 space-y-2 overflow-y-auto rounded border border-border bg-background p-2">
         {msgs.length === 0 && <p className="text-xs text-muted-foreground">Ask about current signals, contracts or the track record, e.g. "Why is BTC NO BET right now?"</p>}
         {msgs.map((m, i) => (

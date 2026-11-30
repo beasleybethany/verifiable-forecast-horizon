@@ -167,3 +167,8 @@ jobs:
         env:
           PGPASSWORD: postgres
         run: psql -h 127.0.0.1 -U postgres -d forecast_ci -v ON_ERROR_STOP=1 -f ops/security/verify-public-worker-snapshot.sql
+
+      - name: Verify critical security isolation and assistant quota
+        env:
+          PGPASSWORD: postgres
+        run: psql -h 127.0.0.1 -U postgres -d forecast_ci -v ON_ERROR_STOP=1 -f ops/security/verify-critical-security.sql
