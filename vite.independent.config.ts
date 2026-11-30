@@ -11,7 +11,9 @@ export default defineConfig({
     tsconfigPaths(),
     tailwindcss(),
     tanstackStart({ server: { entry: "server" } }),
-    nitro({ preset: "node-server" }),
+    // Vercel preset produces the correct serverless output for production hosting.
+    // Override with NITRO_PRESET=node-server for local/CI smoke tests.
+    nitro({ preset: process.env.NITRO_PRESET || "vercel" }),
     react(),
   ],
   resolve: { dedupe: ["react", "react-dom", "@tanstack/react-router", "@tanstack/react-query"] },
