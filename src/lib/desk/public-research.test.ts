@@ -4,6 +4,7 @@ import { projectRecord, projectIncident, projectAudit, type PublicRecord } from 
 const row: PublicRecord = {
   id: "test", asset: "BTC", ticker: "TEST", kind: "prediction", minute: 3,
   window_start: "2026-11-27T12:00:00Z", window_end: "2026-11-27T12:15:00Z", captured_at: "2026-11-27T12:03:00Z",
+  scheduled_at: "2026-11-27T12:03:00Z", settled_at: "2026-11-27T12:17:00Z",
   missed: false, direction: "UP", signal: "NO SIGNAL", side: null, entry_price: null,
   fees: null, net_pnl: null, official_result: "YES", official_direction: "UP",
   probability: 0.7, edge: null, yes_ask: 0.5, no_ask: 0.5, spot: 100, reference: 99,

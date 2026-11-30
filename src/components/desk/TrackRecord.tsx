@@ -1,15 +1,10 @@
 import { useMemo, type ReactNode } from "react";
-import type { PublicRecord } from "@/lib/desk/public-research";
+import { captureDelayMs, recordPUp, trackRecordCsv, type PublicRecord } from "@/lib/desk/public-research";
 import { fmtEt } from "@/lib/desk/format";
 import { cn } from "@/lib/utils";
 import { MARKS } from "@/lib/desk/forecast";
 
 export type RecordRow = PublicRecord;
-
-function pUp(r: RecordRow): number | null {
-  const inp = r.inputs as { pUp?: number } | null;
-  return typeof inp?.pUp === "number" ? inp.pUp : null;
-}
 
 export function summarize(rows: RecordRow[], asOf = Date.now()) {
   // The accuracy denominator is unique, resolved prediction checkpoints—not paper rows,
@@ -103,17 +98,6 @@ export function summarize(rows: RecordRow[], asOf = Date.now()) {
   };
 }
 
-function toCsv(rows: RecordRow[]) {
-  const head = ["window_end", "ticker", "minute", "asset", "missed", "called", "signal", "p_up", "p_yes", "edge", "yes_ask", "no_ask", "spot", "reference", "official_result", "right", "paper_cents", "rules_sha256", "model_version", "captured_at"];
-  const lines = rows.map((r) => {
-    const right = r.official_direction && r.direction ? (r.direction === r.official_direction ? "yes" : "no") : "";
-    return [r.window_end, r.ticker, r.minute, r.asset, r.missed, r.direction ?? "", r.signal, pUp(r) ?? "", r.probability ?? "", r.edge ?? "", r.yes_ask ?? "", r.no_ask ?? "", r.spot ?? "", r.reference ?? "", r.official_result, right, r.net_pnl != null ? (r.net_pnl * 100).toFixed(1) : "", r.rules_sha256 ?? "", r.model_version, r.captured_at]
-      .map((v) => `"${String(v).replace(/"/g, '""')}"`)
-      .join(",");
-  });
-  return [head.join(","), ...lines].join("\n");
-}
-
 /** Do not render an empty or cached summary as a successful history response. */
 export function TrackRecordAvailability({ status, retrying, onRetry, children }: {
   status: "pending" | "error" | "success";
@@ -158,7 +142,7 @@ export function TrackRecord({ rows, asset, onlyAsset, onOnlyAsset, onClear, clea
   const s = summarize(view);
 
   const exportCsv = () => {
-    const blob = new Blob([toCsv(view)], { type: "text/csv" });
+    const blob = new Blob([trackRecordCsv(view)], { type: "text/csv" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
     a.download = `kalshi-edge-predictions-${new Date().toISOString().slice(0, 16)}.csv`;
@@ -214,19 +198,33 @@ export function TrackRecord({ rows, asset, onlyAsset, onOnlyAsset, onClear, clea
         <div className="mt-2 max-h-96 overflow-auto">
           <table className="desk-table w-full">
             <thead className="sticky top-0 bg-card">
-              <tr><th>Window</th><th>At (min)</th><th>Asset</th><th>Direction bias</th><th>Call</th><th>P(up)</th><th>Official result</th><th>Right?</th><th>Paper ¢</th></tr>
+              <tr><th>Window</th><th>Checkpoint</th><th>Asset</th><th>Direction bias</th><th>Call</th><th>P(up)</th><th>Official result</th><th>Right?</th><th>Paper ¢</th></tr>
             </thead>
             <tbody>
               {view.length === 0 && (
                 <tr><td colSpan={9} className="py-6 text-center text-muted-foreground">No checkpoints captured yet. The independent worker records due checkpoints automatically.</td></tr>
               )}
               {view.slice(0, 200).map((r) => {
-                const p = pUp(r);
+                const p = recordPUp(r);
                 const right = r.official_direction && r.direction ? r.direction === r.official_direction : null;
+                const delay = captureDelayMs(r);
                 return (
                   <tr key={r.id} className={cn(r.missed && "opacity-50")}>
                     <td title={r.ticker}>{fmtEt(Date.parse(r.window_end))}</td>
-                    <td>{r.minute}{r.missed && <span className="ml-1 text-wa">missed</span>}</td>
+                    <td>
+                      <details>
+                        <summary className="cursor-pointer whitespace-nowrap">
+                          {r.minute} min{r.missed && <span className="ml-1 text-wa">missed</span>}
+                        </summary>
+                        <dl className="mt-1 whitespace-nowrap text-[11px] text-muted-foreground">
+                          <dt>Scheduled</dt><dd>{r.scheduled_at}</dd>
+                          <dt>{r.missed ? "Miss recorded" : "Checkpoint recorded"}</dt><dd>{r.captured_at}</dd>
+                          <dt>Capture delay</dt><dd>{delay == null ? "—" : `${delay} ms`}</dd>
+                          <dt>Window close</dt><dd>{r.window_end}</dd>
+                          <dt>Settlement recorded</dt><dd>{r.settled_at ?? "—"}</dd>
+                        </dl>
+                      </details>
+                    </td>
                     <td>{r.asset}</td>
                     <td>{r.direction ? <span className={r.direction === "UP" ? "text-up" : "text-dn"}>{r.direction}</span> : "—"}</td>
                     <td><span className={r.signal.startsWith("ENTER") ? "text-up" : r.signal === "NO EDGE" ? "text-wa" : "text-muted-foreground"}>{r.signal === "NO BET" ? "NO SIGNAL" : r.signal}</span></td>
