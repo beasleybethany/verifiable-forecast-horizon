@@ -1,4 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
+import { z } from "zod";
+import { projectValidationEvidence, type PublicValidationEvidence } from "./desk/validation-evidence";
+import { projectHistoricalCoverage, type HistoricalCoverage } from "./desk/historical-coverage";
 import { RECORD_COLUMNS, projectRecord, projectIncident, projectAudit, type PublicRecord, type PublicIncident, type PublicAudit } from "./desk/public-research";
 
 export const getPublicTrackRecords = createServerFn({ method: "GET" }).handler(async (): Promise<PublicRecord[]> => {
@@ -35,3 +38,34 @@ export const getPublicDiagnostics = createServerFn({ method: "GET" }).handler(as
     throw new Error("Research diagnostics unavailable");
   }
 });
+
+export const getPublicHistoricalCoverage = createServerFn({ method: "GET" }).handler(async (): Promise<HistoricalCoverage> => {
+  try {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data, error } = await supabaseAdmin.rpc("ingest_bounds");
+    const projection = error ? null : projectHistoricalCoverage(data, Date.now());
+    if (projection) return projection;
+  } catch {
+    // Do not return database details or raw provider diagnostics.
+  }
+  throw new Error("Stored candle history status unavailable");
+});
+
+export const getPublicValidationEvidence = createServerFn({ method: "GET" })
+  .inputValidator((value) => z.object({ asset: z.enum(["BTC", "ETH", "SOL", "XRP", "DOGE", "GOLD", "SILVER", "OIL"]) }).parse(value))
+  .handler(async ({ data }): Promise<PublicValidationEvidence | null> => {
+    try {
+      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+      const result = await supabaseAdmin.from("validation_runs")
+        .select("ran_at,passed,n_samples,n_excluded,model_brier,baseline_brier,model_logloss,baseline_logloss,brier_improvement,folds,calibration")
+        .eq("asset", data.asset)
+        .order("ran_at", { ascending: false }).order("id", { ascending: false })
+        .limit(1).maybeSingle();
+      if (!result.error && !result.data) return null;
+      const evidence = result.error ? null : projectValidationEvidence(result.data);
+      if (evidence) return evidence;
+    } catch {
+      // Do not expose the backend error or raw validation payload.
+    }
+    throw new Error("Validation evidence unavailable");
+  });

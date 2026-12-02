@@ -4,9 +4,9 @@ import { ResearchDesk } from "@/components/desk/ResearchDesk";
 export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
-      { title: "Kalshi Edge Research Desk — live 15-minute signals" },
-      { name: "description", content: "Read-only research desk for Kalshi 15-minute crypto and commodity markets: live signed Kalshi quotes, exchange composite prices, model probabilities and a verifiable prediction log." },
-      { property: "og:title", content: "Kalshi Edge Research Desk" },
+      { title: "Horizon Observatory | Kalshi Research" },
+      { name: "description", content: "Read-only research desk for Kalshi 15-minute crypto and commodity markets: live signed Kalshi quotes, exchange composite prices, model estimates and a settlement-scored research log." },
+      { property: "og:title", content: "Horizon Observatory" },
       { property: "og:description", content: "Live Kalshi 15-minute market evidence, model probabilities, net edge after fees and a track record graded on official settlement." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },

@@ -11,6 +11,8 @@ import { useBackendStream } from "@/hooks/useBackendStream";
 import { useSpotFeeds, type SpotView } from "@/hooks/useSpotFeeds";
 import { DeskHeader } from "@/components/desk/DeskHeader";
 import { WorkerHeartbeat } from "@/components/desk/WorkerHeartbeat";
+import { ValidationEvidencePanel } from "@/components/desk/ValidationEvidencePanel";
+import { HistoricalCoveragePanel } from "@/components/desk/HistoricalCoveragePanel";
 import { OwnerResearchConsole } from "@/components/desk/OwnerResearchConsole";
 import { MinuteSignals } from "@/components/desk/MinuteSignals";
 import { DecisionBanner, IndicatorsCard, MarketSizingCard, TelemetryGrid } from "@/components/desk/Panels";
@@ -173,7 +175,7 @@ export function ResearchDesk({ section }: { section: Exclude<Workspace, "methodo
         {section === "home" && <>
           <div className="grid gap-3 lg:grid-cols-2">
             <HorizonObservatory asset={cfg.label} ticker={market?.ticker} forecast={f} preview={preview || manualYes !== null} current={current} />
-            <div className="grid gap-3 content-start">{decision}{telemetry}<WorkerHeartbeat /></div>
+            <div className="grid gap-3 content-start">{decision}{telemetry}<WorkerHeartbeat /><HistoricalCoveragePanel compact /></div>
           </div>
           <ContractsTable markets={markets} forecasts={canonicalForecasts} now={now} onSelect={chooseAsset} selected={asset} />
           <section className="desk-card" aria-label="Research history overview">
@@ -221,7 +223,7 @@ export function ResearchDesk({ section }: { section: Exclude<Workspace, "methodo
           <section className="desk-card"><h3 className="desk-label">Canonical checkpoint schedule</h3><div className="workspace-timeline">{[0,3,6,9,12,15].map(minute => <div key={minute}><strong>{minute}m</strong><span>{minute === 0 ? "Open" : minute === 15 ? "Close" : "Scheduled"}</span></div>)}</div><p className="text-xs text-muted-foreground">Schedule only, not evidence of capture. Closing estimates are separate from checkpoint accuracy.</p></section>
         </>}
         {section === "track-record" && history}
-        {section === "research-laboratory" && <section className="desk-card space-y-3 text-sm">
+        {section === "research-laboratory" && <><section className="desk-card space-y-3 text-sm">
           <h3 className="desk-label">Current model evidence · {cfg.label}</h3>
           <dl className="grid gap-3 sm:grid-cols-2">
             <div><dt>Production model reported</dt><dd>{model?.version ?? "Unavailable"}</dd></div>
@@ -229,8 +231,8 @@ export function ResearchDesk({ section }: { section: Exclude<Workspace, "methodo
             <div><dt>Stored model Brier score</dt><dd>{current && model?.brier != null && Number.isFinite(model.brier) ? model.brier.toFixed(4) : "—"}</dd></div>
             <div><dt>Baseline</dt><dd>Gaussian reference estimate</dd></div>
           </dl><p className="text-muted-foreground">{guards[asset]?.modelNote ?? "Model status unavailable."}</p>
-          <p className="text-muted-foreground">Full fold results, calibration bins, uncertainty intervals and challenger comparisons are not available on this page yet. No simulated validation results are shown.</p>
-        </section>}
+          <p className="text-muted-foreground">Measured forecast intervals and comparisons across multiple challengers are not available.</p>
+        </section><ValidationEvidencePanel asset={asset} /></>}
         {section === "paper-trading-ev" && <>
           <p className="desk-card text-sm">Hypothetical research inputs are separate from recorded positions. No orders, balances or funds are accessed.</p>
           {decision}{sizing}{history}
@@ -244,6 +246,7 @@ export function ResearchDesk({ section }: { section: Exclude<Workspace, "methodo
         </section>}
         {section === "system-health" && <>
           <WorkerHeartbeat />
+          <HistoricalCoveragePanel />
           <FooterPanels state={stream.state} spot={spots[asset]} feeds={feeds} clockOffset={stream.clockOffset} retry={stream.retry} lastError={stream.lastError}
             incidents={diagnostics.data?.incidents ?? []} audits={diagnostics.data?.audits ?? []} diagnosticsUnavailable={diagnostics.isError} />
         </>}
