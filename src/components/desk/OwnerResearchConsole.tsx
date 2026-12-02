@@ -2,6 +2,9 @@ import { useEffect, useState, type FormEvent } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { getOwnerResearchStatus } from "@/lib/owner-research.functions";
 import { ownerSignInMessage } from "@/lib/desk/owner-signin-diagnostics";
+import { lovable } from "@/integrations/lovable/index";
+import { LovableMark } from "@lovable.dev/cloud-auth-js/react";
+import { Button } from "@/components/ui/button";
 
 type AuthSnapshot={userId:string|null; generation:number};
 type OwnerStatus=Awaited<ReturnType<typeof getOwnerResearchStatus>>;
@@ -50,6 +53,14 @@ export function OwnerResearchConsole() {
     }catch(error){setMessage(ownerSignInMessage(error));}
     finally{setBusy(false);}
   }
+  async function signInWithLovable(){
+    setBusy(true);
+    try{
+      const result=await lovable.auth.signInWithOAuth("lovable",{redirect_uri:window.location.origin});
+      if(result.error)setMessage("Sign in with Lovable unavailable.");
+    }catch{setMessage("Sign in with Lovable unavailable.");}
+    finally{setBusy(false);}
+  }
   async function signOut(){
     setVerified(null);setExpanded(false);
     try{const {error}=await supabase.auth.signOut();if(error)setMessage("Sign-out unavailable.");}
@@ -63,6 +74,10 @@ export function OwnerResearchConsole() {
         <label className="grid gap-1 text-xs">Email<input type="email" required autoComplete="email" value={email} onChange={e=>setEmail(e.target.value)} className="rounded border border-border bg-background px-2 py-1 text-sm"/></label>
         <button type="submit" disabled={busy} className="rounded border border-border px-3 py-1 text-sm">{busy?"Sending…":"Send sign-in link"}</button>
       </form>
+      <Button type="button" variant="outline" size="sm" disabled={busy} onClick={()=>void signInWithLovable()} className="mt-2">
+        <LovableMark />
+        Sign in with Lovable
+      </Button>
     </details> : <div className="flex flex-wrap items-center gap-2">
       {owner&&<button type="button" aria-expanded={expanded} onClick={()=>setExpanded(v=>!v)} className="rounded border border-border px-3 py-1 text-sm">Trading · research only</button>}
       <button type="button" onClick={()=>void signOut()} className="rounded border border-border px-3 py-1 text-sm">Sign out</button>
