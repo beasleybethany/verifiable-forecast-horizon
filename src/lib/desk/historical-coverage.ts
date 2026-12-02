@@ -16,7 +16,7 @@ function object(value: unknown): Record<string, unknown> | null {
 
 /** Return only allowlisted assets and the most recent closed Coinbase candle timestamp. */
 export function projectHistoricalCoverage(payload: unknown, now: number): HistoricalCoverage | null {
-  const buckets = object(object(payload)?.candles);
+  const buckets = object(object(payload)?.["candles"]);
   if (!buckets || !Number.isFinite(now)) return null;
   return {
     checkedAt: new Date(now).toISOString(),
@@ -24,7 +24,7 @@ export function projectHistoricalCoverage(payload: unknown, now: number): Histor
       if (!Object.prototype.hasOwnProperty.call(buckets, asset)) {
         return { asset, latest: null, status: "missing" };
       }
-      const last = object(buckets[asset])?.max;
+      const last = object(buckets[asset])?.["max"];
       const time = typeof last === "string" ? Date.parse(last) : NaN;
       if (!Number.isSafeInteger(time) || time % MINUTE_MS !== 0 || time + MINUTE_MS > now) {
         return { asset, latest: null, status: "unknown" };
