@@ -1,5 +1,8 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { summarize, type RecordRow } from "./TrackRecord";
+import { trackRecordCsv } from "@/lib/desk/public-research";
+import { summarize, TrackRecord, type RecordRow } from "./TrackRecord";
 
 function row(overrides: Partial<RecordRow> = {}): RecordRow {
   return {
@@ -12,7 +15,9 @@ function row(overrides: Partial<RecordRow> = {}): RecordRow {
     direction: "UP",
     official_direction: "UP",
     official_result: "YES",
+    scheduled_at: "2026-11-26T12:03:00.000Z",
     captured_at: "2026-11-26T12:03:00.000Z",
+    settled_at: "2026-11-26T12:17:00.000Z",
     window_start: "2026-11-26T12:00:00.000Z",
     window_end: "2026-11-26T12:15:00.000Z",
     signal: "NO SIGNAL",
@@ -32,6 +37,45 @@ function row(overrides: Partial<RecordRow> = {}): RecordRow {
     ...overrides,
   };
 }
+
+describe("track-record timing export", () => {
+  it("appends recorded timestamps and derives the delay from the scheduled mark", () => {
+    const [header, recorded] = trackRecordCsv([row({ spot: 100, captured_at: "2026-11-26T12:03:01.250Z" })]).split("\n");
+    expect(header).toMatch(/,captured_at,scheduled_at,capture_delay_ms,settled_at$/);
+    expect(recorded).toMatch(/,"2026-11-26T12:03:01.250Z","2026-11-26T12:03:00.000Z","1250","2026-11-26T12:17:00.000Z"$/);
+  });
+
+  it("leaves the delay blank for missed, unavailable or inconsistent captures", () => {
+    const [, missed, noSpot, beforeMark, invalidTime, onTime] = trackRecordCsv([
+      row({ spot: 100, missed: true, settled_at: null }),
+      row({ spot: null, settled_at: null }),
+      row({ spot: 100, captured_at: "2026-11-26T12:02:59.999Z", settled_at: null }),
+      row({ spot: 100, scheduled_at: "invalid", settled_at: null }),
+      row({ spot: 100, settled_at: null }),
+    ]).split("\n");
+    for (const unavailable of [missed, noSpot, beforeMark, invalidTime]) expect(unavailable).toMatch(/,"",""$/);
+    expect(onTime).toMatch(/,"0",""$/);
+  });
+});
+
+it("renders checkpoint timing details for captured and missed observations", () => {
+  const html = renderToStaticMarkup(createElement(TrackRecord, {
+    rows: [
+      row({ spot: 100, captured_at: "2026-11-26T12:03:01.250Z" }),
+      row({ missed: true, official_result: "PENDING", official_direction: null, settled_at: null }),
+    ],
+    asset: "BTC",
+    onlyAsset: false,
+    onOnlyAsset: () => {},
+    onClear: () => {},
+    clearedAt: null,
+  }));
+  expect(html).toContain("<details>");
+  expect(html).toContain("<dt>Capture delay</dt><dd>1250 ms</dd>");
+  expect(html).toContain("<dt>Miss recorded</dt>");
+  expect(html).toContain("<dt>Capture delay</dt><dd>—</dd>");
+  expect(html).toContain("<dt>Settlement recorded</dt><dd>—</dd>");
+});
 
 describe("track-record summary", () => {
   it("counts unique resolved prediction checkpoints and distinct evaluated windows", () => {

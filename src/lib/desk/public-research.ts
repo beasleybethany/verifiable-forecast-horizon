@@ -1,7 +1,7 @@
 import type { Tables } from "@/integrations/supabase/types";
 
-export const RECORD_COLUMNS = "id,asset,ticker,kind,minute,window_start,window_end,captured_at,missed,direction,signal,side,entry_price,fees,net_pnl,official_result,official_direction,probability,edge,yes_ask,no_ask,spot,reference,rules_sha256,model_version,inputs" as const;
-type SelectedRecord = Pick<Tables<"records">, "id" | "asset" | "ticker" | "kind" | "minute" | "window_start" | "window_end" | "captured_at" | "missed" | "direction" | "signal" | "side" | "entry_price" | "fees" | "net_pnl" | "official_result" | "official_direction" | "probability" | "edge" | "yes_ask" | "no_ask" | "spot" | "reference" | "rules_sha256" | "model_version" | "inputs">;
+export const RECORD_COLUMNS = "id,asset,ticker,kind,minute,window_start,window_end,scheduled_at,captured_at,settled_at,missed,direction,signal,side,entry_price,fees,net_pnl,official_result,official_direction,probability,edge,yes_ask,no_ask,spot,reference,rules_sha256,model_version,inputs" as const;
+type SelectedRecord = Pick<Tables<"records">, "id" | "asset" | "ticker" | "kind" | "minute" | "window_start" | "window_end" | "scheduled_at" | "captured_at" | "settled_at" | "missed" | "direction" | "signal" | "side" | "entry_price" | "fees" | "net_pnl" | "official_result" | "official_direction" | "probability" | "edge" | "yes_ask" | "no_ask" | "spot" | "reference" | "rules_sha256" | "model_version" | "inputs">;
 export type PublicRecord = SelectedRecord;
 
 // Keep the displayed/exported fields, but never send provider input payloads,
@@ -16,7 +16,9 @@ export function projectRecord(row: SelectedRecord): PublicRecord {
     minute: row.minute,
     window_start: row.window_start,
     window_end: row.window_end,
+    scheduled_at: row.scheduled_at,
     captured_at: row.captured_at,
+    settled_at: row.settled_at,
     missed: row.missed,
     direction: row.direction,
     signal: row.signal,
@@ -36,6 +38,40 @@ export function projectRecord(row: SelectedRecord): PublicRecord {
     model_version: row.model_version,
     inputs: typeof p === "number" && Number.isFinite(p) && p >= 0 && p <= 1 ? { pUp: p } : null,
   };
+}
+
+export function recordPUp(row: PublicRecord): number | null {
+  const inputs = row.inputs as { pUp?: number } | null;
+  return typeof inputs?.pUp === "number" ? inputs.pUp : null;
+}
+
+export function captureDelayMs(row: PublicRecord): number | null {
+  // The worker also writes captured_at when recording unavailable spot evidence.
+  if (row.missed || row.spot == null || !Number.isFinite(row.spot) || row.spot <= 0) return null;
+  const delay = Date.parse(row.captured_at) - Date.parse(row.scheduled_at);
+  return Number.isFinite(delay) && delay >= 0 ? delay : null;
+}
+
+export function trackRecordCsv(rows: PublicRecord[]): string {
+  const head = [
+    "window_end", "ticker", "minute", "asset", "missed", "called", "signal", "p_up", "p_yes",
+    "edge", "yes_ask", "no_ask", "spot", "reference", "official_result", "right", "paper_cents",
+    "rules_sha256", "model_version", "captured_at", "scheduled_at", "capture_delay_ms", "settled_at",
+  ];
+  const lines = rows.map((row) => {
+    const right = row.official_direction && row.direction ? (row.direction === row.official_direction ? "yes" : "no") : "";
+    const paperCents = row.net_pnl == null ? "" : (row.net_pnl * 100).toFixed(1);
+    return [
+      row.window_end, row.ticker, row.minute, row.asset, row.missed, row.direction ?? "", row.signal,
+      recordPUp(row) ?? "", row.probability ?? "", row.edge ?? "", row.yes_ask ?? "", row.no_ask ?? "",
+      row.spot ?? "", row.reference ?? "", row.official_result, right, paperCents,
+      row.rules_sha256 ?? "", row.model_version, row.captured_at,
+      row.scheduled_at, captureDelayMs(row) ?? "", row.settled_at ?? "",
+    ]
+      .map((value) => `"${String(value).replace(/"/g, '""')}"`)
+      .join(",");
+  });
+  return [head.join(","), ...lines].join("\n");
 }
 
 export type PublicIncident = Pick<Tables<"incidents">, "id" | "occurred_at" | "source" | "message">;
