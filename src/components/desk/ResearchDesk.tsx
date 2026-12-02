@@ -11,6 +11,7 @@ import { useBackendStream } from "@/hooks/useBackendStream";
 import { useSpotFeeds, type SpotView } from "@/hooks/useSpotFeeds";
 import { DeskHeader } from "@/components/desk/DeskHeader";
 import { WorkerHeartbeat } from "@/components/desk/WorkerHeartbeat";
+import { HistoricalCoveragePanel } from "@/components/desk/HistoricalCoveragePanel";
 import { OwnerResearchConsole } from "@/components/desk/OwnerResearchConsole";
 import { MinuteSignals } from "@/components/desk/MinuteSignals";
 import { DecisionBanner, IndicatorsCard, MarketSizingCard, TelemetryGrid } from "@/components/desk/Panels";
@@ -173,7 +174,7 @@ export function ResearchDesk({ section }: { section: Exclude<Workspace, "methodo
         {section === "home" && <>
           <div className="grid gap-3 lg:grid-cols-2">
             <HorizonObservatory asset={cfg.label} ticker={market?.ticker} forecast={f} preview={preview || manualYes !== null} current={current} />
-            <div className="grid gap-3 content-start">{decision}{telemetry}<WorkerHeartbeat /></div>
+            <div className="grid gap-3 content-start">{decision}{telemetry}<WorkerHeartbeat /><HistoricalCoveragePanel compact /></div>
           </div>
           <ContractsTable markets={markets} forecasts={canonicalForecasts} now={now} onSelect={chooseAsset} selected={asset} />
           <section className="desk-card" aria-label="Research history overview">
@@ -244,6 +245,7 @@ export function ResearchDesk({ section }: { section: Exclude<Workspace, "methodo
         </section>}
         {section === "system-health" && <>
           <WorkerHeartbeat />
+          <HistoricalCoveragePanel />
           <FooterPanels state={stream.state} spot={spots[asset]} feeds={feeds} clockOffset={stream.clockOffset} retry={stream.retry} lastError={stream.lastError}
             incidents={diagnostics.data?.incidents ?? []} audits={diagnostics.data?.audits ?? []} diagnosticsUnavailable={diagnostics.isError} />
         </>}

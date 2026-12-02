@@ -1,4 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
+import { projectHistoricalCoverage, type HistoricalCoverage } from "./desk/historical-coverage";
 import { RECORD_COLUMNS, projectRecord, projectIncident, projectAudit, type PublicRecord, type PublicIncident, type PublicAudit } from "./desk/public-research";
 
 export const getPublicTrackRecords = createServerFn({ method: "GET" }).handler(async (): Promise<PublicRecord[]> => {
@@ -34,4 +35,16 @@ export const getPublicDiagnostics = createServerFn({ method: "GET" }).handler(as
   } catch {
     throw new Error("Research diagnostics unavailable");
   }
+});
+
+export const getPublicHistoricalCoverage = createServerFn({ method: "GET" }).handler(async (): Promise<HistoricalCoverage> => {
+  try {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data, error } = await supabaseAdmin.rpc("ingest_bounds");
+    const projection = error ? null : projectHistoricalCoverage(data, Date.now());
+    if (projection) return projection;
+  } catch {
+    // Do not return database details or raw provider diagnostics.
+  }
+  throw new Error("Stored candle history status unavailable");
 });
