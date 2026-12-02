@@ -24,4 +24,4 @@ export async function logChecks(admin: Admin, checks: Check[]) {
 }
 
 export const iso = (ms: number) => new Date(ms).toISOString();
-export const asJson = (v: unknown) => v as Json;
+export const asJson = (v: unknown) => v as NonNullable<Json>;
