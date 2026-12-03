@@ -251,3 +251,15 @@ describe("hypothetical forecast isolation", () => {
     expect(pair.canonical.signal).toBe("NO SIGNAL");
   });
 });
+
+describe("verified fee eligibility", () => {
+  it.each([false, true])("blocks entry with unverified fees (preview=%s)", (previewMode) => {
+    const result = run({ guards: { ...guards, feeVerified: false }, config: { ...DEFAULT_CONFIG, previewMode } });
+    expect(result.signal).toBe("NO SIGNAL");
+    expect(result.gate).toBe("quotes");
+    expect(result.feeSource).toBe("default allowance");
+  });
+  it("retains entry eligibility with verified fees", () => {
+    expect(run().signal).toBe("ENTER YES");
+  });
+});
