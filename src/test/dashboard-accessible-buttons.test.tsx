@@ -22,7 +22,7 @@ vi.mock("@/integrations/supabase/client", () => ({
     signOut: mocks.signOut,
   } },
 }));
-vi.mock("@/lib/owner-research.functions", () => ({ getOwnerResearchStatus: mocks.ownerStatus }));
+vi.mock("@/lib/owner-research.functions", () => ({ getOwnerResearchStatus: mocks.ownerStatus, getOwnerDemoConnection: vi.fn().mockResolvedValue({status:"not_configured"}) }));
 vi.mock("@/lib/desk.functions", () => ({ getCandles: vi.fn() }));
 // Public research reads are server RPCs, not part of this browser-only test.
 vi.mock("@/lib/desk-data.functions", () => ({

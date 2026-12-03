@@ -6,3 +6,14 @@ import { ownerResearchStatus } from "./desk/owner-research";
 export const getOwnerResearchStatus = createServerFn({method:"GET"})
   .middleware([requireSupabaseAuth])
   .handler(({context}) => ownerResearchStatus(context.userId,process.env["FORECAST_OWNER_USER_ID"]));
+
+/** Private manual demo GET check; no order or live-account access. */
+export const getOwnerDemoConnection = createServerFn({method:"POST"})
+  .middleware([requireSupabaseAuth])
+  .handler(async ({context}) => {
+    const { setResponseHeader } = await import("@tanstack/react-start/server");
+    setResponseHeader("Cache-Control", "private, no-store");
+    setResponseHeader("Vary", "Authorization");
+    const { checkOwnerDemoConnection } = await import("./desk/owner-demo.server");
+    return checkOwnerDemoConnection(context.userId,process.env["FORECAST_OWNER_USER_ID"],context.claims.is_anonymous === true || context.claims.role !== "authenticated");
+  });

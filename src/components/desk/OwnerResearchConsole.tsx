@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { supabase } from "@/integrations/supabase/client";
-import { getOwnerResearchStatus } from "@/lib/owner-research.functions";
+import { getOwnerResearchStatus, getOwnerDemoConnection } from "@/lib/owner-research.functions";
 import { ownerSignInMessage } from "@/lib/desk/owner-signin-diagnostics";
 import { lovable } from "@/integrations/lovable/index";
 import { LovableMark } from "@lovable.dev/cloud-auth-js/react";
@@ -8,6 +8,27 @@ import { Button } from "@/components/ui/button";
 
 type AuthSnapshot={userId:string|null; generation:number};
 type OwnerStatus=Awaited<ReturnType<typeof getOwnerResearchStatus>>;
+
+function DemoConnectionPanel() {
+  const [result,setResult]=useState<Awaited<ReturnType<typeof getOwnerDemoConnection>>["status"]|null>(null);
+  const [busy,setBusy]=useState(false);
+  async function check(){
+    if(busy)return;
+    setBusy(true);
+    setResult(null);
+    try { setResult((await getOwnerDemoConnection()).status); }
+    catch { setResult("unavailable"); }
+    finally { setBusy(false); }
+  }
+  const labels={available:"Demo credentials verified for read-only access.",not_configured:"Demo secrets not configured.",rate_limited:"Demo check rate limited. Retry later.",unavailable:"Demo connection unavailable or rejected."};
+  return <div className="space-y-2 border-t border-border pt-3">
+    <h3 className="text-sm font-semibold">Kalshi demo connection</h3>
+    <p className="text-xs text-muted-foreground">Set KALSHI_DEMO_API_KEY_ID and KALSHI_DEMO_PRIVATE_KEY in server-side secrets. No live credentials are used by this check.</p>
+    <button type="button" onClick={()=>void check()} disabled={busy} className="rounded border border-border px-3 py-1 text-sm">{busy?"Checking…":"Check demo connection"}</button>
+    {result&&<p role="status" className="text-xs">{labels[result]}</p>}
+    <p className="text-xs text-muted-foreground">Execution remains Off. A successful connection does not enable orders or unlock Live.</p>
+  </div>;
+}
 
 export function OwnerResearchConsole() {
   const [auth,setAuth]=useState<AuthSnapshot|null>(null);
@@ -92,6 +113,7 @@ export function OwnerResearchConsole() {
         <label><input type="radio" name="owner-mode" disabled/> Demo (not connected)</label>
         <label><input type="radio" name="owner-mode" disabled/> Live (locked)</label>
       </fieldset>
+      <DemoConnectionPanel key={auth?.generation}/>
       <dl className="grid grid-cols-2 gap-2 text-sm"><dt>Kalshi balance</dt><dd>Unavailable</dd><dt>Positions and fills</dt><dd>Unavailable</dd><dt>Paper qualification</dt><dd>Not established</dd></dl>
       <p className="text-xs text-muted-foreground">Account data, reconciliation and verified paper evidence are not connected to this console. The disabled controls cannot submit or cancel an order.</p>
     </div>}
