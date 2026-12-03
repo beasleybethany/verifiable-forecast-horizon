@@ -11,12 +11,12 @@ import { kalshiGet } from "../kalshi.server";
 let feeCache: { at: number; fees: Record<string, boolean> } | null = null;
 async function loadFeeVerification(): Promise<Record<string, boolean>> {
   if (feeCache && Date.now() - feeCache.at < 10 * 60_000) return feeCache.fees;
-  const fees: Record<string, boolean> = { ...(feeCache?.fees ?? {}) };
+  const fees: Record<string, boolean> = {};
   await Promise.all(ASSETS.map(async (a) => {
     try {
       const r = await kalshiGet<{ series: { fee_type?: string; fee_multiplier?: number } }>(`/series/${a.series}`);
       fees[a.id] = r.body.series.fee_type === "quadratic" && Number(r.body.series.fee_multiplier) === 1;
-    } catch { /* unknown this time; keep previous state */ }
+    } catch { fees[a.id] = false; }
   }));
   feeCache = { at: Date.now(), fees };
   return fees;
