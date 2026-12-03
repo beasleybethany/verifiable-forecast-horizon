@@ -233,6 +233,7 @@ export function forecast(input: { market: MarketInput | null; config: ForecastCo
   if (guards.blockingError) return no(scored, "anomaly", `High-severity anomaly open: ${guards.blockingError}`);
   if (guards.driftAlert) return no(scored, "drift", `Drift circuit breaker: ${guards.driftAlert}`);
   if (guards.accuracyBreaker) return no(scored, "accuracy", `Live accuracy breaker: ${guards.accuracyBreaker}`);
+  if (!guards.feeVerified) return no(scored, "quotes", "Fee schedule unverified — estimated costs are research only");
   if (netEdge == null || side == null) return no(scored, "quotes", "Quotes or fees unavailable — cannot price edge");
   // Avoid rejecting a mathematically exact threshold edge due to binary floating-point subtraction.
   if (netEdge + Number.EPSILON < config.minEdge) return { ...scored, signal: "NO EDGE", gate: "edge", reason: `Net edge ${pct} below ${(config.minEdge * 100).toFixed(1)}% minimum` };
