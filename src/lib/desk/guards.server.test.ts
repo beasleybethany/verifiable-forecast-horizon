@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { kalshiGet } from "../kalshi.server";
 import { FEATURE_VERSION } from "./features";
 import { loadGuards } from "./guards.server";
 import type { Admin } from "./server/admin";
@@ -72,5 +73,33 @@ describe("required guard reads", () => {
     resolveModels(empty);
     await inFlight;
     await expect(loadGuards(failed.admin)).rejects.toThrow("Guard lookup unavailable");
+  });
+});
+
+describe("fee verification expiry", () => {
+  it("does not renew verified fees on failed refresh and recovers after a successful refresh", async () => {
+    vi.resetModules();
+    const { loadGuards: isolatedLoadGuards } = await import("./guards.server");
+    const mockedGet = vi.mocked(kalshiGet);
+    const good = { body: { series: { fee_type: "quadratic", fee_multiplier: 1 } } };
+    const { admin } = mockAdmin();
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      const start = Date.now();
+      mockedGet.mockResolvedValue(good as Awaited<ReturnType<typeof kalshiGet>>);
+      expect((await isolatedLoadGuards(admin, 0))["BTC"]?.feeVerified).toBe(true);
+      vi.setSystemTime(start + 10 * 60_000 + 1);
+      mockedGet.mockRejectedValue(new Error("provider unavailable"));
+      const failed = await isolatedLoadGuards(admin, 0);
+      expect(failed["BTC"]?.feeVerified).toBe(false);
+      expect(failed["ETH"]?.feeVerified).toBe(false);
+      expect(Object.values(failed).every((guard) => !guard.feeVerified)).toBe(true);
+      vi.setSystemTime(start + 20 * 60_000 + 2);
+      mockedGet.mockResolvedValue(good as Awaited<ReturnType<typeof kalshiGet>>);
+      expect((await isolatedLoadGuards(admin, 0))["BTC"]?.feeVerified).toBe(true);
+    } finally {
+      vi.useRealTimers();
+      mockedGet.mockResolvedValue(good as Awaited<ReturnType<typeof kalshiGet>>);
+    }
   });
 });
