@@ -27,6 +27,13 @@ export type ProtectionPlanRow = {
   opened_at: string;
   updated_at: string;
   closed_at: string | null;
+  hard_stop_cents: number | null;
+  high_water_cents: number | null;
+  trailing_stop_bps: number | null;
+  breach_count: number;
+  last_quote_at: string | null;
+  last_quote_latency_ms: number | null;
+  realized_pnl_cents: number;
 };
 
 type RequiredInsertKeys = "mode" | "ticker" | "side" | "entry_order_id" |
