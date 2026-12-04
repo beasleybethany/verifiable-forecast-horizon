@@ -136,7 +136,10 @@ export function OwnerResearchConsole() {
           confirmLive: mode === "live" && confirmLive && livePhrase === "LIVE",
         },
       });
-      const protection = result.protection\n        ? ` · protection ${result.protection.status}${result.protection.message ? ` — ${result.protection.message}` : ""}`\n        : "";\n      setReceipt(`${result.mode.toUpperCase()} order ${result.orderId} · filled ${result.fillCount} · remaining ${result.remainingCount}${result.averageFillPrice ? ` · average ${result.averageFillPrice}` : ""}${protection}`);
+      const protection = result.protection
+        ? ` · protection ${result.protection.status}${result.protection.message ? ` — ${result.protection.message}` : ""}`
+        : "";
+      setReceipt(`${result.mode.toUpperCase()} order ${result.orderId} · filled ${result.fillCount} · remaining ${result.remainingCount}${result.averageFillPrice ? ` · average ${result.averageFillPrice}` : ""}${protection}`);
     } catch (error) {
       setReceipt(error instanceof Error ? `${error.message} Client order ID ${clientOrderId}.` : `Order failed. Client order ID ${clientOrderId}.`);
     } finally {
