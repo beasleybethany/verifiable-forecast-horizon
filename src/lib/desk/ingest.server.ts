@@ -6,7 +6,7 @@ import { coinbaseRange } from "../spot.server";
 import { rulesHash, num, type RawMarket } from "./markets.server";
 import { runIngestionJobs } from "./ingestion-pool";
 import { ingestionHealth, requestOutcome } from "./ingestion-health";
-import { recoveryRange, hasFreshClosedCandle, selectHistoryAsset, closedMinuteEnd, MINUTE_MS, MAX_RANGE_MS } from "./history-recovery";
+import { missingClosedRange, recentHistoryRange, closedMinuteEnd, MINUTE_MS } from "./history-recovery";
 import type { Candle } from "./types";
 import { logChecks, type Admin, type Check } from "./server/admin";
 import { HISTORY_COOLDOWN_KEY, ProviderHttpError, cooldownDeadline, persistedCooldown, nextFailureStreak } from "./history-cooldown";
@@ -24,46 +24,44 @@ export async function runIngest(admin: Admin, now: number) {
   const horizon = now - HISTORY_DAYS * 86400_000;
   const end = closedMinuteEnd(now);
   const oldest = Math.ceil(horizon / MINUTE_MS) * MINUTE_MS;
-  const assets = CRYPTO.map(a => ({ id: a.id, newest: Date.parse(b.candles[a.id]?.max ?? "") }));
-  const chosen = selectHistoryAsset(assets, now);
-  const jobs: { kind: "cb" | "kw"; asset: (typeof CRYPTO)[number]; start?: number; end?: number; path?: string }[] = [];
-  // Only the selected asset is read and at most one missing closed range fetched.
-  // Recent freshness first, then scan for interior holes in the historical horizon.
-  const selected = CRYPTO.find(a => a.id === chosen?.id);
+  const jobs: { kind: "cb" | "kw"; asset: (typeof CRYPTO)[number]; start?: number; end?: number; path?: string; backfill?: boolean }[] = [];
+  // All assets need the latest closed minute, not one asset per minute.
+  // The existing provider pool serializes Coinbase calls and stops on 429.
   let cooldown: { status: string; last_seen: string; evidence: unknown } | null = null;
   let deferCoinbase: string | undefined;
-  if (selected) {
-    const state = await admin.from("error_logs").select("status,last_seen,evidence").eq("fingerprint", HISTORY_COOLDOWN_KEY).maybeSingle();
-    try {
-      if (state.error) throw new Error("Cooldown state unavailable");
-      cooldown = state.data;
-      if (persistedCooldown(cooldown) > now) deferCoinbase = "Coinbase historical request deferred during persisted provider cooldown";
-    } catch {
-      deferCoinbase = "Coinbase historical request deferred: cooldown state unavailable";
-    }
-    const fresh = hasFreshClosedCandle(chosen?.newest, now);
-    const scanStart = fresh ? oldest : Math.max(oldest, end - MAX_RANGE_MS);
-    if (deferCoinbase) {
-      // A placeholder job is never sent; preserve honest deferred evidence.
-      jobs.push({kind:"cb",asset:selected,start:scanStart,end});
-    } else {
-      const stamps: number[] = [];
-      for (let offset = 0; ; offset += 1000) {
-        const page = await admin.from("candles").select("t").eq("asset", selected.id).eq("source", "coinbase")
-          .gte("t", new Date(scanStart).toISOString()).lt("t", new Date(end).toISOString())
-          .order("t", {ascending:true}).range(offset, offset + 999);
-        if (page.error || !page.data) throw new Error("Missing-range candle read unavailable");
-        for (const row of page.data) {
-          const t = Date.parse(row.t);
-          if (!Number.isSafeInteger(t) || t % MINUTE_MS !== 0 || t < scanStart || t >= end || (stamps.length && t <= stamps[stamps.length - 1]!)) throw new Error("Invalid missing-range candle ordering");
-          stamps.push(t);
-        }
-        if (page.data.length < 1000) break;
-        if (offset >= Math.ceil((end - scanStart) / MINUTE_MS)) throw new Error("Missing-range scan exceeded bounded horizon");
+  const state = await admin.from("error_logs").select("status,last_seen,evidence").eq("fingerprint", HISTORY_COOLDOWN_KEY).maybeSingle();
+  try {
+    if (state.error) throw new Error("Cooldown state unavailable");
+    cooldown = state.data;
+    if (persistedCooldown(cooldown) > now) deferCoinbase = "Coinbase historical request deferred during persisted provider cooldown";
+  } catch {
+    deferCoinbase = "Coinbase historical request deferred: cooldown state unavailable";
+  }
+  for (const asset of CRYPTO) {
+    const range = recentHistoryRange(Date.parse(b.candles[asset.id]?.max ?? ""), now);
+    if (range) jobs.push({kind:"cb",asset,...range});
+  }
+  // After recent recovery is caught up, repair at most one older hole
+  // every five minutes, rotating across assets. Never overlap recent jobs.
+  if (!deferCoinbase && jobs.every(j => j.end! - j.start! <= MINUTE_MS) && Math.floor(now / MINUTE_MS) % 5 === 0) {
+    const selected = CRYPTO[Math.floor(now / (5 * MINUTE_MS)) % CRYPTO.length]!;
+    const scanEnd = jobs.find(j => j.asset.id === selected.id)?.start ?? end;
+    const stamps: number[] = [];
+    for (let offset = 0; scanEnd > oldest; offset += 1000) {
+      const page = await admin.from("candles").select("t").eq("asset", selected.id).eq("source", "coinbase")
+        .gte("t", new Date(oldest).toISOString()).lt("t", new Date(scanEnd).toISOString())
+        .order("t", {ascending:true}).range(offset, offset + 999);
+      if (page.error || !page.data) throw new Error("Missing-range candle read unavailable");
+      for (const row of page.data) {
+        const t = Date.parse(row.t);
+        if (!Number.isSafeInteger(t) || t % MINUTE_MS !== 0 || t < oldest || t >= scanEnd || (stamps.length && t <= stamps[stamps.length - 1]!)) throw new Error("Invalid missing-range candle ordering");
+        stamps.push(t);
       }
-      const range = recoveryRange(stamps, scanStart, end, !fresh);
-      if (range) jobs.push({kind:"cb",asset:selected,...range});
+      if (page.data.length < 1000) break;
+      if (offset >= Math.ceil((scanEnd - oldest) / MINUTE_MS)) throw new Error("Missing-range scan exceeded bounded horizon");
     }
+    const range = scanEnd > oldest ? missingClosedRange(stamps, oldest, scanEnd) : null;
+    if (range) jobs.push({kind:"cb",asset:selected,...range,backfill:true});
   }
   for (const a of CRYPTO) {
     const kw = b.windows[a.id];
@@ -104,10 +102,10 @@ export async function runIngest(admin: Admin, now: number) {
   }
   const outcomes=results.map((r,i)=>requestOutcome({kind:orderedJobs[i]!.kind,asset:orderedJobs[i]!.asset.id},r,deferCoinbase));
   // A deferred request is not a success and must not resolve an earlier provider error.
-  for (const outcome of outcomes) {
+  for (const [i, outcome] of outcomes.entries()) {
     if(outcome.status==="deferred")continue;
     const src=outcome.provider==="coinbase"?"coinbase_candles":"kalshi_settled";
-    checks.push({fingerprint:`ingest:${src}:${outcome.asset}`,ok:outcome.status==="succeeded",category:"ingest",severity:"low",asset:outcome.asset,
+    checks.push({fingerprint:`ingest:${src}:${outcome.asset}${orderedJobs[i]?.backfill ? ":backfill" : ""}`,ok:outcome.status==="succeeded",category:"ingest",severity:"low",asset:outcome.asset,
       message:outcome.status==="succeeded"?`${src} request completed`:`${src} request failed${outcome.httpStatus?": HTTP "+outcome.httpStatus:""}`,
       repair:"Retry on scheduled worker subject to provider cooldown",evidence:{at:new Date(now).toISOString(),status:outcome.status,rows:outcome.rows,httpStatus:outcome.httpStatus??null}});
   }
@@ -123,8 +121,8 @@ export async function runIngest(admin: Admin, now: number) {
   // Coinbase-only stored bounds after the writes; unavailable evidence fails closed.
   const persisted=await admin.rpc("ingest_bounds");
   const stored=persisted.error?null:(persisted.data as unknown as Partial<Bounds>|null)?.candles??null;
-  if (!deferCoinbase && !persisted.error && stored && cbResults.length === 1 && cbResults[0]?.status === "fulfilled" && cbResults[0].value > 0) {
-    await logChecks(admin, [{ fingerprint: HISTORY_COOLDOWN_KEY, ok: true, category: "provider_history_cooldown", severity: "low", message: "Coinbase historical request returned valid candles and persistence completed", evidence: { at: now, rows: cbResults[0].value } }]);
+  if (!deferCoinbase && !persisted.error && stored && cbResults.length > 0 && cbResults.every(r => r.status === "fulfilled") && cbResults.some(r => r.status === "fulfilled" && r.value > 0)) {
+    await logChecks(admin, [{ fingerprint: HISTORY_COOLDOWN_KEY, ok: true, category: "provider_history_cooldown", severity: "low", message: "Coinbase historical request returned valid candles and persistence completed", evidence: { at: now, rows: cbResults.reduce((n,r) => n + (r.status === "fulfilled" ? r.value : 0), 0) } }]);
   }
   const health=ingestionHealth(CRYPTO.map(a=>a.id),outcomes,stored,Date.now());
   return { candles: candleRows.length, windows: windowRows.length, requests: jobs.length, checks, health };
