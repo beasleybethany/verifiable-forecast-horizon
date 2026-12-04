@@ -1,6 +1,6 @@
 // Server-only trading environment resolution.
-// Research and paper are always available. Demo and live require separate secrets.
-// Live remains off by default and requires both an owner session and an explicit arm flag.
+// Research, paper and demo are available only through their explicit server-side paths.
+// This build is research-only: live execution is hard-disabled regardless of secrets or arm flags.
 
 export type TradingMode = "research" | "paper" | "demo" | "live";
 
