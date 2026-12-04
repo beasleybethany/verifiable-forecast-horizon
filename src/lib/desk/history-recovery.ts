@@ -21,7 +21,7 @@ export function selectHistoryAsset<T extends { id: string; newest: number }>(ass
     return a.id.localeCompare(b.id);
   });
   // Among equally stale leaders, rotate so one broken provider path cannot starve the rest.
-  const oldest = ranked[0]!.newest;
+  const oldest = Number.isFinite(ranked[0]!.newest) ? ranked[0]!.newest : Number.NEGATIVE_INFINITY;
   const leaders = ranked.filter(a => (Number.isFinite(a.newest) ? a.newest : Number.NEGATIVE_INFINITY) === oldest);
   return leaders[Math.floor(now / MINUTE_MS) % leaders.length];
 }
