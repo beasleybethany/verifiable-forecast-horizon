@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Horizon Observatory">
+  <rect x="1" y="1" width="62" height="62" rx="15" fill="#142334" stroke="#334c60" stroke-width="2"/>
+  <circle cx="32" cy="32" r="21" fill="none" stroke="#70e6df" stroke-opacity=".4" stroke-width="1.5"/>
+  <path d="M11 34h42M17 28a15 15 0 0 1 30 0M23 42a11 11 0 0 0 18 0" fill="none" stroke="#70e6df" stroke-width="2.5" stroke-linecap="round"/>
+  <path d="M32 13v7M32 44v7" stroke="#b9c9dc" stroke-width="1.5" stroke-linecap="round"/>
+  <circle cx="32" cy="32" r="4" fill="#70e6df"/>
+</svg>
