@@ -32,7 +32,10 @@ vi.mock("@/lib/desk-data.functions", () => ({
 vi.mock("@/lib/worker-heartbeat.functions", () => ({ getWorkerHeartbeat: vi.fn() }));
 vi.mock("@/lib/minute-signals.functions", () => ({ getMinuteSignals: vi.fn() }));
 vi.mock("@/lib/assistant.functions", () => ({ askDeskAssistant: vi.fn() }));
-vi.mock("@tanstack/react-start", () => ({\n  useServerFn: (fn: unknown) => fn,\n  createMiddleware: () => ({ server: (fn: unknown) => fn }),\n}));
+vi.mock("@tanstack/react-start", () => ({
+  useServerFn: (fn: unknown) => fn,
+  createMiddleware: () => ({ server: (fn: unknown) => fn }),
+}));
 vi.mock("@tanstack/react-query", () => ({
   useQueries: () => [],
   useQuery: ({ queryKey }: { queryKey: string[] }) => ({
