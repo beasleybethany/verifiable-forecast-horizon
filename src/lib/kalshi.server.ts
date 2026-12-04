@@ -189,6 +189,8 @@ export type TradingOrderInput = {
   priceCents: number;
   clientOrderId: string;
   confirmLive: boolean;
+  /** Entry buys the requested outcome; exit sells it with reduce-only semantics. */
+  orderKind?: "entry" | "exit";
 };
 
 export type TradingOrderReceipt = {
@@ -231,6 +233,32 @@ function isUuid(value: string): boolean {
  * Places an explicitly reviewed immediate-or-cancel order. This function is server-only.
  * It never falls back between demo and production credentials.
  */
+/** Authenticated market-data read against the same demo/live account as an order. */
+export async function kalshiGetForMode<T>(mode: "demo" | "live", path: string): Promise<{ body: T; url: string; signed: boolean }> {
+  const full = KALSHI_PREFIX + path;
+  const url = orderHost(mode) + full;
+  const credentials = orderCredentials(mode);
+  if (!credentials) throw new KalshiError("Trading credentials unavailable", 503);
+  let response: Response;
+  try {
+    const auth = await signWithExplicitKey("GET", full, credentials.keyId, credentials.pem);
+    response = await fetch(url, {
+      method: "GET",
+      headers: { Accept: "application/json", ...auth },
+      redirect: "error",
+      cache: "no-store",
+      signal: AbortSignal.timeout(10_000),
+    });
+  } catch {
+    throw new KalshiError("Kalshi market read failed", 502);
+  }
+  if (response.status === 401 || response.status === 403) {
+    throw new KalshiError("Kalshi credentials rejected", response.status);
+  }
+  if (!response.ok) throw new KalshiError("Kalshi market read rejected", response.status);
+  return { body: (await response.json()) as T, url, signed: true };
+}
+
 export async function placeKalshiOrder(input: TradingOrderInput): Promise<TradingOrderReceipt> {
   if (!isOrderTicker(input.ticker) || !isUuid(input.clientOrderId)) {
     throw new KalshiError("Invalid trading request", 400);
@@ -260,17 +288,22 @@ export async function placeKalshiOrder(input: TradingOrderInput): Promise<Tradin
   const auth = await signWithExplicitKey("POST", path, credentials.keyId, credentials.pem);
   // Kalshi quotes event markets from the YES leg. Buying NO is an ask on YES at 1 - NO price.
   const yesPriceCents = input.side === "YES" ? input.priceCents : 100 - input.priceCents;
+  const orderKind = input.orderKind ?? "entry";
   const payload = {
     ticker: input.ticker,
     client_order_id: input.clientOrderId,
-    side: input.side === "YES" ? "bid" : "ask",
+    // Kalshi quotes the binary market from the YES book: bid buys YES / sells NO;
+    // ask sells YES / buys NO. Exit orders are always reduce-only IOC orders.
+    side: orderKind === "exit"
+      ? (input.side === "YES" ? "ask" : "bid")
+      : (input.side === "YES" ? "bid" : "ask"),
     count: input.count.toFixed(2),
     price: (yesPriceCents / 100).toFixed(4),
     time_in_force: "immediate_or_cancel",
     self_trade_prevention_type: "taker_at_cross",
     post_only: false,
     cancel_order_on_pause: true,
-    reduce_only: false,
+    reduce_only: orderKind === "exit",
     subaccount: 0,
     exchange_index: 0,
   };

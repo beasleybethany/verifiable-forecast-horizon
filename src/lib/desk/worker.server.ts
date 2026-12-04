@@ -12,6 +12,7 @@ import { maybeDispatchTelegramAlerts } from "./telegram.server";
 import { getAdmin, iso, logChecks } from "./server/admin";
 import { runWorkerTask, WorkerStageFailure, type TaskResult } from "./worker-task.server";
 import { hasBlockingFailedChecks, hasFailedChecks, shouldDispatchWorkerAlerts } from "./worker-gates";
+import { monitorProtectionPlans } from "./protection.server";
 
 const LEASE_NAME = "kalshi-desk-minute-worker";
 // Owner-token fencing prevents stale invocations from releasing successor leases.
@@ -20,7 +21,7 @@ const LEASE_SECONDS = 180;
 const AUDIT_EVERY_MINUTES = 5;
 const TRAIN_EVERY_MINUTES = 5;
 
-/** Called only by the authenticated cron route; it never places or modifies orders. */
+/** Called only by the authenticated cron route; it may submit reducing-only exits for armed protection plans. */
 export async function runDeskWorker(trigger = "cron") {
   const admin = await getAdmin();
   const startedAt = Date.now();
@@ -82,6 +83,16 @@ export async function runDeskWorker(trigger = "cron") {
       return evidence;
     });
 
+    let protectiveExitsHealthy = true;
+    const protection = await run("protective_exits", async () => {
+      const result = await monitorProtectionPlans(admin, Date.now());
+      if (result.errors.length) {
+        throw new WorkerStageFailure("One or more protective exits could not be evaluated", result);
+      }
+      return result;
+    });
+    if (!protection.ok) protectiveExitsHealthy = false;
+
     const minute = new Date(startedAt).getUTCMinutes();
     let auditHealthy = true;
     if (minute % AUDIT_EVERY_MINUTES === 0) {
@@ -101,7 +112,7 @@ export async function runDeskWorker(trigger = "cron") {
       if (!refresh.ok) trainingRefreshHealthy = false;
     }
 
-    const dispatchAllowed = shouldDispatchWorkerAlerts({
+    const dispatchAllowed = protectiveExitsHealthy && shouldDispatchWorkerAlerts({
       checkpointOk: checkpoint.ok,
       settlementOk: settlement.ok,
       ingestionOk: ingestion.ok,
@@ -134,6 +145,7 @@ export async function runDeskWorker(trigger = "cron") {
       tasks: results,
       failedTasks: failed.map((r) => r.task),
       alertsSkipped: !dispatchAllowed,
+      protectiveExitsSkipped: !protectiveExitsHealthy,
     };
   } finally {
     // The database release RPC compares the per-invocation owner token atomically.

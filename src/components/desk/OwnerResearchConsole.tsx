@@ -25,6 +25,8 @@ export function OwnerResearchConsole() {
   const [side, setSide] = useState<"YES" | "NO">("YES");
   const [count, setCount] = useState("1");
   const [priceCents, setPriceCents] = useState("50");
+  const [stopLossCents, setStopLossCents] = useState("");
+  const [takeProfitCents, setTakeProfitCents] = useState("");
   const [confirmLive, setConfirmLive] = useState(false);
   const [livePhrase, setLivePhrase] = useState("");
   const [receipt, setReceipt] = useState("");
@@ -128,6 +130,8 @@ export function OwnerResearchConsole() {
           side,
           count: Number(count),
           priceCents: Number(priceCents),
+          stopLossCents: stopLossCents.trim() === "" ? undefined : Number(stopLossCents),
+          takeProfitCents: takeProfitCents.trim() === "" ? undefined : Number(takeProfitCents),
           clientOrderId,
           confirmLive: mode === "live" && confirmLive && livePhrase === "LIVE",
         },
@@ -166,6 +170,9 @@ export function OwnerResearchConsole() {
           <label className="grid gap-1 text-xs">Side<select value={side} onChange={(e) => setSide(e.target.value as "YES" | "NO")} className="rounded border border-border bg-background px-2 py-1 text-sm"><option>YES</option><option>NO</option></select></label>
           <label className="grid gap-1 text-xs">Contracts<input required type="number" min="1" max="1000" step="1" value={count} onChange={(e) => setCount(e.target.value)} className="rounded border border-border bg-background px-2 py-1 text-sm" /></label>
           <label className="grid gap-1 text-xs sm:col-span-2">Maximum price per contract (¢)<input required type="number" min="1" max="99" step="1" value={priceCents} onChange={(e) => setPriceCents(e.target.value)} className="rounded border border-border bg-background px-2 py-1 text-sm" /></label>
+          <label className="grid gap-1 text-xs">Stop loss (¢)<input type="number" min="1" max="99" step="1" value={stopLossCents} onChange={(e) => setStopLossCents(e.target.value)} required={mode === "live"} placeholder="Below entry" className="rounded border border-border bg-background px-2 py-1 text-sm" /></label>
+          <label className="grid gap-1 text-xs">Take profit (¢)<input type="number" min="1" max="99" step="1" value={takeProfitCents} onChange={(e) => setTakeProfitCents(e.target.value)} required={mode === "live"} placeholder="Above entry" className="rounded border border-border bg-background px-2 py-1 text-sm" /></label>
+          <p className="text-xs text-muted-foreground sm:col-span-2">Protective exits are application-side, reducing-only IOC orders checked by the scheduled worker. They are not exchange-native stop orders; keep the worker and account protections enabled.</p>
         </fieldset>
         {mode === "live" && <fieldset disabled={busy} className="space-y-2 rounded border border-dn/40 p-2"><label className="flex items-start gap-2 text-xs"><input type="checkbox" checked={confirmLive} onChange={(e) => setConfirmLive(e.target.checked)} />I understand this submits a real-money Kalshi order if the live key is armed.</label><label className="grid gap-1 text-xs">Type LIVE to unlock submission<input value={livePhrase} onChange={(e) => setLivePhrase(e.target.value.toUpperCase())} className="rounded border border-border bg-background px-2 py-1 text-sm" /></label></fieldset>}
         <button type="submit" disabled={busy || !trading || (mode === "demo" ? !trading.demo.orderPathEnabled : !trading.live.orderPathEnabled)} className="rounded border border-border px-3 py-2 text-sm">{busy ? "Submitting…" : mode === "live" ? "Submit live order" : "Submit demo order"}</button>
