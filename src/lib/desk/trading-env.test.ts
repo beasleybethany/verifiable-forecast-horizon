@@ -31,8 +31,6 @@ describe("trading-env", () => {
     const env: NodeJS.ProcessEnv = {
       KALSHI_DEMO_API_KEY_ID: "live-only-id",
       KALSHI_DEMO_PRIVATE_KEY: "demo-live-pem-fixture",
-      KALSHI_API_KEY_ID: "other-prod-id",
-      KALSHI_PRIVATE_KEY: "legacy-prod-key-fixture",
       KALSHI_LIVE_API_KEY_ID: "live-only-id",
       KALSHI_LIVE_PRIVATE_KEY: "demo-live-pem-fixture",
     };
