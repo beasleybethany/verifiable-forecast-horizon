@@ -265,7 +265,7 @@ export function ResearchDesk({ section }: { section: Exclude<Workspace, "methodo
           </section>{experience}
         </>}
         {section === "settings" && experience}
-        {section === "owner-administration" && <OwnerResearchConsole />}
+        {section === "owner-administration" && <OwnerResearchConsole markets={markets} />}
       </main>
     </div>
   );
