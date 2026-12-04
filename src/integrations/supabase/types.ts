@@ -657,6 +657,7 @@ export type Database = {
       }
       trading_protection_plans: {
         Row: {
+          breach_count: number
           closed_at: string | null
           entry_client_order_id: string
           entry_count: number
@@ -666,24 +667,31 @@ export type Database = {
           exit_fill_count: number | null
           exit_order_id: string | null
           exit_price_cents: number | null
+          hard_stop_cents: number | null
+          high_water_cents: number | null
           id: string
           last_attempt_at: string | null
           last_error: string | null
           last_price_cents: number | null
+          last_quote_at: string | null
+          last_quote_latency_ms: number | null
           mode: string
           opened_at: string
+          realized_pnl_cents: number
           remaining_count: number
           side: string
           status: string
           stop_loss_cents: number | null
           take_profit_cents: number | null
           ticker: string
+          trailing_stop_bps: number | null
           trigger_reason: string | null
           triggered_at: string | null
           updated_at: string
         }
         ComputedFields: never
         Insert: {
+          breach_count?: number
           closed_at?: string | null
           entry_client_order_id: string
           entry_count: number
@@ -693,23 +701,30 @@ export type Database = {
           exit_fill_count?: number | null
           exit_order_id?: string | null
           exit_price_cents?: number | null
+          hard_stop_cents?: number | null
+          high_water_cents?: number | null
           id?: string
           last_attempt_at?: string | null
           last_error?: string | null
           last_price_cents?: number | null
+          last_quote_at?: string | null
+          last_quote_latency_ms?: number | null
           mode: string
           opened_at?: string
+          realized_pnl_cents?: number
           remaining_count: number
           side: string
           status?: string
           stop_loss_cents?: number | null
           take_profit_cents?: number | null
           ticker: string
+          trailing_stop_bps?: number | null
           trigger_reason?: string | null
           triggered_at?: string | null
           updated_at?: string
         }
         Update: {
+          breach_count?: number
           closed_at?: string | null
           entry_client_order_id?: string
           entry_count?: number
@@ -719,18 +734,24 @@ export type Database = {
           exit_fill_count?: number | null
           exit_order_id?: string | null
           exit_price_cents?: number | null
+          hard_stop_cents?: number | null
+          high_water_cents?: number | null
           id?: string
           last_attempt_at?: string | null
           last_error?: string | null
           last_price_cents?: number | null
+          last_quote_at?: string | null
+          last_quote_latency_ms?: number | null
           mode?: string
           opened_at?: string
+          realized_pnl_cents?: number
           remaining_count?: number
           side?: string
           status?: string
           stop_loss_cents?: number | null
           take_profit_cents?: number | null
           ticker?: string
+          trailing_stop_bps?: number | null
           trigger_reason?: string | null
           triggered_at?: string | null
           updated_at?: string
