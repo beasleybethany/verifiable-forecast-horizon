@@ -289,3 +289,127 @@
   .workspace-more-menu { position: absolute; right: .5rem; left: .5rem; top: 100%; background: var(--card); border: 1px solid var(--border); border-radius: .5rem; max-height: 65dvh; overflow-y: auto; padding: .5rem; }
   .workspace-content { padding-bottom: max(1rem,env(safe-area-inset-bottom)); }
 }
+
+/* Horizon terminal refresh: presentation only. Data and decision gates are unchanged. */
+.horizon-desk {
+  --background: oklch(0.155 0.026 257);
+  --foreground: oklch(0.955 0.012 250);
+  --card: oklch(0.215 0.029 257);
+  --card-foreground: var(--foreground);
+  --popover: oklch(0.235 0.033 257);
+  --popover-foreground: var(--foreground);
+  --muted: oklch(0.26 0.028 257);
+  --muted-foreground: oklch(0.76 0.032 252);
+  --secondary: oklch(0.285 0.038 257);
+  --secondary-foreground: var(--foreground);
+  --accent: var(--secondary);
+  --accent-foreground: var(--foreground);
+  --border: oklch(0.345 0.04 256);
+  --input: var(--border);
+  --primary: oklch(0.85 0.135 193);
+  --primary-foreground: oklch(0.17 0.035 257);
+  --ring: var(--primary);
+  --chart-2: oklch(0.76 0.13 260);
+  --horizon-yes: oklch(0.82 0.13 187);
+  --horizon-no: oklch(0.78 0.13 305);
+  --radius: .75rem;
+  color-scheme: dark;
+  background:
+    radial-gradient(ellipse at 100% 0%, oklch(0.29 0.09 242 / 30%), transparent 42rem),
+    var(--background);
+}
+.horizon-desk .desk-card {
+  border-radius: .85rem;
+  background: linear-gradient(155deg, oklch(0.24 0.033 257), var(--card) 70%);
+  box-shadow: 0 5px 18px oklch(0.10 0.025 257 / 18%);
+}
+.horizon-desk .desk-label {
+  font-size: .72rem;
+  letter-spacing: .105em;
+  line-height: 1.5;
+  font-weight: 600;
+}
+.horizon-desk .desk-table th {
+  background: oklch(0.18 0.025 257 / 65%);
+  padding-block: .65rem;
+}
+.horizon-desk .desk-table tbody tr:hover {
+  background: oklch(0.32 0.04 257 / 26%);
+}
+.horizon-desk .desk-table td { border-color: oklch(0.345 0.04 256 / 55%); }
+.horizon-desk .workspace-sidebar {
+  background: linear-gradient(180deg, oklch(0.205 0.032 257), oklch(0.175 0.025 257));
+}
+.workspace-brand { margin-bottom: .65rem; border-bottom: 1px solid var(--border); }
+.workspace-brand-mark { flex: 0 0 auto; width: 38px; height: 38px; }
+.workspace-brand strong { letter-spacing: .13em; font-size: .92rem; }
+.workspace-brand span { letter-spacing: .16em; font-size: .6rem; }
+.horizon-desk .workspace-link { border: 1px solid transparent; border-radius: .55rem; }
+.horizon-desk .workspace-link[aria-current="page"] {
+  background: oklch(0.39 0.075 193 / 22%);
+  border-color: oklch(0.65 0.10 193 / 35%);
+  box-shadow: inset 3px 0 var(--primary);
+}
+.horizon-desk .workspace-link[aria-current="page"] svg { color: var(--primary); }
+.workspace-content { gap: 1.15rem; }
+.horizon-desk .terminal-header {
+  padding: .9rem 1rem .65rem;
+  border: 1px solid var(--border);
+  border-radius: .85rem;
+  background: var(--card);
+}
+.horizon-desk .terminal-header h1 { font-size: clamp(1.15rem, 2.5vw, 1.6rem); }
+.horizon-desk .terminal-header nav[aria-label="Asset"] button[aria-current="true"] {
+  border-color: var(--primary);
+  color: var(--primary);
+  background: oklch(0.38 0.075 193 / 25%);
+}
+.horizon-desk .terminal-header button:hover:not(:disabled),
+.horizon-desk .terminal-header a:hover { border-color: var(--muted-foreground); }
+.horizon-desk .horizon-hero {
+  position: relative;
+  border-radius: 1rem;
+  padding: clamp(1rem, 2.5vw, 1.7rem);
+  background:
+    repeating-linear-gradient(0deg, transparent 0 31px, oklch(0.78 0.06 240 / 4%) 31px 32px),
+    repeating-linear-gradient(90deg, transparent 0 31px, oklch(0.78 0.06 240 / 4%) 31px 32px),
+    radial-gradient(ellipse at 10% 0%, oklch(0.31 0.075 230 / 48%), transparent 70%),
+    oklch(0.20 0.036 257);
+  box-shadow: 0 12px 35px oklch(0.10 0.025 257 / 25%);
+}
+.horizon-desk .horizon-hero h2 { margin: .75rem 0; font-size: clamp(1.75rem, 3.5vw, 3rem); }
+.horizon-desk .horizon-instrument { margin-top: 1.15rem; }
+.horizon-desk .horizon-probability {
+  background: oklch(0.155 0.028 257 / 86%);
+  border-radius: .85rem;
+  padding: 1rem;
+}
+.horizon-desk .horizon-dial { width: min(100%, 224px); margin: .65rem auto; }
+.horizon-desk .horizon-dial-text strong { font-family: var(--font-mono); font-size: clamp(1.6rem, 3.5vw, 2.45rem); }
+.horizon-desk .horizon-state-dot { border-color: var(--muted-foreground); }
+.horizon-desk .horizon-state[data-evidence="unavailable"] .horizon-state-dot { border-color: var(--wa); background: var(--wa-soft); }
+.horizon-desk .horizon-state[data-evidence="preview"] .horizon-state-dot { border-color: var(--wa); }
+.horizon-desk .horizon-state[data-evidence="validated"] .horizon-state-dot { border-color: var(--up); }
+.horizon-desk .terminal-chart-plot {
+  overflow-x: auto;
+  border-radius: .6rem;
+  border: 1px solid oklch(0.345 0.04 256 / 65%);
+  background: oklch(0.17 0.024 257 / 58%);
+}
+.horizon-desk :is(a, button, summary, input, select, textarea):focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+@media (min-width: 1180px) {
+  .workspace-content .horizon-hero { grid-template-columns: minmax(0, 1.15fr) minmax(260px, .85fr); }
+}
+@media (max-width: 900px) {
+  .horizon-desk .workspace-sidebar { background: var(--card); }
+  .horizon-desk .workspace-link[aria-current="page"] { box-shadow: inset 0 -3px var(--primary); }
+  .workspace-content { gap: .85rem; }
+}
+@media (max-width: 480px) {
+  .horizon-desk .terminal-header { padding: .75rem; }
+  .horizon-desk .horizon-instrument { grid-template-columns: 1fr; gap: .65rem; }
+  .horizon-desk .horizon-probability-key { gap: .5rem; }
+}
