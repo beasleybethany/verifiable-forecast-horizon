@@ -172,12 +172,12 @@ export function OwnerResearchConsole({ markets }: { markets: MarketView[] }) {
       </form>
       <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => void signInWithLovable()} className="mt-2"><LovableMark />Sign in with Lovable</Button>
     </details> : <div className="flex flex-wrap items-center gap-2">
-      {owner && <button type="button" aria-expanded={expanded} onClick={() => setExpanded((value) => !value)} className="rounded border border-border px-3 py-1 text-sm">Trading controls</button>}
+      {owner && <button type="button" aria-expanded={expanded} onClick={() => setExpanded((value) => !value)} className="rounded border border-border px-3 py-1 text-sm">Trading · research only</button>}
       <button type="button" onClick={() => void signOut()} className="rounded border border-border px-3 py-1 text-sm">Sign out</button>
     </div>}
     {message && <p role="status" className="text-xs text-muted-foreground">{message}</p>}
     {owner && expanded && <div className="space-y-3 border-t border-border pt-3">
-      <div><h2 className="text-sm font-semibold">Private trading console</h2><p className="text-xs text-muted-foreground">Research and paper mode remain available. Orders require this owner session, server-side keys, a current quote preflight, and an immediate-or-cancel review.</p></div>
+      <div><h2 className="text-sm font-semibold">Private trading research console</h2><p className="text-xs text-muted-foreground">Research and paper mode remain available. Orders require this owner session, server-side keys, a current quote preflight, and an immediate-or-cancel review.</p></div>
       <dl className="grid grid-cols-2 gap-2 text-xs sm:grid-cols-4"><dt>Demo</dt><dd>{trading?.demo.orderPathEnabled ? "Ready" : trading?.demo.status ?? "Checking…"}</dd><dt>Live</dt><dd>{trading?.live.orderPathEnabled ? "Armed" : trading?.live.armed ? trading.live.status : "Locked"}</dd></dl>
       {trading?.notes.map((note) => <p key={note} className="text-xs text-muted-foreground">{note}</p>)}
       <form onSubmit={submitOrder} className="space-y-3">
