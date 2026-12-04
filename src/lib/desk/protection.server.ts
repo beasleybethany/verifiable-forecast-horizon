@@ -6,12 +6,18 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { ProtectionPlanRow, ProtectionStorageDatabase } from "./protection-storage.types";
 import { kalshiGetForMode, placeKalshiOrder } from "@/lib/kalshi.server";
 import { num, type RawMarket } from "./markets.server";
+import {
+  RISK_POLICY,
+  protectionMeta,
+  realizedPnlCents,
+  trailingStopCents,
+} from "./risk-policy";
 import { iso, type Admin } from "./server/admin";
 
 type PlanRow = ProtectionPlanRow;
 
 // Retain the generated privileged client and its fetch/auth configuration.
-// Only its schema type is extended for the pending migration.
+// Only its schema type is extended for the operational risk-control columns.
 function protectionStorage(admin: Admin) {
   return admin as unknown as SupabaseClient<ProtectionStorageDatabase>;
 }
@@ -27,6 +33,8 @@ export type ProtectionMonitorResult = {
   expired: number;
   errors: string[];
 };
+
+export type ProtectionTrigger = "hard_stop" | "stop_loss" | "take_profit" | "trailing_stop";
 
 export function dollarsToCents(value: string | null): number | null {
   if (value == null || value.trim() === "") return null;
@@ -53,13 +61,27 @@ export function validateProtectionLevels(entryPriceCents: number, stopLossCents?
   return null;
 }
 
+/**
+ * Trigger priority is deliberately deterministic:
+ * hard stop -> take profit -> trailing stop -> confirmed normal stop.
+ * The default breach count keeps this helper backward-compatible for direct callers;
+ * the worker passes the current consecutive breach count explicitly.
+ */
 export function protectionTrigger(
   currentPriceCents: number,
   stopLossCents: number | null,
   takeProfitCents: number | null,
-): "stop_loss" | "take_profit" | null {
-  if (stopLossCents != null && currentPriceCents <= stopLossCents) return "stop_loss";
+  options: {
+    hardStopCents?: number | null;
+    trailingStopCents?: number | null;
+    breachCount?: number;
+  } = {},
+): ProtectionTrigger | null {
+  if (options.hardStopCents != null && currentPriceCents <= options.hardStopCents) return "hard_stop";
   if (takeProfitCents != null && currentPriceCents >= takeProfitCents) return "take_profit";
+  if (options.trailingStopCents != null && currentPriceCents <= options.trailingStopCents) return "trailing_stop";
+  const breachCount = options.breachCount ?? RISK_POLICY.confirmPolls;
+  if (stopLossCents != null && currentPriceCents <= stopLossCents && breachCount >= RISK_POLICY.confirmPolls) return "stop_loss";
   return null;
 }
 
@@ -84,6 +106,7 @@ export async function registerProtectionPlan(
 ): Promise<ProtectionRegistration> {
   const validation = validateProtectionLevels(input.entryPriceCents, input.stopLossCents, input.takeProfitCents);
   if (validation) throw new Error(validation);
+  const meta = protectionMeta(input.entryPriceCents, input.stopLossCents, input.takeProfitCents);
   const now = iso(Date.now());
   const { data, error } = await protectionStorage(admin).from("trading_protection_plans").insert({
     mode: input.mode,
@@ -94,8 +117,13 @@ export async function registerProtectionPlan(
     entry_count: input.entryCount,
     remaining_count: input.entryCount,
     entry_price_cents: input.entryPriceCents,
-    stop_loss_cents: input.stopLossCents ?? null,
-    take_profit_cents: input.takeProfitCents ?? null,
+    stop_loss_cents: meta.stopLossCents,
+    take_profit_cents: meta.takeProfitCents,
+    hard_stop_cents: meta.hardStopCents,
+    high_water_cents: meta.highWaterCents,
+    trailing_stop_bps: meta.trailingStopBps,
+    breach_count: 0,
+    realized_pnl_cents: 0,
     status: "open",
     opened_at: now,
     updated_at: now,
@@ -104,7 +132,7 @@ export async function registerProtectionPlan(
   return {
     status: "armed",
     planId: data.id,
-    message: "Reducing-only protective exits are armed; the scheduled worker checks once per minute.",
+    message: "Hard, trailing, stop-loss, and take-profit exits are armed; the scheduled worker checks once per minute.",
   };
 }
 
@@ -142,10 +170,13 @@ export async function monitorProtectionPlans(admin: Admin, now: number): Promise
 
   for (const plan of plans) {
     try {
+      const quoteStartedAt = Date.now();
       const quote = await kalshiGetForMode<{ market?: RawMarket }>(
         plan.mode === "demo" ? "demo" : "live",
         "/markets/" + encodeURIComponent(plan.ticker),
       );
+      const quoteFetchedAt = Date.now();
+      const quoteLatencyMs = quoteFetchedAt - quoteStartedAt;
       const market = marketFromBody(quote.body);
       if (!market) throw new Error("Kalshi returned no market for " + plan.ticker);
       if (market.status !== "open" && market.status !== "active") {
@@ -154,6 +185,8 @@ export async function monitorProtectionPlans(admin: Admin, now: number): Promise
           trigger_reason: "market_closed_before_protection_trigger",
           closed_at: iso(now),
           updated_at: iso(now),
+          last_quote_at: iso(quoteFetchedAt),
+          last_quote_latency_ms: quoteLatencyMs,
         }).eq("id", plan.id).eq("status", "open");
         if (closeError) throw closeError;
         result.expired += 1;
@@ -163,28 +196,50 @@ export async function monitorProtectionPlans(admin: Admin, now: number): Promise
       const current = marketBidCents(market, plan.side === "YES" ? "YES" : "NO");
       if (current == null) continue;
       result.checked += 1;
-      const trigger = protectionTrigger(current, plan.stop_loss_cents, plan.take_profit_cents);
+
+      const highWater = Math.max(plan.high_water_cents ?? plan.entry_price_cents, current);
+      const trailing = trailingStopCents(
+        highWater,
+        plan.entry_price_cents,
+        plan.trailing_stop_bps ?? RISK_POLICY.trailingStopBps,
+      );
+      const breachCount = plan.stop_loss_cents != null && current <= plan.stop_loss_cents
+        ? Math.min(RISK_POLICY.confirmPolls, (plan.breach_count ?? 0) + 1)
+        : 0;
+      const trigger = protectionTrigger(current, plan.stop_loss_cents, plan.take_profit_cents, {
+        hardStopCents: plan.hard_stop_cents,
+        trailingStopCents: trailing,
+        breachCount,
+      });
+      const telemetry = {
+        last_price_cents: current,
+        high_water_cents: highWater,
+        breach_count: breachCount,
+        last_quote_at: iso(quoteFetchedAt),
+        last_quote_latency_ms: quoteLatencyMs,
+        updated_at: iso(now),
+      };
+
       if (!trigger) {
-        const { error: markError } = await storage.from("trading_protection_plans").update({
-          last_price_cents: current,
-          updated_at: iso(now),
-        }).eq("id", plan.id).eq("status", "open");
+        const { error: markError } = await storage.from("trading_protection_plans").update(telemetry)
+          .eq("id", plan.id).eq("status", "open");
         if (markError) throw markError;
         continue;
       }
 
+      const exitClientOrderId = plan.exit_client_order_id ?? crypto.randomUUID();
       const { data: claim, error: claimError } = await storage.from("trading_protection_plans").update({
+        ...telemetry,
         status: "triggering",
-        last_price_cents: current,
         trigger_reason: trigger,
         triggered_at: iso(now),
-        updated_at: iso(now),
+        last_attempt_at: iso(now),
+        exit_client_order_id: exitClientOrderId,
       }).eq("id", plan.id).eq("status", "open").select("id").maybeSingle();
       if (claimError) throw claimError;
       if (!claim) continue;
       result.triggered += 1;
 
-      const exitClientOrderId = crypto.randomUUID();
       const exit = await placeKalshiOrder({
         mode: plan.mode === "demo" ? "demo" : "live",
         ticker: plan.ticker,
@@ -197,13 +252,16 @@ export async function monitorProtectionPlans(admin: Admin, now: number): Promise
       });
       const filled = fixedCount(exit.fillCount);
       const remaining = Math.max(0, plan.remaining_count - filled);
+      const exitPriceCents = dollarsToCents(exit.averageFillPrice) ?? current;
+      const realized = (plan.realized_pnl_cents ?? 0) + realizedPnlCents(plan.entry_price_cents, exitPriceCents, filled);
       const { error: finishError } = await storage.from("trading_protection_plans").update({
         status: remaining === 0 ? "exited" : "open",
         remaining_count: remaining,
         exit_order_id: exit.orderId,
-        exit_client_order_id: exit.clientOrderId,
+        exit_client_order_id: filled === 0 || remaining > 0 ? null : exit.clientOrderId,
         exit_fill_count: filled,
-        exit_price_cents: current,
+        exit_price_cents: exitPriceCents,
+        realized_pnl_cents: realized,
         last_attempt_at: iso(now),
         last_error: filled === 0 ? "Protective exit IOC received no fill" : null,
         closed_at: remaining === 0 ? iso(now) : null,
