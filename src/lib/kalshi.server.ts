@@ -1,5 +1,6 @@
 // Server-only Kalshi client. Signs every request with the account's API key (Ed25519, or RSA-PSS / SHA-256)
-// when KALSHI_API_KEY_ID + KALSHI_PRIVATE_KEY are configured; read-only endpoints only.
+// when KALSHI_API_KEY_ID + KALSHI_PRIVATE_KEY are configured. Order submission is
+// server-only and always uses an explicit demo/live credential pair.
 
 import { canPlaceDemoOrders, canPlaceLiveOrders, demoCollidesWithProduction } from "./desk/trading-env";
 
@@ -336,13 +337,23 @@ export async function placeKalshiOrder(input: TradingOrderInput): Promise<Tradin
     throw new KalshiError("Kalshi returned an incomplete order receipt", 502);
   }
 
+  const rawAverageFill = typeof body["average_fill_price"] === "string" ? body["average_fill_price"] : null;
+  // V2 quotes prices from the YES leg. Convert NO fills back to the
+  // user's requested contract price before storing risk and P&L.
+  const averageFillPrice = rawAverageFill == null || input.side === "YES"
+    ? rawAverageFill
+    : (() => {
+        const yesLeg = Number(rawAverageFill);
+        return Number.isFinite(yesLeg) ? (1 - yesLeg).toFixed(4) : null;
+      })();
+
   return {
     mode: input.mode,
     ticker: input.ticker,
     orderId: body["order_id"],
     fillCount: body["fill_count"],
     remainingCount: body["remaining_count"],
-    averageFillPrice: typeof body["average_fill_price"] === "string" ? body["average_fill_price"] : null,
+    averageFillPrice,
     clientOrderId: input.clientOrderId,
     processedAt: typeof body["ts_ms"] === "number" ? body["ts_ms"] : Date.now(),
   };
