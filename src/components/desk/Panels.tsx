@@ -12,6 +12,7 @@ export function TelemetryGrid({ asset, spot, market, now }: { asset: AssetConfig
   const phase = market ? windowPhase(market.windowStart, market.windowEnd, now) : null;
   const delta = price != null && market?.reference != null ? price - market.reference : null;
   const deltaPct = delta != null && market?.reference ? (delta / market.reference) * 100 : null;
+  const feedDisagreement = spot?.spreadPct != null && spot.spreadPct > 0.15;
   return (
     <section className="grid grid-cols-1 gap-3 sm:grid-cols-3" aria-label="Telemetry">
       <div className="desk-card">
@@ -22,6 +23,7 @@ export function TelemetryGrid({ asset, spot, market, now }: { asset: AssetConfig
             ? `No spot feed connected · settles on ${asset.settlementIndex}`
             : `Feed health: ${classifyFeedHealth(spot).label} · ${spot?.feedsLive ?? 0}/${spot?.feedsTotal ?? 3} live · spread ${fmtPct(spot?.spreadPct ?? null, 3)}`}
         </div>
+        {feedDisagreement && <p role="alert" className="mt-2 text-xs text-wa">Feed disagreement exceeds 0.15%; forecasts and orders are blocked until sources converge.</p>}
       </div>
       <div className="desk-card">
         <div className="desk-label">Window countdown</div>

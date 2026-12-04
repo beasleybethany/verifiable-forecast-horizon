@@ -12,6 +12,7 @@ import { logChecks, type Admin, type Check } from "./server/admin";
 import { HISTORY_COOLDOWN_KEY, ProviderHttpError, cooldownDeadline, persistedCooldown, nextFailureStreak } from "./history-cooldown";
 
 export const HISTORY_DAYS = 4.5;
+const FRESHNESS_RANGE_MS = 3 * MINUTE_MS;
 const CRYPTO = ASSETS.filter((a) => a.kind === "crypto");
 
 
@@ -27,8 +28,11 @@ export async function runIngest(admin: Admin, now: number) {
   const assets = CRYPTO.map(a => ({ id: a.id, newest: Date.parse(b.candles[a.id]?.max ?? "") }));
   const chosen = selectHistoryAsset(assets, now);
   const jobs: { kind: "cb" | "kw"; asset: (typeof CRYPTO)[number]; start?: number; end?: number; path?: string }[] = [];
-  // Only the selected asset is read and at most one missing closed range fetched.
-  // Recent freshness first, then scan for interior holes in the historical horizon.
+  // Every crypto asset gets a bounded recent read on every worker run. The old
+  // one-asset rotation left four of five assets stale by design. Historical
+  // backfill remains limited to one selected asset below.
+  const freshnessStart = Math.max(oldest, end - FRESHNESS_RANGE_MS);
+  for (const asset of CRYPTO) jobs.push({ kind: "cb", asset, start: freshnessStart, end });
   const selected = CRYPTO.find(a => a.id === chosen?.id);
   let cooldown: { status: string; last_seen: string; evidence: unknown } | null = null;
   let deferCoinbase: string | undefined;
@@ -43,10 +47,7 @@ export async function runIngest(admin: Admin, now: number) {
     }
     const fresh = hasFreshClosedCandle(chosen?.newest, now);
     const scanStart = fresh ? oldest : Math.max(oldest, end - MAX_RANGE_MS);
-    if (deferCoinbase) {
-      // A placeholder job is never sent; preserve honest deferred evidence.
-      jobs.push({kind:"cb",asset:selected,start:scanStart,end});
-    } else {
+    if (!deferCoinbase) {
       const stamps: number[] = [];
       for (let offset = 0; ; offset += 1000) {
         const page = await admin.from("candles").select("t").eq("asset", selected.id).eq("source", "coinbase")
@@ -62,7 +63,9 @@ export async function runIngest(admin: Admin, now: number) {
         if (offset >= Math.ceil((end - scanStart) / MINUTE_MS)) throw new Error("Missing-range scan exceeded bounded horizon");
       }
       const range = recoveryRange(stamps, scanStart, end, !fresh);
-      if (range) jobs.push({kind:"cb",asset:selected,...range});
+      // The recent freshness jobs above already cover this suffix. Keep the
+      // bounded historical repair only when it starts before that suffix.
+      if (range && range.start < freshnessStart) jobs.push({kind:"cb",asset:selected,...range});
     }
   }
   for (const a of CRYPTO) {
@@ -123,8 +126,9 @@ export async function runIngest(admin: Admin, now: number) {
   // Coinbase-only stored bounds after the writes; unavailable evidence fails closed.
   const persisted=await admin.rpc("ingest_bounds");
   const stored=persisted.error?null:(persisted.data as unknown as Partial<Bounds>|null)?.candles??null;
-  if (!deferCoinbase && !persisted.error && stored && cbResults.length === 1 && cbResults[0]?.status === "fulfilled" && cbResults[0].value > 0) {
-    await logChecks(admin, [{ fingerprint: HISTORY_COOLDOWN_KEY, ok: true, category: "provider_history_cooldown", severity: "low", message: "Coinbase historical request returned valid candles and persistence completed", evidence: { at: now, rows: cbResults[0].value } }]);
+  const successfulCandleJob = cbResults.find((result) => result.status === "fulfilled" && result.value > 0);
+  if (!deferCoinbase && !persisted.error && stored && successfulCandleJob?.status === "fulfilled") {
+    await logChecks(admin, [{ fingerprint: HISTORY_COOLDOWN_KEY, ok: true, category: "provider_history_cooldown", severity: "low", message: "Coinbase request returned valid candles and persistence completed", evidence: { at: now, rows: successfulCandleJob.value } }]);
   }
   const health=ingestionHealth(CRYPTO.map(a=>a.id),outcomes,stored,Date.now());
   return { candles: candleRows.length, windows: windowRows.length, requests: jobs.length, checks, health };

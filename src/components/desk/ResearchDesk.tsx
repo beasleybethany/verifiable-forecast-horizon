@@ -246,6 +246,12 @@ export function ResearchDesk({ section }: { section: Exclude<Workspace, "methodo
         </section>}
         {section === "system-health" && <>
           <WorkerHeartbeat />
+          <section className="desk-card space-y-2 text-sm" aria-label="Pipeline health">
+            <h3 className="desk-label">Pipeline health</h3>
+            <p role="status" className="font-medium">{stream.status === "healthy" && !(stream.state?.errors.length) ? "Healthy backend snapshot" : "Pipeline unhealthy or unavailable"}</p>
+            <p className="text-xs text-muted-foreground">This is separate from the scheduled-worker run above. A recent worker heartbeat does not clear stale feeds, mapping errors, or backend failures.</p>
+            {stream.state?.errors.length ? <p role="alert" className="text-xs text-wa">Backend reported {stream.state.errors.length} blocking issue(s); details are restricted to the health diagnostics.</p> : null}
+          </section>
           <HistoricalCoveragePanel />
           <FooterPanels state={stream.state} spot={spots[asset]} feeds={feeds} clockOffset={stream.clockOffset} retry={stream.retry} lastError={stream.lastError}
             incidents={diagnostics.data?.incidents ?? []} audits={diagnostics.data?.audits ?? []} diagnosticsUnavailable={diagnostics.isError} />
@@ -259,7 +265,7 @@ export function ResearchDesk({ section }: { section: Exclude<Workspace, "methodo
           </section>{experience}
         </>}
         {section === "settings" && experience}
-        {section === "owner-administration" && <OwnerResearchConsole />}
+        {section === "owner-administration" && <OwnerResearchConsole markets={markets} />}
       </main>
     </div>
   );

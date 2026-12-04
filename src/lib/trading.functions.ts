@@ -102,7 +102,9 @@ export const placeTradingOrder = createServerFn({ method: "POST" })
   .inputValidator((value) => orderInput.parse(value))
   .handler(async ({ context, data }) => {
     requireConfiguredOwner(context.userId);
-    if (data.mode === "live" && !data.confirmLive) throw new Error("Live order confirmation required");
+    if (data.mode === "live") {
+      throw new Error("Live trading is disabled in this research-only build.");
+    }
 
     // Protection storage is required before any entry. This prevents an accepted
     // order from becoming an unmanaged position when the database is unavailable.

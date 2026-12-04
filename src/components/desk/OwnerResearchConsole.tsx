@@ -6,13 +6,14 @@ import { ownerSignInMessage } from "@/lib/desk/owner-signin-diagnostics";
 import { lovable } from "@/integrations/lovable/index";
 import { LovableMark } from "@lovable.dev/cloud-auth-js/react";
 import { Button } from "@/components/ui/button";
+import type { MarketView } from "@/lib/desk/types";
 
 type AuthSnapshot = { userId: string | null; generation: number };
 type OwnerStatus = Awaited<ReturnType<typeof getOwnerResearchStatus>>;
 type TradingStatus = Awaited<ReturnType<typeof getTradingStatus>>;
 type TradeMode = "demo" | "live";
 
-export function OwnerResearchConsole() {
+export function OwnerResearchConsole({ markets }: { markets: MarketView[] }) {
   const [auth, setAuth] = useState<AuthSnapshot | null>(null);
   const [verified, setVerified] = useState<{ generation: number; status: OwnerStatus } | null>(null);
   const [trading, setTrading] = useState<TradingStatus | null>(null);
@@ -27,9 +28,14 @@ export function OwnerResearchConsole() {
   const [priceCents, setPriceCents] = useState("50");
   const [stopLossCents, setStopLossCents] = useState("");
   const [takeProfitCents, setTakeProfitCents] = useState("");
-  const [confirmLive, setConfirmLive] = useState(false);
-  const [livePhrase, setLivePhrase] = useState("");
   const [receipt, setReceipt] = useState("");
+  const currentMarkets = markets.filter((market) =>
+    (market.status === "open" || market.status === "active") && /^KX(BTC|ETH|SOL|XRP|DOGE)15M-[A-Z0-9-]{1,80}$/.test(market.ticker),
+  );
+
+  useEffect(() => {
+    if (ticker && !currentMarkets.some((market) => market.ticker === ticker)) setTicker("");
+  }, [currentMarkets, ticker]);
 
   useEffect(() => {
     let alive = true;
@@ -115,8 +121,12 @@ export function OwnerResearchConsole() {
   async function submitOrder(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!owner || busy) return;
-    if (mode === "live" && (!confirmLive || livePhrase !== "LIVE")) {
-      setReceipt("Type LIVE and check the confirmation box before submitting a live order.");
+    if (mode === "live") {
+      setReceipt("Live trading is disabled in this research-only build. Select Demo.");
+      return;
+    }
+    if (!currentMarkets.some((market) => market.ticker === ticker)) {
+      setReceipt(currentMarkets.length ? "Select a current 15-minute market from the list." : "No current 15-minute market exists. Wait for the next market window and refresh.");
       return;
     }
     setBusy(true);
@@ -133,7 +143,7 @@ export function OwnerResearchConsole() {
           stopLossCents: stopLossCents.trim() === "" ? undefined : Number(stopLossCents),
           takeProfitCents: takeProfitCents.trim() === "" ? undefined : Number(takeProfitCents),
           clientOrderId,
-          confirmLive: mode === "live" && confirmLive && livePhrase === "LIVE",
+          confirmLive: false,
         },
       });
       const protection = result.protection
@@ -141,7 +151,13 @@ export function OwnerResearchConsole() {
         : "";
       setReceipt(`${result.mode.toUpperCase()} order ${result.orderId} · filled ${result.fillCount} · remaining ${result.remainingCount}${result.averageFillPrice ? ` · average ${result.averageFillPrice}` : ""}${protection}`);
     } catch (error) {
-      setReceipt(error instanceof Error ? `${error.message} Client order ID ${clientOrderId}.` : `Order failed. Client order ID ${clientOrderId}.`);
+      const detail = error instanceof Error ? error.message : "Order failed.";
+      const message = /ticker|invalid_string|regex/i.test(detail)
+        ? "Ticker rejected. Refresh and choose a current 15-minute market from the list."
+        : /not open|not active|no market data|market read/i.test(detail)
+          ? "No current 15-minute market exists for that selection. Refresh the market list and try again."
+          : detail;
+      setReceipt(`${message} Client order ID ${clientOrderId}.`);
     } finally {
       setBusy(false);
     }
@@ -156,29 +172,30 @@ export function OwnerResearchConsole() {
       </form>
       <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => void signInWithLovable()} className="mt-2"><LovableMark />Sign in with Lovable</Button>
     </details> : <div className="flex flex-wrap items-center gap-2">
-      {owner && <button type="button" aria-expanded={expanded} onClick={() => setExpanded((value) => !value)} className="rounded border border-border px-3 py-1 text-sm">Trading controls</button>}
+      {owner && <button type="button" aria-expanded={expanded} onClick={() => setExpanded((value) => !value)} className="rounded border border-border px-3 py-1 text-sm">Trading · research only</button>}
       <button type="button" onClick={() => void signOut()} className="rounded border border-border px-3 py-1 text-sm">Sign out</button>
     </div>}
     {message && <p role="status" className="text-xs text-muted-foreground">{message}</p>}
     {owner && expanded && <div className="space-y-3 border-t border-border pt-3">
-      <div><h2 className="text-sm font-semibold">Private trading console</h2><p className="text-xs text-muted-foreground">Research and paper mode remain available. Orders require this owner session, server-side keys, a current quote preflight, and an immediate-or-cancel review.</p></div>
+      <div><h2 className="text-sm font-semibold">Private trading research console</h2><p className="text-xs text-muted-foreground">Research and paper mode remain available. Orders require this owner session, server-side keys, a current quote preflight, and an immediate-or-cancel review.</p></div>
       <dl className="grid grid-cols-2 gap-2 text-xs sm:grid-cols-4"><dt>Demo</dt><dd>{trading?.demo.orderPathEnabled ? "Ready" : trading?.demo.status ?? "Checking…"}</dd><dt>Live</dt><dd>{trading?.live.orderPathEnabled ? "Armed" : trading?.live.armed ? trading.live.status : "Locked"}</dd></dl>
       {trading?.notes.map((note) => <p key={note} className="text-xs text-muted-foreground">{note}</p>)}
       <form onSubmit={submitOrder} className="space-y-3">
         <fieldset disabled={busy} className="grid gap-2 sm:grid-cols-2">
           <legend className="text-xs text-muted-foreground">Execution mode</legend>
           <label className="flex items-center gap-2 text-sm"><input type="radio" name="owner-mode" checked={mode === "demo"} onChange={() => { setMode("demo"); setReceipt(""); }} />Demo · simulated funds</label>
-          <label className="flex items-center gap-2 text-sm"><input type="radio" name="owner-mode" checked={mode === "live"} onChange={() => { setMode("live"); setReceipt(""); }} />Live · real money</label>
-          <label className="grid gap-1 text-xs sm:col-span-2">Current crypto 15-minute ticker<input required value={ticker} onChange={(e) => setTicker(e.target.value.toUpperCase())} placeholder="KXBTC15M-…" className="rounded border border-border bg-background px-2 py-1 text-sm" /></label>
+          <label className="flex items-center gap-2 text-sm text-muted-foreground"><input type="radio" name="owner-mode" checked={mode === "live"} disabled={!trading?.live.orderPathEnabled} onChange={() => { setMode("live"); setReceipt(""); }} />Live · locked (research-only)</label>
+          <label className="grid gap-1 text-xs sm:col-span-2">Current crypto 15-minute market<select required value={ticker} disabled={currentMarkets.length === 0} onChange={(e) => { setTicker(e.target.value); setReceipt(""); }} className="rounded border border-border bg-background px-2 py-1 text-sm"><option value="">Select a current market</option>{currentMarkets.map((market) => <option key={market.ticker} value={market.ticker}>{market.ticker} · {market.title}</option>)}</select></label>
+          {currentMarkets.length === 0 && <p role="status" className="text-xs text-wa sm:col-span-2">No current 15-minute market exists. The list refreshes with the next verified Kalshi window.</p>}
           <label className="grid gap-1 text-xs">Side<select value={side} onChange={(e) => setSide(e.target.value as "YES" | "NO")} className="rounded border border-border bg-background px-2 py-1 text-sm"><option>YES</option><option>NO</option></select></label>
           <label className="grid gap-1 text-xs">Contracts (max 10)<input required type="number" min="1" max="10" step="1" value={count} onChange={(e) => setCount(e.target.value)} className="rounded border border-border bg-background px-2 py-1 text-sm" /></label>
           <label className="grid gap-1 text-xs sm:col-span-2">Maximum price per contract (10–90¢)<input required type="number" min="10" max="90" step="1" value={priceCents} onChange={(e) => setPriceCents(e.target.value)} className="rounded border border-border bg-background px-2 py-1 text-sm" /></label>
-          <label className="grid gap-1 text-xs">Stop loss (¢)<input type="number" min="1" max="99" step="1" value={stopLossCents} onChange={(e) => setStopLossCents(e.target.value)} required={mode === "live"} placeholder="Below entry" className="rounded border border-border bg-background px-2 py-1 text-sm" /></label>
-          <label className="grid gap-1 text-xs">Take profit (¢)<input type="number" min="1" max="99" step="1" value={takeProfitCents} onChange={(e) => setTakeProfitCents(e.target.value)} required={mode === "live"} placeholder="Above entry" className="rounded border border-border bg-background px-2 py-1 text-sm" /></label>
+          <label className="grid gap-1 text-xs">Stop loss (¢)<input type="number" min="1" max="99" step="1" value={stopLossCents} onChange={(e) => setStopLossCents(e.target.value)} placeholder="Below entry" className="rounded border border-border bg-background px-2 py-1 text-sm" /></label>
+          <label className="grid gap-1 text-xs">Take profit (¢)<input type="number" min="1" max="99" step="1" value={takeProfitCents} onChange={(e) => setTakeProfitCents(e.target.value)} placeholder="Above entry" className="rounded border border-border bg-background px-2 py-1 text-sm" /></label>
           <p className="text-xs text-muted-foreground sm:col-span-2">Protection is server-side: hard stop, two-poll stop-loss confirmation, 20% trailing stop, and take-profit all submit reducing-only IOC exits through the minute worker. Blank demo levels use a 30% stop / 50% target default; live orders must specify both.</p><p className="text-xs text-muted-foreground sm:col-span-2">Hard caps: 10 contracts, $25 position-cost cap, $8 normal-stop risk cap, 5 open positions, and a $50 daily loss lockout. These are application safeguards, not exchange-native stops.</p>
         </fieldset>
-        {mode === "live" && <fieldset disabled={busy} className="space-y-2 rounded border border-dn/40 p-2"><label className="flex items-start gap-2 text-xs"><input type="checkbox" checked={confirmLive} onChange={(e) => setConfirmLive(e.target.checked)} />I understand this submits a real-money Kalshi order if the live key is armed.</label><label className="grid gap-1 text-xs">Type LIVE to unlock submission<input value={livePhrase} onChange={(e) => setLivePhrase(e.target.value.toUpperCase())} className="rounded border border-border bg-background px-2 py-1 text-sm" /></label></fieldset>}
-        <button type="submit" disabled={busy || !trading || (mode === "demo" ? !trading.demo.orderPathEnabled : !trading.live.orderPathEnabled)} className="rounded border border-border px-3 py-2 text-sm">{busy ? "Submitting…" : mode === "live" ? "Submit live order" : "Submit demo order"}</button>
+        {mode === "live" && <p role="alert" className="rounded border border-dn/40 p-2 text-xs text-dn">Live execution is disabled by the research-only build. No live order can be submitted.</p>}
+        <button type="submit" disabled={busy || !trading || (mode === "demo" ? !trading.demo.orderPathEnabled : !trading.live.orderPathEnabled)} className="rounded border border-border px-3 py-2 text-sm">{busy ? "Submitting…" : mode === "live" ? "Live order disabled" : "Submit demo order"}</button>
       </form>
       {receipt && <p role="status" className="break-words text-xs text-muted-foreground">{receipt}</p>}
     </div>}

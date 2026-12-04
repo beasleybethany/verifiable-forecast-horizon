@@ -1,6 +1,6 @@
 // Server-only trading environment resolution.
-// Research and paper are always available. Demo and live require separate secrets.
-// Live remains off by default and requires both an owner session and an explicit arm flag.
+// Research, paper and demo are available only through their explicit server-side paths.
+// This build is research-only: live execution is hard-disabled regardless of secrets or arm flags.
 
 export type TradingMode = "research" | "paper" | "demo" | "live";
 
@@ -27,6 +27,10 @@ export type TradingEnvSnapshot = {
   };
   notes: string[];
 };
+
+// This build is research-only. Keeping this hard constant at false prevents a
+// cloud secret or accidental environment change from enabling live execution.
+export const LIVE_EXECUTION_ENABLED = false as const;
 
 function present(v: string | undefined): v is string {
   return typeof v === "string" && v.trim().length > 0;
@@ -82,6 +86,7 @@ export function resolveLiveCredentialStatus(env: NodeJS.ProcessEnv = process.env
 
 /** Live orders require an explicit server-side arm flag. */
 export function isLiveTradingArmed(env: NodeJS.ProcessEnv = process.env): boolean {
+  if (!LIVE_EXECUTION_ENABLED) return false;
   const raw = (env["LIVE_TRADING_ARMED"] ?? "").trim().toLowerCase();
   return raw === "true" || raw === "1" || raw === "yes";
 }
@@ -101,7 +106,11 @@ export function getTradingEnvSnapshot(env: NodeJS.ProcessEnv = process.env): Tra
     notes.push("Demo credentials rejected: they must not match production/live keys.");
   }
   if (liveStatus === "not_configured") notes.push("Live credentials not configured.");
-  if (!armed) notes.push("Live trading is not armed (LIVE_TRADING_ARMED is false or absent).");
+  if (!LIVE_EXECUTION_ENABLED) {
+    notes.push("Live execution is disabled by the research-only build; LIVE_TRADING_ARMED cannot enable orders.");
+  } else if (!armed) {
+    notes.push("Live trading is not armed (LIVE_TRADING_ARMED is false or absent).");
+  }
   notes.push("Every order requires owner authentication and an explicit review.");
 
   return {
@@ -132,5 +141,5 @@ export function canPlaceDemoOrders(env: NodeJS.ProcessEnv = process.env): boolea
 }
 
 export function canPlaceLiveOrders(env: NodeJS.ProcessEnv = process.env): boolean {
-  return resolveLiveCredentialStatus(env) === "configured" && isLiveTradingArmed(env);
+  return LIVE_EXECUTION_ENABLED && resolveLiveCredentialStatus(env) === "configured" && isLiveTradingArmed(env);
 }
