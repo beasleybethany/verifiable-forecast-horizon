@@ -1,3 +1,4 @@
+import { PublicDemo } from "@/components/desk/LiveDemo";
 import { DeskNavigation } from "@/components/desk/DeskNavigation";
 import { WORKSPACES, type Workspace } from "@/lib/desk/workspaces";
 import { useQueries, useQuery } from "@tanstack/react-query";
@@ -173,6 +174,7 @@ export function ResearchDesk({ section }: { section: Exclude<Workspace, "methodo
           notifications={alerts} notificationPermission={notificationPermission} onNotifications={() => void toggleNotifications()} />
         <header className="workspace-page-heading"><h2>{title.label}</h2><p>{title.description}</p></header>
         {section === "home" && <>
+          <PublicDemo />
           <div className="grid gap-3 lg:grid-cols-2">
             <HorizonObservatory asset={cfg.label} ticker={market?.ticker} forecast={f} preview={preview || manualYes !== null} current={current} />
             <div className="grid gap-3 content-start">{decision}{telemetry}<WorkerHeartbeat /><HistoricalCoveragePanel compact /></div>
@@ -265,7 +267,7 @@ export function ResearchDesk({ section }: { section: Exclude<Workspace, "methodo
           </section>{experience}
         </>}
         {section === "settings" && experience}
-        {section === "owner-administration" && <OwnerResearchConsole markets={markets} />}
+        {section === "owner-administration" && <OwnerResearchConsole markets={markets} now={now} healthy={stream.status === "healthy"} forecasts={canonicalForecasts} />}
       </main>
     </div>
   );
