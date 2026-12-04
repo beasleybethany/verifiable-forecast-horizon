@@ -126,8 +126,8 @@ export async function kalshiGet<T>(path: string, opts: { requireAuth?: boolean }
 
 /** Verifies the configured key against an authenticated read-only endpoint. Cached for 5 minutes. */
 export async function checkKalshiAuth(): Promise<KalshiAuthState> {
-  const keyId = process.env["KALSHI_API_KEY_ID"] ?? process.env["KALSHI_LIVE_API_KEY_ID"];
-  const pem = process.env["KALSHI_PRIVATE_KEY"] ?? process.env["KALSHI_LIVE_PRIVATE_KEY"];
+  const keyId = process.env["KALSHI_LIVE_API_KEY_ID"];
+  const pem = process.env["KALSHI_LIVE_PRIVATE_KEY"];
   if (!keyId || !pem) return "not_configured";
   if (authCache && Date.now() - authCache.checkedAt < 5 * 60_000) return authCache.state;
   try {
@@ -217,7 +217,7 @@ function orderCredentials(mode: TradingOrderInput["mode"]): { keyId: string; pem
     return { keyId, pem };
   }
   const keyId = process.env["KALSHI_LIVE_API_KEY_ID"]?.trim();
-  const pem = (process.env["KALSHI_LIVE_PRIVATE_KEY"] ?? process.env["KALSHI_PRIVATE_KEY"])?.replace(/\\n/g, "\n").trim();
+  const pem = process.env["KALSHI_LIVE_PRIVATE_KEY"]?.replace(/\\n/g, "\n").trim();
   if (!keyId || !pem) return null;
   return { keyId, pem };
 }
