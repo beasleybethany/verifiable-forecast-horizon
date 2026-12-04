@@ -57,7 +57,7 @@ describe("trading-env", () => {
     expect(getTradingEnvSnapshot(env).demo.orderPathEnabled).toBe(true);
   });
 
-  it("does not arm live trading unless LIVE_TRADING_ARMED is true", () => {
+  it("keeps live trading disabled even when credentials and the arm flag are present", () => {
     const env: NodeJS.ProcessEnv = {
       KALSHI_LIVE_API_KEY_ID: "live-id",
       KALSHI_LIVE_PRIVATE_KEY: "-----BEGIN PRIVATE KEY-----\nlive\n-----END PRIVATE KEY-----",
@@ -66,8 +66,10 @@ describe("trading-env", () => {
     expect(isLiveTradingArmed(env)).toBe(false);
     expect(canPlaceLiveOrders(env)).toBe(false);
     const armed = { ...env, LIVE_TRADING_ARMED: "true" };
-    expect(isLiveTradingArmed(armed)).toBe(true);
-    expect(canPlaceLiveOrders(armed)).toBe(true);
-    expect(getTradingEnvSnapshot(armed).live.orderPathEnabled).toBe(true);
+    expect(isLiveTradingArmed(armed)).toBe(false);
+    expect(canPlaceLiveOrders(armed)).toBe(false);
+    expect(getTradingEnvSnapshot(armed).live.armed).toBe(false);
+    expect(getTradingEnvSnapshot(armed).live.orderPathEnabled).toBe(false);
+    expect(getTradingEnvSnapshot(armed).notes).toContain("Live execution is disabled by the research-only build; LIVE_TRADING_ARMED cannot enable orders.");
   });
 });
