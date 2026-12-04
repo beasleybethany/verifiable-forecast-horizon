@@ -70,7 +70,7 @@ export function protectionMeta(
 }
 
 /** Trailing protection activates only after the position makes a new high. */
-export function trailingStopCents(highWaterCents: number, entryPriceCents: number, trailingStopBps = RISK_POLICY.trailingStopBps): number | null {
+export function trailingStopCents(highWaterCents: number, entryPriceCents: number, trailingStopBps: number = RISK_POLICY.trailingStopBps): number | null {
   if (highWaterCents <= entryPriceCents) return null;
   const distance = Math.max(Math.round(highWaterCents * trailingStopBps / 10_000), RISK_POLICY.minMoveCents);
   return Math.max(1, highWaterCents - distance);
@@ -79,8 +79,8 @@ export function trailingStopCents(highWaterCents: number, entryPriceCents: numbe
 export type EntryRiskInput = {
   count: number;
   entryPriceCents: number;
-  stopLossCents?: number;
-  takeProfitCents?: number;
+  stopLossCents?: number | undefined;
+  takeProfitCents?: number | undefined;
   spreadCents?: number | null;
   askCents?: number | null;
   openPositions: number;
