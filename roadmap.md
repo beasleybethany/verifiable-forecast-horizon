@@ -1,7 +1,7 @@
 # Roadmap — Kalshi Edge Quant Desk (expanded spec)
 
 ## Phase 1 — Research quality (active)
-- [x] Safe trading environment scaffold (`src/lib/desk/trading-env.ts`): research / paper / demo / live separation; demo never falls back to production; live off by default and not order-enabled in this build.
+- [x] Safe trading environment scaffold (`src/lib/desk/trading-env.ts`): research / paper / demo / live separation; demo never falls back to production; live off by default and owner-authenticated order submission behind an explicit arm flag.
 - [x] Candle recovery selects the most-stale crypto asset first (oldest newest candle), with rotation only among equal-lag leaders, so lagging series catch up faster while recent-suffix recovery remains preferred when freshness is lost.
 - [ ] Price history can still lag on the live site when Coinbase historical requests are deferred (429 cooldown) or the independent worker is not firing every minute. Operator must ensure scheduler + cooldown recovery.
 - [ ] No validated production model yet: training can still report insufficient history (needs ≥600 samples and ≥60 windows with walk-forward gate). Until a model promotes, desk correctly shows NO SIGNAL / model not validated.
@@ -14,8 +14,8 @@
 - [x] Paper readiness gates exist and always return `executionEnabled: false`.
 - [x] Read-only demo balance adapter (separate demo host + credentials).
 - [ ] Wire paper fills from validated ENTER signals into the paper ledger (still no real orders).
-- [ ] Demo order path (only after paper qualification evidence; separate demo keys only).
-- [ ] Live order path (hard-disabled; requires paper qualification + explicit arm + risk limits + owner confirmation).
+- [x] Owner-authenticated demo order path with isolated demo keys and immediate-or-cancel orders.
+- [x] Server-side live order path behind separate live keys, `LIVE_TRADING_ARMED`, and a second owner confirmation. Paper qualification and risk-limit policy remain operator gates before live use.
 
 ## Product / UX
 - [ ] Rename to "Kalshi Edge Quant Desk", new subtitle, 4 top tabs (Live Terminal, Self-Improvement & Audit, Education & Post-Mortems, Research Reviews)

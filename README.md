@@ -25,6 +25,10 @@ npm i
 npm run dev
 ```
 
+## Trading setup
+
+The public desk remains read-only. The owner console can submit explicitly reviewed demo or live orders when its server-side secrets and guards are configured. See [`docs/trading-setup.md`](docs/trading-setup.md) for the required secret names and safety rules.
+
 ## Independent research worker
 
 The authenticated worker endpoint is documented in [`docs/independent-worker.md`](docs/independent-worker.md). It requires an independent one-minute scheduler and the server-side `LOVABLE_CRON_SECRET`. The endpoint does not place trades. The scheduler is not configured or enabled by this code change.

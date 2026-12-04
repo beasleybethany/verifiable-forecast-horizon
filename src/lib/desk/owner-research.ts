@@ -1,4 +1,4 @@
-// Owner identity boundary for private research controls. No execution capability.
+// Owner identity boundary for private research and trading controls. Trading capability is checked separately by trading.functions.ts.
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export function isConfiguredOwner(verifiedUserId: unknown, configuredOwnerId: unknown): boolean {
   return typeof verifiedUserId==="string" && typeof configuredOwnerId==="string" &&
