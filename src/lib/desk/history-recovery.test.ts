@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { closedMinuteEnd, hasFreshClosedCandle, missingClosedRange, recoveryRange, selectHistoryAsset, MINUTE_MS as M, MAX_RANGE_MS } from "./history-recovery";
+import { closedMinuteEnd, hasFreshClosedCandle, missingClosedRange, recoveryRange, recentHistoryRange, selectHistoryAsset, MINUTE_MS as M, MAX_RANGE_MS } from "./history-recovery";
 import { cooldownDeadline, nextFailureStreak, persistedCooldown, rateLimitHeaders } from "./history-cooldown";
 
 describe("escalating historical cooldown", () => {
@@ -73,5 +73,22 @@ describe("freshness-first closed candle recovery", () => {
   it("rejects malformed range boundaries", () => {
     expect(() => recoveryRange([],0,M+1,true)).toThrow();
     expect(() => recoveryRange([],2*M,M,true)).toThrow();
+  });
+});
+
+describe("per-asset recent candle planning", () => {
+  it("plans a missing closed minute for all five assets in the same cycle", () => {
+    const now = 1000*M+1000;
+    const newest = [998*M,998*M,998*M,998*M,998*M];
+    expect(newest.map(t=>recentHistoryRange(t,now))).toEqual(
+      Array.from({length:5},()=>({start:999*M,end:1000*M}))
+    );
+  });
+  it("skips already-current assets, bounds catchup and excludes unfinished minutes", () => {
+    expect(recentHistoryRange(999*M,1000*M+1000)).toBeNull();
+    expect(recentHistoryRange(0,1000*M+1000)).toEqual({start:700*M,end:1000*M});
+    expect(recentHistoryRange(NaN,1000*M+1000)).toEqual({start:700*M,end:1000*M});
+    expect(()=>recentHistoryRange(1000*M,1000*M+1000)).toThrow();
+    expect(()=>recentHistoryRange(998*M+1,1000*M+1000)).toThrow();
   });
 });
