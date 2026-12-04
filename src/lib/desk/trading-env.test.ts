@@ -30,11 +30,11 @@ describe("trading-env", () => {
   it("rejects demo credentials that match either production alias", () => {
     const env: NodeJS.ProcessEnv = {
       KALSHI_DEMO_API_KEY_ID: "live-only-id",
-      KALSHI_DEMO_PRIVATE_KEY: "-----BEGIN PRIVATE KEY-----\nlive-pem\n-----END PRIVATE KEY-----",
+      KALSHI_DEMO_PRIVATE_KEY: "demo-live-pem-fixture",
       KALSHI_API_KEY_ID: "other-prod-id",
-      KALSHI_PRIVATE_KEY: "-----BEGIN PRIVATE KEY-----\nother-prod\n-----END PRIVATE KEY-----",
+      KALSHI_PRIVATE_KEY: "legacy-prod-key-fixture",
       KALSHI_LIVE_API_KEY_ID: "live-only-id",
-      KALSHI_LIVE_PRIVATE_KEY: "-----BEGIN PRIVATE KEY-----\nlive-pem\n-----END PRIVATE KEY-----",
+      KALSHI_LIVE_PRIVATE_KEY: "demo-live-pem-fixture",
     };
     const demoKeyId = env["KALSHI_DEMO_API_KEY_ID"];
     const demoPrivateKey = env["KALSHI_DEMO_PRIVATE_KEY"];
@@ -48,9 +48,9 @@ describe("trading-env", () => {
   it("enables isolated demo orders", () => {
     const env: NodeJS.ProcessEnv = {
       KALSHI_DEMO_API_KEY_ID: "demo-id",
-      KALSHI_DEMO_PRIVATE_KEY: "-----BEGIN PRIVATE KEY-----\ndemo\n-----END PRIVATE KEY-----",
+      KALSHI_DEMO_PRIVATE_KEY: "demo-key-fixture",
       KALSHI_LIVE_API_KEY_ID: "live-id",
-      KALSHI_LIVE_PRIVATE_KEY: "-----BEGIN PRIVATE KEY-----\nlive\n-----END PRIVATE KEY-----",
+      KALSHI_LIVE_PRIVATE_KEY: "live-key-fixture",
     };
     expect(resolveDemoCredentialStatus(env)).toBe("configured");
     expect(canPlaceDemoOrders(env)).toBe(true);
@@ -60,7 +60,7 @@ describe("trading-env", () => {
   it("keeps live trading disabled even when credentials and the arm flag are present", () => {
     const env: NodeJS.ProcessEnv = {
       KALSHI_LIVE_API_KEY_ID: "live-id",
-      KALSHI_LIVE_PRIVATE_KEY: "-----BEGIN PRIVATE KEY-----\nlive\n-----END PRIVATE KEY-----",
+      KALSHI_LIVE_PRIVATE_KEY: "live-key-fixture",
     };
     expect(resolveLiveCredentialStatus(env)).toBe("configured");
     expect(isLiveTradingArmed(env)).toBe(false);
