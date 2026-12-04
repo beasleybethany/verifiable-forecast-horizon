@@ -4,7 +4,7 @@ import { AUTH_LABEL, type KalshiAuthStatus } from "@/lib/desk/auth-status";
 import type { StreamStatus } from "@/hooks/useBackendStream";
 import { cn } from "@/lib/utils";
 
-const STATUS_TEXT: Record<StreamStatus, string> = { connecting: "Backend connecting…", healthy: "Backend live", stale: "Backend stale" };
+const STATUS_TEXT: Record<StreamStatus, string> = { connecting: "Backend connecting…", healthy: "Snapshot current", stale: "Backend stale" };
 
 export function DeskHeader(props: {
   asset: AssetId;
@@ -19,7 +19,7 @@ export function DeskHeader(props: {
 }) {
   const { asset, onAsset, status, auth, sound, onSound, notifications, notificationPermission, onNotifications } = props;
   return (
-    <header className="space-y-3 border-b border-border pb-3">
+    <header className="terminal-header space-y-3 border-b border-border pb-3">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <h1 className="text-lg font-semibold tracking-tight sm:text-xl">Kalshi Edge Research Desk</h1>

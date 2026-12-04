@@ -20,7 +20,7 @@ export function HorizonObservatory({ asset, ticker, forecast, current, preview }
           <div><span>Selected market</span><strong>{asset}</strong></div>
           <div><span>Contract</span><strong className="break-all">{ticker ?? "Unavailable"}</strong></div>
         </div>
-        <div className="horizon-state">
+        <div className="horizon-state" data-evidence={!current ? "unavailable" : preview ? "preview" : forecast.modelValidated ? "validated" : "unvalidated"}>
           <span className="horizon-state-dot" aria-hidden="true" />
           <div><strong>{!current ? "Evidence unavailable or stale" : preview ? "Research preview" : forecast.modelValidated ? "Validated model status" : "Unvalidated research estimate"}</strong>
           <p>{!current ? "No current probability displayed." : "Read the decision and data-quality explanation below. No real orders."}</p></div>
@@ -32,7 +32,7 @@ export function HorizonObservatory({ asset, ticker, forecast, current, preview }
           <svg viewBox="0 0 240 240" role="img" aria-label={p === null ? "Probability unavailable" : `YES ${probabilityLabel(p)}, NO ${probabilityLabel(no)}. ${forecast.modelValidated ? "Model marked validated" : "Unvalidated research estimate"}.`}>
             <circle cx="120" cy="120" r="101" fill="none" stroke="currentColor" strokeOpacity=".08" strokeDasharray="1 7" strokeWidth="8"/>
             <circle cx="120" cy="120" r="84" fill="none" stroke="var(--horizon-no)" strokeOpacity={p === null ? ".15" : ".85"} strokeWidth="18"/>
-            {p !== null && <circle cx="120" cy="120" r="84" fill="none" stroke="var(--horizon-yes)" strokeWidth="18" pathLength="100" strokeDasharray={`${p * 100} ${100 - p * 100}`} transform="rotate(-90 120 120)" />}
+            {p !== null && <circle cx="120" cy="120" r="84" fill="none" stroke="var(--horizon-yes)" strokeWidth="18" strokeLinecap="butt" pathLength="100" strokeDasharray={`${p * 100} ${100 - p * 100}`} transform="rotate(-90 120 120)" />}
             <circle cx="120" cy="120" r="65" fill="none" stroke="currentColor" strokeOpacity=".08" />
           </svg>
           <div className="horizon-dial-text"><span>YES estimate</span><strong>{probabilityLabel(p)}</strong><small>{p === null ? "Unavailable" : forecast.modelValidated ? "Model estimate" : "Not validated"}</small></div>

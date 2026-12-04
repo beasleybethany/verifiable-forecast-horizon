@@ -6,6 +6,10 @@ on:
     branches: [main]
     paths:
       - vite.independent.config.ts
+      - vercel.json
+      - src/**
+      - package.json
+      - bun.lock
       - .github/workflows/independent-build.yml
       - ops/independent/**
 permissions:
@@ -46,7 +50,7 @@ jobs:
             if curl --silent --max-time 2 --output /tmp/forecast-home --fail http://127.0.0.1:4173/; then break; fi
             sleep 1
           done
-          grep -qi 'Kalshi Edge Research Desk' /tmp/forecast-home
+          grep -Eqi '<title>(Kalshi Edge Research Desk|Horizon Observatory \| Kalshi Research)</title>' /tmp/forecast-home
           if grep -qi "This page didn't load" /tmp/forecast-home; then exit 1; fi
           status=$(curl --silent --max-time 5 --output /dev/null --write-out '%{http_code}' -X POST http://127.0.0.1:4173/api/worker)
           test "$status" = 401

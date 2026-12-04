@@ -7,6 +7,16 @@ export function hasFreshClosedCandle(t: number | undefined, now: number): boolea
   return typeof t === "number" && Number.isSafeInteger(t) && Number.isFinite(now) &&
     t % MINUTE_MS === 0 && t + MINUTE_MS <= now && now - t <= 2 * MINUTE_MS;
 }
+/** Put the longest-waiting assets first before a provider can throttle the batch.
+ * Rotate equal timestamps by minute; missing history is older than any valid candle. */
+export function prioritizeFreshness<T extends { id: string; newest: number }>(assets: readonly T[], now: number): T[] {
+  const sorted = [...assets].sort((a, b) => a.id.localeCompare(b.id));
+  if (!sorted.length) return [];
+  const offset = Number.isFinite(now) ? ((Math.floor(now / MINUTE_MS) % sorted.length) + sorted.length) % sorted.length : 0;
+  const rotated = [...sorted.slice(offset), ...sorted.slice(0, offset)];
+  const stamp = (a: T) => Number.isFinite(a.newest) ? a.newest : Number.NEGATIVE_INFINITY;
+  return rotated.sort((a, b) => stamp(a) === stamp(b) ? 0 : stamp(a) < stamp(b) ? -1 : 1);
+}
 /** Prefer the most-stale asset (oldest newest candle). When several share the
  * same lag, rotate by minute so a single failing series cannot monopolize forever. */
 export function selectHistoryAsset<T extends { id: string; newest: number }>(assets: readonly T[], now: number): T | undefined {
@@ -21,7 +31,7 @@ export function selectHistoryAsset<T extends { id: string; newest: number }>(ass
     return a.id.localeCompare(b.id);
   });
   // Among equally stale leaders, rotate so one broken provider path cannot starve the rest.
-  const oldest = ranked[0]!.newest;
+  const oldest = Number.isFinite(ranked[0]!.newest) ? ranked[0]!.newest : Number.NEGATIVE_INFINITY;
   const leaders = ranked.filter(a => (Number.isFinite(a.newest) ? a.newest : Number.NEGATIVE_INFINITY) === oldest);
   return leaders[Math.floor(now / MINUTE_MS) % leaders.length];
 }

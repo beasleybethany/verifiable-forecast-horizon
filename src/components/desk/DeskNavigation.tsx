@@ -17,7 +17,7 @@ export function DeskNavigation({ active }: { active: Workspace }) {
     return <Link key={item.id} to="/desk/$section" params={{ section: item.id }} {...props}>{children}</Link>;
   };
   return <aside className="workspace-sidebar">
-    <div className="workspace-brand"><Orbit size={27} aria-hidden="true"/><div><strong>HORIZON</strong><span>OBSERVATORY</span></div></div>
+    <div className="workspace-brand"><img src="/horizon-mark.svg" className="workspace-brand-mark" width={38} height={38} alt="" aria-hidden="true"/><div><strong>HORIZON</strong><span>OBSERVATORY</span></div></div>
     <nav className="workspace-desktop-nav" aria-label="Research workspaces">
       {WORKSPACES.map(item => itemLink(item))}
     </nav>

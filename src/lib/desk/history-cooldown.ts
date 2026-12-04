@@ -42,3 +42,8 @@ export function nextFailureStreak(row: { status: string; evidence: unknown } | n
   const prior = e && typeof e === "object" && "failureStreak" in e ? e.failureStreak : null;
   return Math.min(4, (typeof prior === "number" && Number.isSafeInteger(prior) && prior >= 1 ? prior : 1) + 1);
 }
+
+/** A partially successful batch is not proof of provider recovery. */
+export function canResolveHistoryCooldown(results: readonly PromiseSettledResult<number>[]): boolean {
+  return results.every(r => r.status === "fulfilled") && results.some(r => r.status === "fulfilled" && r.value > 0);
+}

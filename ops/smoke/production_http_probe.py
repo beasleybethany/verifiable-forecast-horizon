@@ -42,7 +42,8 @@ def validate(status, content_type, final_url, raw):
         raise ValueError("Empty or oversized response")
     doc = Document()
     doc.feed(raw.decode("utf-8", errors="replace"))
-    if not doc.html or "kalshi edge research desk" not in " ".join(doc.title).lower():
+    title = " ".join(doc.title).strip().lower()
+    if not doc.html or title not in {"kalshi edge research desk", "horizon observatory | kalshi research"}:
         raise ValueError("Expected research desk HTML title missing")
 
 def probe():

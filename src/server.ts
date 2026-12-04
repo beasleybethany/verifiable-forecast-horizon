@@ -20,7 +20,7 @@ const SECURITY_HEADERS: Record<string, string> = {
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
     "font-src 'self' https://fonts.gstatic.com data:",
     "script-src 'self' 'unsafe-inline' 'unsafe-eval' https:",
-    "connect-src 'self' https://*.supabase.co wss://*.supabase.co",
+    "connect-src 'self' https://*.supabase.co wss://*.supabase.co wss://ws-feed.exchange.coinbase.com wss://ws.kraken.com wss://ws.bitstamp.net",
     "frame-src 'self' https://*.supabase.co",
     "upgrade-insecure-requests",
   ].join("; "),
