@@ -51,3 +51,16 @@ export function recoveryRange(stamps: readonly number[], start: number, end: num
   }
   return missingClosedRange(stamps, start, end);
 }
+
+/** Missing recent suffix for one asset, using Coinbase-only persisted bounds.
+ * The latest closed candle is due each minute even if the prior one is still
+ * inside the freshness tolerance. Never request an unfinished candle. */
+export function recentHistoryRange(newest: number, now: number): {start:number;end:number} | null {
+  if (!Number.isFinite(now)) throw new Error("Invalid recovery clock");
+  const end=closedMinuteEnd(now);
+  if (Number.isFinite(newest) && (!Number.isSafeInteger(newest) || newest % MINUTE_MS !== 0 || newest >= end)) {
+    throw new Error("Invalid persisted candle bound");
+  }
+  const start=Number.isFinite(newest) ? Math.max(end-MAX_RANGE_MS,newest+MINUTE_MS) : end-MAX_RANGE_MS;
+  return start<end ? {start,end} : null;
+}
