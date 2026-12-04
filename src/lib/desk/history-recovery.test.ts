@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { closedMinuteEnd, hasFreshClosedCandle, missingClosedRange, recoveryRange, selectHistoryAsset, MINUTE_MS as M, MAX_RANGE_MS } from "./history-recovery";
-import { cooldownDeadline, nextFailureStreak, persistedCooldown, rateLimitHeaders } from "./history-cooldown";
+import { cooldownDeadline, nextFailureStreak, persistedCooldown, rateLimitHeaders, canResolveHistoryCooldown } from "./history-cooldown";
 
 describe("escalating historical cooldown", () => {
   const t = Date.UTC(2026,10,28,7);
@@ -73,5 +73,23 @@ describe("freshness-first closed candle recovery", () => {
   it("rejects malformed range boundaries", () => {
     expect(() => recoveryRange([],0,M+1,true)).toThrow();
     expect(() => recoveryRange([],2*M,M,true)).toThrow();
+  });
+});
+
+describe("cooldown integrity across multi-asset batches", () => {
+  const ok = (value: number): PromiseSettledResult<number> => ({status:"fulfilled",value});
+  const failed: PromiseSettledResult<number> = {status:"rejected",reason:new Error("HTTP 429")};
+  it("never clears cooldown after a partially successful batch or deferred request", () => {
+    expect(canResolveHistoryCooldown([ok(3), failed])).toBe(false);
+    expect(canResolveHistoryCooldown([failed, ok(3)])).toBe(false);
+    expect(canResolveHistoryCooldown([ok(3), {status:"rejected",reason:new Error("deferred")}])).toBe(false);
+    expect(canResolveHistoryCooldown([ok(0), ok(0)])).toBe(false);
+    expect(canResolveHistoryCooldown([])).toBe(false);
+    expect(canResolveHistoryCooldown([ok(0), ok(3)])).toBe(true);
+  });
+  it("selects missing history timestamps without skipping cooldown lookup", () => {
+    const missing = [{id:"BTC",newest:NaN},{id:"ETH",newest:NaN}];
+    expect([selectHistoryAsset(missing,10*M)?.id,selectHistoryAsset(missing,11*M)?.id].sort()).toEqual(["BTC","ETH"]);
+    expect(selectHistoryAsset([{id:"BTC",newest:NaN},{id:"ETH",newest:0}],10*M)?.id).toBe("BTC");
   });
 });
