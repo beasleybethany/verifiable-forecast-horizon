@@ -5,6 +5,9 @@ class ProbeTests(unittest.TestCase):
     def test_valid(self):
         validate(200, "text/html; charset=utf-8", URL, b"<html><head><title>Kalshi Edge Research Desk</title></head></html>")
 
+    def test_redesigned_title(self):
+        validate(200, "text/html; charset=utf-8", URL, b"<html><title>Horizon Observatory | Kalshi Research</title></html>")
+
     def test_invalid_responses(self):
         valid = b"<html><title>Kalshi Edge Research Desk</title></html>"
         for args in [

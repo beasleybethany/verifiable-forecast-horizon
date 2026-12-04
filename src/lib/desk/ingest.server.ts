@@ -6,7 +6,7 @@ import { coinbaseRange } from "../spot.server";
 import { rulesHash, num, type RawMarket } from "./markets.server";
 import { runIngestionJobs } from "./ingestion-pool";
 import { ingestionHealth, requestOutcome } from "./ingestion-health";
-import { recoveryRange, hasFreshClosedCandle, selectHistoryAsset, closedMinuteEnd, MINUTE_MS, MAX_RANGE_MS } from "./history-recovery";
+import { recoveryRange, hasFreshClosedCandle, selectHistoryAsset, prioritizeFreshness, closedMinuteEnd, MINUTE_MS, MAX_RANGE_MS } from "./history-recovery";
 import type { Candle } from "./types";
 import { logChecks, type Admin, type Check } from "./server/admin";
 import { HISTORY_COOLDOWN_KEY, ProviderHttpError, cooldownDeadline, persistedCooldown, nextFailureStreak, canResolveHistoryCooldown } from "./history-cooldown";
@@ -32,7 +32,10 @@ export async function runIngest(admin: Admin, now: number) {
   // one-asset rotation left four of five assets stale by design. Historical
   // backfill remains limited to one selected asset below.
   const freshnessStart = Math.max(oldest, end - FRESHNESS_RANGE_MS);
-  for (const asset of CRYPTO) jobs.push({ kind: "cb", asset, start: freshnessStart, end });
+  for (const { id } of prioritizeFreshness(assets, now)) {
+    const asset = CRYPTO.find(a => a.id === id)!;
+    jobs.push({ kind: "cb", asset, start: freshnessStart, end });
+  }
   const selected = CRYPTO.find(a => a.id === chosen?.id);
   let cooldown: { status: string; last_seen: string; evidence: unknown } | null = null;
   let deferCoinbase: string | undefined;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { closedMinuteEnd, hasFreshClosedCandle, missingClosedRange, recoveryRange, selectHistoryAsset, MINUTE_MS as M, MAX_RANGE_MS } from "./history-recovery";
+import { closedMinuteEnd, hasFreshClosedCandle, missingClosedRange, recoveryRange, selectHistoryAsset, prioritizeFreshness, MINUTE_MS as M, MAX_RANGE_MS } from "./history-recovery";
 import { cooldownDeadline, nextFailureStreak, persistedCooldown, rateLimitHeaders, canResolveHistoryCooldown } from "./history-cooldown";
 
 describe("escalating historical cooldown", () => {
@@ -91,5 +91,20 @@ describe("cooldown integrity across multi-asset batches", () => {
     const missing = [{id:"BTC",newest:NaN},{id:"ETH",newest:NaN}];
     expect([selectHistoryAsset(missing,10*M)?.id,selectHistoryAsset(missing,11*M)?.id].sort()).toEqual(["BTC","ETH"]);
     expect(selectHistoryAsset([{id:"BTC",newest:NaN},{id:"ETH",newest:0}],10*M)?.id).toBe("BTC");
+  });
+});
+
+describe("provider fairness for recent candle requests", () => {
+  it("prioritizes missing and oldest stored candles ahead of fresh assets", () => {
+    const assets = [{id:"BTC",newest:99*M},{id:"ETH",newest:98*M},{id:"XRP",newest:0},{id:"DOGE",newest:2*M},{id:"SOL",newest:NaN}];
+    expect(prioritizeFreshness(assets,100*M).map(a=>a.id)).toEqual(["SOL","XRP","DOGE","ETH","BTC"]);
+    expect(assets[0]?.id).toBe("BTC");
+  });
+  it("rotates equal timestamps deterministically and preserves all assets", () => {
+    const assets = ["BTC","ETH","SOL"].map(id=>({id,newest:0}));
+    expect(prioritizeFreshness(assets,0).map(a=>a.id)).toEqual(["BTC","ETH","SOL"]);
+    expect(prioritizeFreshness(assets,M).map(a=>a.id)).toEqual(["ETH","SOL","BTC"]);
+    expect(prioritizeFreshness(assets,2*M).map(a=>a.id)).toEqual(["SOL","BTC","ETH"]);
+    expect(prioritizeFreshness([],0)).toEqual([]);
   });
 });

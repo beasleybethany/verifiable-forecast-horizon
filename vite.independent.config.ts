@@ -5,8 +5,13 @@ import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import tsconfigPaths from "vite-tsconfig-paths";
 import { nitro } from "nitro/vite";
+import { execFileSync } from "node:child_process";
+import { readBuildRevision } from "./src/lib/build-revision";
+
+const revision = readBuildRevision(args => execFileSync("git", args, { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }));
 
 export default defineConfig({
+  define: { __FORECAST_BUILD_REVISION__: JSON.stringify(revision) },
   plugins: [
     tsconfigPaths(),
     tailwindcss(),
