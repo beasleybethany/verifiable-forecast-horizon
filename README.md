@@ -27,7 +27,7 @@ npm run dev
 
 ## Trading setup
 
-The public desk remains read-only; only the owner console can submit entries. The owner console can submit explicitly reviewed demo or live orders when its server-side secrets and guards are configured. See [`docs/trading-setup.md`](docs/trading-setup.md) for the required secret names and safety rules.
+The public desk remains read-only; only the owner console can submit explicitly reviewed demo entries. Live order submission is hard-disabled by the research-only build, regardless of cloud secrets or `LIVE_TRADING_ARMED`. See [`docs/trading-setup.md`](docs/trading-setup.md) for the required secret names and safety rules.
 
 ## Independent research worker
 
