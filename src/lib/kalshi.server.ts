@@ -1,7 +1,7 @@
 // Server-only Kalshi client. Signs every request with the account's API key (Ed25519, or RSA-PSS / SHA-256)
 // when KALSHI_API_KEY_ID + KALSHI_PRIVATE_KEY are configured; read-only endpoints only.
 
-import { demoCollidesWithProduction } from "./desk/trading-env";
+import { canPlaceDemoOrders, canPlaceLiveOrders, demoCollidesWithProduction } from "./desk/trading-env";
 
 export const KALSHI_HOST = "https://api.elections.kalshi.com";
 export const KALSHI_PREFIX = "/trade-api/v2";
@@ -178,4 +178,139 @@ export async function readDemoBalance(): Promise<
   } catch {
     return { status: "unavailable" };
   }
+}
+
+
+export type TradingOrderInput = {
+  mode: "demo" | "live";
+  ticker: string;
+  side: "YES" | "NO";
+  count: number;
+  priceCents: number;
+  clientOrderId: string;
+  confirmLive: boolean;
+};
+
+export type TradingOrderReceipt = {
+  mode: "demo" | "live";
+  ticker: string;
+  orderId: string;
+  fillCount: string;
+  remainingCount: string;
+  averageFillPrice: string | null;
+  clientOrderId: string;
+  processedAt: number;
+};
+
+function orderHost(mode: TradingOrderInput["mode"]): string {
+  return mode === "demo" ? "https://external-api.demo.kalshi.co" : "https://external-api.kalshi.com";
+}
+
+function orderCredentials(mode: TradingOrderInput["mode"]): { keyId: string; pem: string } | null {
+  if (mode === "demo") {
+    const keyId = process.env["KALSHI_DEMO_API_KEY_ID"]?.trim();
+    const pem = process.env["KALSHI_DEMO_PRIVATE_KEY"]?.replace(/\\n/g, "\n").trim();
+    if (!keyId || !pem || demoCollidesWithProduction(keyId, pem)) return null;
+    return { keyId, pem };
+  }
+  const keyId = (process.env["KALSHI_LIVE_API_KEY_ID"] ?? process.env["KALSHI_API_KEY_ID"])?.trim();
+  const pem = (process.env["KALSHI_LIVE_PRIVATE_KEY"] ?? process.env["KALSHI_PRIVATE_KEY"])?.replace(/\\n/g, "\n").trim();
+  if (!keyId || !pem) return null;
+  return { keyId, pem };
+}
+
+function isOrderTicker(ticker: string): boolean {
+  return /^KX(BTC|ETH|SOL|XRP|DOGE)15M-[A-Z0-9-]{1,80}$/.test(ticker);
+}
+
+function isUuid(value: string): boolean {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
+}
+
+/**
+ * Places an explicitly reviewed immediate-or-cancel order. This function is server-only.
+ * It never falls back between demo and production credentials.
+ */
+export async function placeKalshiOrder(input: TradingOrderInput): Promise<TradingOrderReceipt> {
+  if (!isOrderTicker(input.ticker) || !isUuid(input.clientOrderId)) {
+    throw new KalshiError("Invalid trading request", 400);
+  }
+  if (!Number.isSafeInteger(input.count) || input.count < 1 || input.count > 1000) {
+    throw new KalshiError("Invalid contract count", 400);
+  }
+  if (!Number.isSafeInteger(input.priceCents) || input.priceCents < 1 || input.priceCents > 99) {
+    throw new KalshiError("Invalid contract price", 400);
+  }
+  if (input.mode === "live" && !input.confirmLive) {
+    throw new KalshiError("Live order confirmation required", 400);
+  }
+
+  const allowed = input.mode === "demo" ? canPlaceDemoOrders() : canPlaceLiveOrders();
+  if (!allowed) {
+    throw new KalshiError(
+      input.mode === "demo" ? "Demo trading is not configured" : "Live trading is not armed",
+      403,
+    );
+  }
+
+  const credentials = orderCredentials(input.mode);
+  if (!credentials) throw new KalshiError("Trading credentials unavailable", 503);
+
+  const path = KALSHI_PREFIX + "/portfolio/events/orders";
+  const auth = await signWithExplicitKey("POST", path, credentials.keyId, credentials.pem);
+  // Kalshi quotes event markets from the YES leg. Buying NO is an ask on YES at 1 - NO price.
+  const yesPriceCents = input.side === "YES" ? input.priceCents : 100 - input.priceCents;
+  const payload = {
+    ticker: input.ticker,
+    client_order_id: input.clientOrderId,
+    side: input.side === "YES" ? "bid" : "ask",
+    count: input.count.toFixed(2),
+    price: (yesPriceCents / 100).toFixed(4),
+    time_in_force: "immediate_or_cancel",
+    self_trade_prevention_type: "taker_at_cross",
+    post_only: false,
+    cancel_order_on_pause: true,
+    reduce_only: false,
+    subaccount: 0,
+    exchange_index: 0,
+  };
+
+  let response: Response;
+  try {
+    response = await fetch(orderHost(input.mode) + path, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...auth },
+      body: JSON.stringify(payload),
+      redirect: "error",
+      cache: "no-store",
+      signal: AbortSignal.timeout(10_000),
+    });
+  } catch {
+    throw new KalshiError("Order status unknown; check Kalshi order history before retrying", 502);
+  }
+
+  if (response.status === 401 || response.status === 403) {
+    throw new KalshiError("Kalshi credentials rejected", response.status);
+  }
+  if (!response.ok) {
+    throw new KalshiError("Kalshi rejected the order", response.status);
+  }
+
+  const raw: unknown = await response.json().catch(() => null);
+  if (!raw || typeof raw !== "object") throw new KalshiError("Kalshi returned an invalid order receipt", 502);
+  const body = raw as Record<string, unknown>;
+  if (typeof body["order_id"] !== "string" || typeof body["fill_count"] !== "string" || typeof body["remaining_count"] !== "string") {
+    throw new KalshiError("Kalshi returned an incomplete order receipt", 502);
+  }
+
+  return {
+    mode: input.mode,
+    ticker: input.ticker,
+    orderId: body["order_id"],
+    fillCount: body["fill_count"],
+    remainingCount: body["remaining_count"],
+    averageFillPrice: typeof body["average_fill_price"] === "string" ? body["average_fill_price"] : null,
+    clientOrderId: input.clientOrderId,
+    processedAt: typeof body["ts_ms"] === "number" ? body["ts_ms"] : Date.now(),
+  };
 }

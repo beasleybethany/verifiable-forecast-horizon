@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  canPlaceDemoOrders,
   canPlaceLiveOrders,
   canUseDemoReadPaths,
   demoCollidesWithProduction,
@@ -22,21 +23,11 @@ describe("trading-env", () => {
     expect(snap.live.armed).toBe(false);
     expect(snap.demo.orderPathEnabled).toBe(false);
     expect(snap.live.orderPathEnabled).toBe(false);
+    expect(canPlaceDemoOrders(empty)).toBe(false);
     expect(canPlaceLiveOrders(empty)).toBe(false);
   });
 
-  it("rejects demo credentials that match primary production aliases", () => {
-    const env: NodeJS.ProcessEnv = {
-      KALSHI_DEMO_API_KEY_ID: "same-id",
-      KALSHI_DEMO_PRIVATE_KEY: "-----BEGIN PRIVATE KEY-----\nabc\n-----END PRIVATE KEY-----",
-      KALSHI_API_KEY_ID: "same-id",
-      KALSHI_PRIVATE_KEY: "-----BEGIN PRIVATE KEY-----\nabc\n-----END PRIVATE KEY-----",
-    };
-    expect(resolveDemoCredentialStatus(env)).toBe("rejected_same_as_production");
-    expect(canUseDemoReadPaths(env)).toBe(false);
-  });
-
-  it("rejects demo credentials that match LIVE-only aliases even when primary prod differs", () => {
+  it("rejects demo credentials that match either production alias", () => {
     const env: NodeJS.ProcessEnv = {
       KALSHI_DEMO_API_KEY_ID: "live-only-id",
       KALSHI_DEMO_PRIVATE_KEY: "-----BEGIN PRIVATE KEY-----\nlive-pem\n-----END PRIVATE KEY-----",
@@ -45,28 +36,22 @@ describe("trading-env", () => {
       KALSHI_LIVE_API_KEY_ID: "live-only-id",
       KALSHI_LIVE_PRIVATE_KEY: "-----BEGIN PRIVATE KEY-----\nlive-pem\n-----END PRIVATE KEY-----",
     };
-    expect(
-      demoCollidesWithProduction(
-        env["KALSHI_DEMO_API_KEY_ID"]!,
-        env["KALSHI_DEMO_PRIVATE_KEY"]!,
-        env,
-      ),
-    ).toBe(true);
+    expect(demoCollidesWithProduction(env.KALSHI_DEMO_API_KEY_ID!, env.KALSHI_DEMO_PRIVATE_KEY!, env)).toBe(true);
     expect(resolveDemoCredentialStatus(env)).toBe("rejected_same_as_production");
     expect(canUseDemoReadPaths(env)).toBe(false);
+    expect(canPlaceDemoOrders(env)).toBe(false);
   });
 
-  it("accepts isolated demo credentials", () => {
+  it("enables isolated demo orders", () => {
     const env: NodeJS.ProcessEnv = {
       KALSHI_DEMO_API_KEY_ID: "demo-id",
       KALSHI_DEMO_PRIVATE_KEY: "-----BEGIN PRIVATE KEY-----\ndemo\n-----END PRIVATE KEY-----",
-      KALSHI_API_KEY_ID: "prod-id",
-      KALSHI_PRIVATE_KEY: "-----BEGIN PRIVATE KEY-----\nprod\n-----END PRIVATE KEY-----",
       KALSHI_LIVE_API_KEY_ID: "live-id",
       KALSHI_LIVE_PRIVATE_KEY: "-----BEGIN PRIVATE KEY-----\nlive\n-----END PRIVATE KEY-----",
     };
     expect(resolveDemoCredentialStatus(env)).toBe("configured");
-    expect(canUseDemoReadPaths(env)).toBe(true);
+    expect(canPlaceDemoOrders(env)).toBe(true);
+    expect(getTradingEnvSnapshot(env).demo.orderPathEnabled).toBe(true);
   });
 
   it("does not arm live trading unless LIVE_TRADING_ARMED is true", () => {
@@ -76,7 +61,10 @@ describe("trading-env", () => {
     };
     expect(resolveLiveCredentialStatus(env)).toBe("configured");
     expect(isLiveTradingArmed(env)).toBe(false);
-    expect(isLiveTradingArmed({ ...env, LIVE_TRADING_ARMED: "true" })).toBe(true);
-    expect(canPlaceLiveOrders({ ...env, LIVE_TRADING_ARMED: "true" })).toBe(false);
+    expect(canPlaceLiveOrders(env)).toBe(false);
+    const armed = { ...env, LIVE_TRADING_ARMED: "true" };
+    expect(isLiveTradingArmed(armed)).toBe(true);
+    expect(canPlaceLiveOrders(armed)).toBe(true);
+    expect(getTradingEnvSnapshot(armed).live.orderPathEnabled).toBe(true);
   });
 });

@@ -23,7 +23,7 @@ export function DeskHeader(props: {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <h1 className="text-lg font-semibold tracking-tight sm:text-xl">Kalshi Edge Research Desk</h1>
-          <p className="text-xs text-muted-foreground">Horizon Observatory · Live evidence when available · Read-only research · No real-money execution</p>
+          <p className="text-xs text-muted-foreground">Horizon Observatory · Live evidence when available · Public desk is read-only · Owner execution requires review</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <span
@@ -31,7 +31,7 @@ export function DeskHeader(props: {
               "inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs",
               auth === "authenticated" ? "border-up/40 text-up" : auth == null ? "border-border text-muted-foreground" : "border-dn/40 text-dn",
             )}
-            title="Kalshi requests are signed with your API key; no orders are ever placed"
+            title="Public market reads are signed when configured; owner order controls require authentication and review"
           >
             <KeyRound className="size-3.5" aria-hidden />
             {auth ? AUTH_LABEL[auth] : "Checking key…"}

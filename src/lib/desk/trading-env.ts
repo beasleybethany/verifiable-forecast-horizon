@@ -1,7 +1,6 @@
 // Server-only trading environment resolution.
 // Research and paper are always available. Demo and live require separate secrets.
-// Live is off by default and cannot be enabled without an explicit arm flag.
-// This module never places orders and never returns secret material.
+// Live remains off by default and requires both an owner session and an explicit arm flag.
 
 export type TradingMode = "research" | "paper" | "demo" | "live";
 
@@ -18,13 +17,13 @@ export type TradingEnvSnapshot = {
   demo: {
     status: CredentialStatus;
     host: "https://external-api.demo.kalshi.co";
-    orderPathEnabled: false;
+    orderPathEnabled: boolean;
   };
   live: {
     status: CredentialStatus;
-    host: "https://external-api.kalshi.com" | "https://api.elections.kalshi.com";
+    host: "https://external-api.kalshi.com";
     armed: boolean;
-    orderPathEnabled: false;
+    orderPathEnabled: boolean;
   };
   notes: string[];
 };
@@ -73,7 +72,7 @@ export function resolveDemoCredentialStatus(env: NodeJS.ProcessEnv = process.env
   return "configured";
 }
 
-/** Resolve live credential status. Presence alone does not arm trading. */
+/** Resolve live credential status without exposing key material. */
 export function resolveLiveCredentialStatus(env: NodeJS.ProcessEnv = process.env): CredentialStatus {
   const liveId = (env["KALSHI_LIVE_API_KEY_ID"] ?? env["KALSHI_API_KEY_ID"])?.trim();
   const livePem = normalizePem(env["KALSHI_LIVE_PRIVATE_KEY"] ?? env["KALSHI_PRIVATE_KEY"]);
@@ -81,62 +80,57 @@ export function resolveLiveCredentialStatus(env: NodeJS.ProcessEnv = process.env
   return "configured";
 }
 
-/** Live trading is armed only when explicitly set. Default is false. */
+/** Live orders require an explicit server-side arm flag. */
 export function isLiveTradingArmed(env: NodeJS.ProcessEnv = process.env): boolean {
   const raw = (env["LIVE_TRADING_ARMED"] ?? "").trim().toLowerCase();
   return raw === "true" || raw === "1" || raw === "yes";
 }
 
-/**
- * Public, non-secret snapshot of trading environment capability.
- * Safe to surface in owner diagnostics. Never includes key material.
- */
+/** Public, non-secret snapshot of trading environment capability. */
 export function getTradingEnvSnapshot(env: NodeJS.ProcessEnv = process.env): TradingEnvSnapshot {
   const demoStatus = resolveDemoCredentialStatus(env);
   const liveStatus = resolveLiveCredentialStatus(env);
   const armed = isLiveTradingArmed(env);
+  const demoEnabled = demoStatus === "configured";
+  const liveEnabled = liveStatus === "configured" && armed;
   const notes: string[] = [];
 
   if (demoStatus === "not_configured") {
     notes.push("Demo credentials not configured (KALSHI_DEMO_API_KEY_ID / KALSHI_DEMO_PRIVATE_KEY).");
   } else if (demoStatus === "rejected_same_as_production") {
-    notes.push("Demo credentials rejected: must not match production/live keys.");
+    notes.push("Demo credentials rejected: they must not match production/live keys.");
   }
-
-  if (liveStatus === "not_configured") {
-    notes.push("Live credentials not configured.");
-  }
-  if (!armed) {
-    notes.push("Live trading is not armed (LIVE_TRADING_ARMED is false/absent).");
-  }
-
-  notes.push("Order placement paths are disabled in this build. Research and paper only.");
+  if (liveStatus === "not_configured") notes.push("Live credentials not configured.");
+  if (!armed) notes.push("Live trading is not armed (LIVE_TRADING_ARMED is false or absent).");
+  notes.push("Every order requires owner authentication and an explicit review.");
 
   return {
     mode: "research",
-    researchOnly: true,
+    researchOnly: !demoEnabled && !liveEnabled,
     paperAvailable: true,
     demo: {
       status: demoStatus,
       host: "https://external-api.demo.kalshi.co",
-      orderPathEnabled: false,
+      orderPathEnabled: demoEnabled,
     },
     live: {
       status: liveStatus,
-      host: "https://api.elections.kalshi.com",
+      host: "https://external-api.kalshi.com",
       armed,
-      orderPathEnabled: false,
+      orderPathEnabled: liveEnabled,
     },
     notes,
   };
 }
 
-/** True only when demo credentials are present, isolated from production, and order path is still intentionally off. */
 export function canUseDemoReadPaths(env: NodeJS.ProcessEnv = process.env): boolean {
   return resolveDemoCredentialStatus(env) === "configured";
 }
 
-/** Live order path remains hard-disabled in this scaffold regardless of secrets. */
-export function canPlaceLiveOrders(_env: NodeJS.ProcessEnv = process.env): false {
-  return false;
+export function canPlaceDemoOrders(env: NodeJS.ProcessEnv = process.env): boolean {
+  return resolveDemoCredentialStatus(env) === "configured";
+}
+
+export function canPlaceLiveOrders(env: NodeJS.ProcessEnv = process.env): boolean {
+  return resolveLiveCredentialStatus(env) === "configured" && isLiveTradingArmed(env);
 }
