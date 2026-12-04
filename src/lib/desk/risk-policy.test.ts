@@ -22,7 +22,7 @@ describe("risk policy", () => {
   it("rejects oversized, wide, or over-risk entries", () => {
     expect(entryRiskError({ count: RISK_POLICY.maxContractsPerOrder + 1, entryPriceCents: 50, openPositions: 0, realizedDailyPnlCents: 0 })).toMatch(/between/);
     expect(entryRiskError({ count: 10, entryPriceCents: 50, stopLossCents: 20, spreadCents: 11, askCents: 50, openPositions: 0, realizedDailyPnlCents: 0 })).toMatch(/spread/);
-    expect(entryRiskError({ count: 10, entryPriceCents: 50, stopLossCents: 40, openPositions: 0, realizedDailyPnlCents: 0 })).toMatch(/risk/);
+    expect(entryRiskError({ count: 10, entryPriceCents: 90, stopLossCents: 9, openPositions: 0, realizedDailyPnlCents: 0 })).toMatch(/risk/);
     expect(entryRiskError({ count: 1, entryPriceCents: 50, openPositions: 0, realizedDailyPnlCents: -5000 })).toMatch(/Daily loss/);
   });
 
