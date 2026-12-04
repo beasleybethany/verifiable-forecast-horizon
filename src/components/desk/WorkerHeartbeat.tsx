@@ -27,6 +27,9 @@ export function WorkerHeartbeat() {
       <div>
         <div className="desk-label">Scheduled checkpoint worker</div>
         <p role="status" className="mt-1 font-medium text-foreground">{label}</p>
+        {(status === "stale" || status === "failed" || status === "unavailable" || status === "never-recorded") && (
+          <p role="alert" className="mt-1 text-wa">Worker protection gate is not healthy; signal dispatch and order entry stay blocked.</p>
+        )}
         <p className="mt-1 text-muted-foreground">Scheduled checkpoint stage only. Not proof of fresh prices, successful captures or a healthy full pipeline.</p>
       </div>
       <div className="text-muted-foreground sm:text-right">
