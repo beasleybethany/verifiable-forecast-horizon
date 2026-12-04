@@ -157,6 +157,28 @@ function planMessage(error: unknown): string {
   return error instanceof Error ? error.message.slice(0, 500) : String(error).slice(0, 500);
 }
 
+export async function getProtectionRiskSnapshot(admin: Admin): Promise<{ openPositions: number; realizedDailyPnlCents: number }> {
+  const storage = protectionStorage(admin);
+  const utcStart = new Date();
+  utcStart.setUTCHours(0, 0, 0, 0);
+  const [open, closed] = await Promise.all([
+    storage.from("trading_protection_plans")
+      .select("id")
+      .in("status", ["open", "triggering"]),
+    storage.from("trading_protection_plans")
+      .select("realized_pnl_cents")
+      .eq("status", "exited")
+      .gte("closed_at", utcStart.toISOString()),
+  ]);
+  if (open.error) throw new Error("Open-position risk lookup failed: " + open.error.message);
+  if (closed.error) throw new Error("Daily P&L risk lookup failed: " + closed.error.message);
+  const realizedDailyPnlCents = (closed.data ?? []).reduce(
+    (total, row) => total + (Number(row.realized_pnl_cents) || 0),
+    0,
+  );
+  return { openPositions: open.data?.length ?? 0, realizedDailyPnlCents };
+}
+
 export async function monitorProtectionPlans(admin: Admin, now: number): Promise<ProtectionMonitorResult> {
   const storage = protectionStorage(admin);
   const { data, error } = await storage.from("trading_protection_plans")
