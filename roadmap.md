@@ -36,7 +36,7 @@
 
 ## Secrets (owner-managed — never commit)
 Required for signed market data (optional; public reads still work):
-- `KALSHI_API_KEY_ID` / `KALSHI_PRIVATE_KEY` (or `KALSHI_LIVE_*`)
+- `KALSHI_LIVE_API_KEY_ID` / `KALSHI_LIVE_PRIVATE_KEY`
 
 Demo (optional, isolated):
 - `KALSHI_DEMO_API_KEY_ID`
