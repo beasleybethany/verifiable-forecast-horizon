@@ -30,6 +30,7 @@ use the editor.
 <!-- LOVABLE:END -->
 
 ## Architecture rules
+- Pending protection storage uses a local schema extension around the generated server client, with runtime availability checks preserved, so missing database schema fails safely without editing generated types.
 - Probability/EV logic lives only in `src/lib/desk/forecast.ts` (pure, no I/O); browser view and server checkpoint recorder both call it so recorded predictions match what the desk shows.
 - Kalshi calls go through `src/lib/kalshi.server.ts`, which signs with the account key (Ed25519 or RSA-PSS auto-detected) and falls back to public reads if the key is rejected; never return account data to the browser.
 - Checkpoint records and settlements are written only server-side (service role) inside `getDeskState`; `records` stays public-read with no client writes so the log stays verifiable, while internal tables (`worker_runs`, `error_logs`, `validation_runs`, `research_reviews`) are service-role only.

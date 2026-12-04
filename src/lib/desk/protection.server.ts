@@ -2,12 +2,19 @@
 // Kalshi's V2 API provides reduce-only IOC orders, not native stop-loss/take-profit
 // orders. The scheduled worker evaluates this table and submits a reducing-only IOC
 // when the current bid crosses a configured level.
-import type { Database } from "@/integrations/supabase/types";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { ProtectionPlanRow, ProtectionStorageDatabase } from "./protection-storage.types";
 import { kalshiGetForMode, placeKalshiOrder } from "@/lib/kalshi.server";
 import { num, type RawMarket } from "./markets.server";
 import { iso, type Admin } from "./server/admin";
 
-type PlanRow = Database["public"]["Tables"]["trading_protection_plans"]["Row"];
+type PlanRow = ProtectionPlanRow;
+
+// Retain the generated privileged client and its fetch/auth configuration.
+// Only its schema type is extended for the pending migration.
+function protectionStorage(admin: Admin) {
+  return admin as unknown as SupabaseClient<ProtectionStorageDatabase>;
+}
 
 export type ProtectionRegistration =
   | { status: "armed"; planId: string; message: string }
@@ -57,7 +64,7 @@ export function protectionTrigger(
 }
 
 export async function ensureProtectionStorage(admin: Admin): Promise<void> {
-  const { error } = await admin.from("trading_protection_plans").select("id").limit(1);
+  const { error } = await protectionStorage(admin).from("trading_protection_plans").select("id").limit(1);
   if (error) throw new Error("Protective exits are not available: " + error.message);
 }
 
@@ -78,7 +85,7 @@ export async function registerProtectionPlan(
   const validation = validateProtectionLevels(input.entryPriceCents, input.stopLossCents, input.takeProfitCents);
   if (validation) throw new Error(validation);
   const now = iso(Date.now());
-  const { data, error } = await admin.from("trading_protection_plans").insert({
+  const { data, error } = await protectionStorage(admin).from("trading_protection_plans").insert({
     mode: input.mode,
     ticker: input.ticker,
     side: input.side,
@@ -123,7 +130,8 @@ function planMessage(error: unknown): string {
 }
 
 export async function monitorProtectionPlans(admin: Admin, now: number): Promise<ProtectionMonitorResult> {
-  const { data, error } = await admin.from("trading_protection_plans")
+  const storage = protectionStorage(admin);
+  const { data, error } = await storage.from("trading_protection_plans")
     .select("*")
     .eq("status", "open")
     .order("updated_at", { ascending: true })
@@ -141,7 +149,7 @@ export async function monitorProtectionPlans(admin: Admin, now: number): Promise
       const market = marketFromBody(quote.body);
       if (!market) throw new Error("Kalshi returned no market for " + plan.ticker);
       if (market.status !== "open" && market.status !== "active") {
-        const { error: closeError } = await admin.from("trading_protection_plans").update({
+        const { error: closeError } = await storage.from("trading_protection_plans").update({
           status: "expired",
           trigger_reason: "market_closed_before_protection_trigger",
           closed_at: iso(now),
@@ -157,7 +165,7 @@ export async function monitorProtectionPlans(admin: Admin, now: number): Promise
       result.checked += 1;
       const trigger = protectionTrigger(current, plan.stop_loss_cents, plan.take_profit_cents);
       if (!trigger) {
-        const { error: markError } = await admin.from("trading_protection_plans").update({
+        const { error: markError } = await storage.from("trading_protection_plans").update({
           last_price_cents: current,
           updated_at: iso(now),
         }).eq("id", plan.id).eq("status", "open");
@@ -165,7 +173,7 @@ export async function monitorProtectionPlans(admin: Admin, now: number): Promise
         continue;
       }
 
-      const { data: claim, error: claimError } = await admin.from("trading_protection_plans").update({
+      const { data: claim, error: claimError } = await storage.from("trading_protection_plans").update({
         status: "triggering",
         last_price_cents: current,
         trigger_reason: trigger,
@@ -189,7 +197,7 @@ export async function monitorProtectionPlans(admin: Admin, now: number): Promise
       });
       const filled = fixedCount(exit.fillCount);
       const remaining = Math.max(0, plan.remaining_count - filled);
-      const { error: finishError } = await admin.from("trading_protection_plans").update({
+      const { error: finishError } = await storage.from("trading_protection_plans").update({
         status: remaining === 0 ? "exited" : "open",
         remaining_count: remaining,
         exit_order_id: exit.orderId,
@@ -206,7 +214,7 @@ export async function monitorProtectionPlans(admin: Admin, now: number): Promise
     } catch (error) {
       const message = planMessage(error);
       result.errors.push(plan.ticker + ": " + message);
-      await admin.from("trading_protection_plans").update({
+      await storage.from("trading_protection_plans").update({
         status: "open",
         last_attempt_at: iso(now),
         last_error: message,

@@ -11,7 +11,7 @@ import {
   registerProtectionPlan,
 } from "@/lib/desk/protection.server";
 
-const ownerMiddleware = [requireSupabaseAuth];
+const ownerMiddleware = [requireSupabaseAuth] as const;
 
 function requireConfiguredOwner(userId: string) {
   if (!isConfiguredOwner(userId, process.env["FORECAST_OWNER_USER_ID"])) {
@@ -86,8 +86,8 @@ export const placeTradingOrder = createServerFn({ method: "POST" })
         entryClientOrderId: receipt.clientOrderId,
         entryCount: filledCount,
         entryPriceCents: dollarsToCents(receipt.averageFillPrice) ?? data.priceCents,
-        stopLossCents: data.stopLossCents,
-        takeProfitCents: data.takeProfitCents,
+        ...(data.stopLossCents == null ? {} : { stopLossCents: data.stopLossCents }),
+        ...(data.takeProfitCents == null ? {} : { takeProfitCents: data.takeProfitCents }),
       });
       return { ...receipt, protection };
     } catch (error) {

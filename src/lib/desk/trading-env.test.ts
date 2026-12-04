@@ -36,7 +36,10 @@ describe("trading-env", () => {
       KALSHI_LIVE_API_KEY_ID: "live-only-id",
       KALSHI_LIVE_PRIVATE_KEY: "-----BEGIN PRIVATE KEY-----\nlive-pem\n-----END PRIVATE KEY-----",
     };
-    expect(demoCollidesWithProduction(env.KALSHI_DEMO_API_KEY_ID!, env.KALSHI_DEMO_PRIVATE_KEY!, env)).toBe(true);
+    const demoKeyId = env["KALSHI_DEMO_API_KEY_ID"];
+    const demoPrivateKey = env["KALSHI_DEMO_PRIVATE_KEY"];
+    if (!demoKeyId || !demoPrivateKey) throw new Error("Missing demo test credentials");
+    expect(demoCollidesWithProduction(demoKeyId, demoPrivateKey, env)).toBe(true);
     expect(resolveDemoCredentialStatus(env)).toBe("rejected_same_as_production");
     expect(canUseDemoReadPaths(env)).toBe(false);
     expect(canPlaceDemoOrders(env)).toBe(false);

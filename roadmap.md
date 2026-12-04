@@ -1,5 +1,8 @@
 # Roadmap — Kalshi Edge Quant Desk (expanded spec)
 
+## Current preview repair
+- [x] Resolve reported TypeScript errors without changing trading behavior; related tests pass and preview reports build OK.
+
 ## Phase 1 — Research quality (active)
 - [x] Safe trading environment scaffold (`src/lib/desk/trading-env.ts`): research / paper / demo / live separation; demo never falls back to production; live off by default and owner-authenticated order submission behind an explicit arm flag.
 - [x] Candle recovery selects the most-stale crypto asset first (oldest newest candle), with rotation only among equal-lag leaders, so lagging series catch up faster while recent-suffix recovery remains preferred when freshness is lost.
