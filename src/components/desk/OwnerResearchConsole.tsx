@@ -34,6 +34,10 @@ export function OwnerResearchConsole({ markets }: { markets: MarketView[] }) {
   );
 
   useEffect(() => {
+    if (ticker && !currentMarkets.some((market) => market.ticker === ticker)) setTicker("");
+  }, [currentMarkets, ticker]);
+
+  useEffect(() => {
     let alive = true;
     let unsubscribe: (() => void) | undefined;
     try {
