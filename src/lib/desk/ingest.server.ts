@@ -9,7 +9,7 @@ import { ingestionHealth, requestOutcome } from "./ingestion-health";
 import { recoveryRange, hasFreshClosedCandle, selectHistoryAsset, closedMinuteEnd, MINUTE_MS, MAX_RANGE_MS } from "./history-recovery";
 import type { Candle } from "./types";
 import { logChecks, type Admin, type Check } from "./server/admin";
-import { HISTORY_COOLDOWN_KEY, ProviderHttpError, cooldownDeadline, persistedCooldown, nextFailureStreak } from "./history-cooldown";
+import { HISTORY_COOLDOWN_KEY, ProviderHttpError, cooldownDeadline, persistedCooldown, nextFailureStreak, canResolveHistoryCooldown } from "./history-cooldown";
 
 export const HISTORY_DAYS = 4.5;
 const FRESHNESS_RANGE_MS = 3 * MINUTE_MS;
@@ -36,7 +36,7 @@ export async function runIngest(admin: Admin, now: number) {
   const selected = CRYPTO.find(a => a.id === chosen?.id);
   let cooldown: { status: string; last_seen: string; evidence: unknown } | null = null;
   let deferCoinbase: string | undefined;
-  if (selected) {
+  {
     const state = await admin.from("error_logs").select("status,last_seen,evidence").eq("fingerprint", HISTORY_COOLDOWN_KEY).maybeSingle();
     try {
       if (state.error) throw new Error("Cooldown state unavailable");
@@ -45,6 +45,8 @@ export async function runIngest(admin: Admin, now: number) {
     } catch {
       deferCoinbase = "Coinbase historical request deferred: cooldown state unavailable";
     }
+  }
+  if (selected) {
     const fresh = hasFreshClosedCandle(chosen?.newest, now);
     const scanStart = fresh ? oldest : Math.max(oldest, end - MAX_RANGE_MS);
     if (!deferCoinbase) {
@@ -127,7 +129,7 @@ export async function runIngest(admin: Admin, now: number) {
   const persisted=await admin.rpc("ingest_bounds");
   const stored=persisted.error?null:(persisted.data as unknown as Partial<Bounds>|null)?.candles??null;
   const successfulCandleJob = cbResults.find((result) => result.status === "fulfilled" && result.value > 0);
-  if (!deferCoinbase && !persisted.error && stored && successfulCandleJob?.status === "fulfilled") {
+  if (!deferCoinbase && !persisted.error && stored && canResolveHistoryCooldown(cbResults) && successfulCandleJob?.status === "fulfilled") {
     await logChecks(admin, [{ fingerprint: HISTORY_COOLDOWN_KEY, ok: true, category: "provider_history_cooldown", severity: "low", message: "Coinbase request returned valid candles and persistence completed", evidence: { at: now, rows: successfulCandleJob.value } }]);
   }
   const health=ingestionHealth(CRYPTO.map(a=>a.id),outcomes,stored,Date.now());
