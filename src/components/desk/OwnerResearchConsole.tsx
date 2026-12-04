@@ -143,7 +143,7 @@ export function OwnerResearchConsole({ markets }: { markets: MarketView[] }) {
           stopLossCents: stopLossCents.trim() === "" ? undefined : Number(stopLossCents),
           takeProfitCents: takeProfitCents.trim() === "" ? undefined : Number(takeProfitCents),
           clientOrderId,
-          confirmLive: mode === "live" && confirmLive && livePhrase === "LIVE",
+          confirmLive: false,
         },
       });
       const protection = result.protection
