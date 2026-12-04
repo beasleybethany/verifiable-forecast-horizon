@@ -11,8 +11,8 @@ afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 function demo(){
   vi.stubEnv("KALSHI_DEMO_API_KEY_ID","demo-fixture");
   vi.stubEnv("KALSHI_DEMO_PRIVATE_KEY",pem);
-  vi.stubEnv("KALSHI_API_KEY_ID","production-fixture");
-  vi.stubEnv("KALSHI_PRIVATE_KEY","production-fixture");
+  vi.stubEnv("KALSHI_LIVE_API_KEY_ID","production-fixture");
+  vi.stubEnv("KALSHI_LIVE_PRIVATE_KEY","production-fixture");
 }
 describe("read-only demo balance",()=>{
   it("never falls back to production credentials",async()=>{
@@ -23,9 +23,9 @@ describe("read-only demo balance",()=>{
   });
   it("rejects reuse of production key ID or private key",async()=>{
     demo();const fetcher=vi.fn();vi.stubGlobal("fetch",fetcher);
-    vi.stubEnv("KALSHI_API_KEY_ID","demo-fixture");
+    vi.stubEnv("KALSHI_LIVE_API_KEY_ID","demo-fixture");
     expect(await readDemoBalance()).toEqual({status:"unavailable"});
-    vi.stubEnv("KALSHI_API_KEY_ID","production-fixture");vi.stubEnv("KALSHI_PRIVATE_KEY",pem);
+    vi.stubEnv("KALSHI_LIVE_API_KEY_ID","production-fixture");vi.stubEnv("KALSHI_LIVE_PRIVATE_KEY",pem);
     expect(await readDemoBalance()).toEqual({status:"unavailable"});
     expect(fetcher).not.toHaveBeenCalled();
   });
