@@ -1,5 +1,5 @@
 // Server-only Kalshi client. Signs every request with the account's API key (Ed25519, or RSA-PSS / SHA-256)
-// when KALSHI_API_KEY_ID + KALSHI_PRIVATE_KEY are configured. Order submission is
+// when KALSHI_LIVE_API_KEY_ID + KALSHI_LIVE_PRIVATE_KEY are configured. Order submission is
 // server-only and always uses an explicit demo/live credential pair.
 
 import { canPlaceDemoOrders, canPlaceLiveOrders, demoCollidesWithProduction } from "./desk/trading-env";
@@ -64,8 +64,8 @@ async function importKey(pemRaw: string): Promise<{ key: CryptoKey; alg: "Ed2551
 }
 
 async function signedHeaders(method: string, path: string): Promise<Record<string, string> | null> {
-  const keyId = process.env["KALSHI_API_KEY_ID"] ?? process.env["KALSHI_LIVE_API_KEY_ID"];
-  const pem = process.env["KALSHI_PRIVATE_KEY"] ?? process.env["KALSHI_LIVE_PRIVATE_KEY"];
+  const keyId = process.env["KALSHI_LIVE_API_KEY_ID"];
+  const pem = process.env["KALSHI_LIVE_PRIVATE_KEY"];
   if (!keyId || !pem) return null;
   return signWithExplicitKey(method, path, keyId, pem);
 }
@@ -216,7 +216,7 @@ function orderCredentials(mode: TradingOrderInput["mode"]): { keyId: string; pem
     if (!keyId || !pem || demoCollidesWithProduction(keyId, pem)) return null;
     return { keyId, pem };
   }
-  const keyId = (process.env["KALSHI_LIVE_API_KEY_ID"] ?? process.env["KALSHI_API_KEY_ID"])?.trim();
+  const keyId = process.env["KALSHI_LIVE_API_KEY_ID"]?.trim();
   const pem = (process.env["KALSHI_LIVE_PRIVATE_KEY"] ?? process.env["KALSHI_PRIVATE_KEY"])?.replace(/\\n/g, "\n").trim();
   if (!keyId || !pem) return null;
   return { keyId, pem };
