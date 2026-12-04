@@ -27,8 +27,6 @@ export function OwnerResearchConsole() {
   const [priceCents, setPriceCents] = useState("50");
   const [stopLossCents, setStopLossCents] = useState("");
   const [takeProfitCents, setTakeProfitCents] = useState("");
-  const [confirmLive, setConfirmLive] = useState(false);
-  const [livePhrase, setLivePhrase] = useState("");
   const [receipt, setReceipt] = useState("");
 
   useEffect(() => {
@@ -115,8 +113,8 @@ export function OwnerResearchConsole() {
   async function submitOrder(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!owner || busy) return;
-    if (mode === "live" && (!confirmLive || livePhrase !== "LIVE")) {
-      setReceipt("Type LIVE and check the confirmation box before submitting a live order.");
+    if (mode === "live") {
+      setReceipt("Live trading is disabled in this research-only build. Select Demo.");
       return;
     }
     setBusy(true);
@@ -168,17 +166,17 @@ export function OwnerResearchConsole() {
         <fieldset disabled={busy} className="grid gap-2 sm:grid-cols-2">
           <legend className="text-xs text-muted-foreground">Execution mode</legend>
           <label className="flex items-center gap-2 text-sm"><input type="radio" name="owner-mode" checked={mode === "demo"} onChange={() => { setMode("demo"); setReceipt(""); }} />Demo · simulated funds</label>
-          <label className="flex items-center gap-2 text-sm"><input type="radio" name="owner-mode" checked={mode === "live"} onChange={() => { setMode("live"); setReceipt(""); }} />Live · real money</label>
+          <label className="flex items-center gap-2 text-sm text-muted-foreground"><input type="radio" name="owner-mode" checked={mode === "live"} disabled={!trading?.live.orderPathEnabled} onChange={() => { setMode("live"); setReceipt(""); }} />Live · locked (research-only)</label>
           <label className="grid gap-1 text-xs sm:col-span-2">Current crypto 15-minute ticker<input required value={ticker} onChange={(e) => setTicker(e.target.value.toUpperCase())} placeholder="KXBTC15M-…" className="rounded border border-border bg-background px-2 py-1 text-sm" /></label>
           <label className="grid gap-1 text-xs">Side<select value={side} onChange={(e) => setSide(e.target.value as "YES" | "NO")} className="rounded border border-border bg-background px-2 py-1 text-sm"><option>YES</option><option>NO</option></select></label>
           <label className="grid gap-1 text-xs">Contracts (max 10)<input required type="number" min="1" max="10" step="1" value={count} onChange={(e) => setCount(e.target.value)} className="rounded border border-border bg-background px-2 py-1 text-sm" /></label>
           <label className="grid gap-1 text-xs sm:col-span-2">Maximum price per contract (10–90¢)<input required type="number" min="10" max="90" step="1" value={priceCents} onChange={(e) => setPriceCents(e.target.value)} className="rounded border border-border bg-background px-2 py-1 text-sm" /></label>
-          <label className="grid gap-1 text-xs">Stop loss (¢)<input type="number" min="1" max="99" step="1" value={stopLossCents} onChange={(e) => setStopLossCents(e.target.value)} required={mode === "live"} placeholder="Below entry" className="rounded border border-border bg-background px-2 py-1 text-sm" /></label>
-          <label className="grid gap-1 text-xs">Take profit (¢)<input type="number" min="1" max="99" step="1" value={takeProfitCents} onChange={(e) => setTakeProfitCents(e.target.value)} required={mode === "live"} placeholder="Above entry" className="rounded border border-border bg-background px-2 py-1 text-sm" /></label>
+          <label className="grid gap-1 text-xs">Stop loss (¢)<input type="number" min="1" max="99" step="1" value={stopLossCents} onChange={(e) => setStopLossCents(e.target.value)} placeholder="Below entry" className="rounded border border-border bg-background px-2 py-1 text-sm" /></label>
+          <label className="grid gap-1 text-xs">Take profit (¢)<input type="number" min="1" max="99" step="1" value={takeProfitCents} onChange={(e) => setTakeProfitCents(e.target.value)} placeholder="Above entry" className="rounded border border-border bg-background px-2 py-1 text-sm" /></label>
           <p className="text-xs text-muted-foreground sm:col-span-2">Protection is server-side: hard stop, two-poll stop-loss confirmation, 20% trailing stop, and take-profit all submit reducing-only IOC exits through the minute worker. Blank demo levels use a 30% stop / 50% target default; live orders must specify both.</p><p className="text-xs text-muted-foreground sm:col-span-2">Hard caps: 10 contracts, $25 position-cost cap, $8 normal-stop risk cap, 5 open positions, and a $50 daily loss lockout. These are application safeguards, not exchange-native stops.</p>
         </fieldset>
-        {mode === "live" && <fieldset disabled={busy} className="space-y-2 rounded border border-dn/40 p-2"><label className="flex items-start gap-2 text-xs"><input type="checkbox" checked={confirmLive} onChange={(e) => setConfirmLive(e.target.checked)} />I understand this submits a real-money Kalshi order if the live key is armed.</label><label className="grid gap-1 text-xs">Type LIVE to unlock submission<input value={livePhrase} onChange={(e) => setLivePhrase(e.target.value.toUpperCase())} className="rounded border border-border bg-background px-2 py-1 text-sm" /></label></fieldset>}
-        <button type="submit" disabled={busy || !trading || (mode === "demo" ? !trading.demo.orderPathEnabled : !trading.live.orderPathEnabled)} className="rounded border border-border px-3 py-2 text-sm">{busy ? "Submitting…" : mode === "live" ? "Submit live order" : "Submit demo order"}</button>
+        {mode === "live" && <p role="alert" className="rounded border border-dn/40 p-2 text-xs text-dn">Live execution is disabled by the research-only build. No live order can be submitted.</p>}
+        <button type="submit" disabled={busy || !trading || (mode === "demo" ? !trading.demo.orderPathEnabled : !trading.live.orderPathEnabled)} className="rounded border border-border px-3 py-2 text-sm">{busy ? "Submitting…" : mode === "live" ? "Live order disabled" : "Submit demo order"}</button>
       </form>
       {receipt && <p role="status" className="break-words text-xs text-muted-foreground">{receipt}</p>}
     </div>}
