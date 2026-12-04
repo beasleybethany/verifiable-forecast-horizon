@@ -1,7 +1,8 @@
 import type { Database } from "@/integrations/supabase/types";
 
-// Schema of the pending protection migration, not a claim that it is deployed.
-// Runtime reads must still verify storage before any protected entry is submitted.
+// Local schema extension for the owner-only protection table. The generated Supabase
+// types intentionally remain untouched; runtime reads still verify storage before
+// any protected entry is submitted.
 export type ProtectionPlanRow = {
   id: string;
   mode: string;
