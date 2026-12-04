@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { ASSETS, type AssetId } from "@/lib/desk/assets";
 import { CRITICAL_FEED_MAX_AGE_SEC, ema } from "@/lib/desk/forecast";
 import { isFreshCriticalFeed } from "@/lib/desk/feed-health";
+import { reconnectDelayMs, isUsableStreamTick, streamSilent } from "@/lib/desk/stream-recovery";
 import { normalize, type FeedSource, type Tick } from "@/lib/desk/normalizeFeed";
 import type { Candle } from "@/lib/desk/types";
 
@@ -88,7 +89,8 @@ export function useSpotFeeds(candlesByAsset: Partial<Record<AssetId, Candle[]>>)
   }, [candlesByAsset]);
 
   useEffect(() => {
-    const sockets: WebSocket[] = [];
+    const sockets = new Set<WebSocket>();
+    const watchdogs = new Set<ReturnType<typeof setInterval>>();
     const timers: ReturnType<typeof setTimeout>[] = [];
     let closed = false;
     const setConn = (source: FeedSource, connected: boolean, bump = false) =>
@@ -114,34 +116,61 @@ export function useSpotFeeds(candlesByAsset: Partial<Record<AssetId, Candle[]>>)
       }
     };
 
+    const scheduleRetry = (f: (typeof FEEDS)[number], attempt: number) => {
+      if (closed) return;
+      setConn(f.source, false, true);
+      timers.push(setTimeout(() => connect(f, attempt + 1), reconnectDelayMs(attempt)));
+    };
     const connect = (f: (typeof FEEDS)[number], attempt: number) => {
       if (closed) return;
       let ws: WebSocket;
-      try { ws = new WebSocket(f.url); } catch { return; }
-      sockets.push(ws);
+      try { ws = new WebSocket(f.url); }
+      catch { scheduleRetry(f, attempt); return; }
+      sockets.add(ws);
+      const createdAt = Date.now();
+      let openedAt: number | null = null;
+      let lastUsableAt: number | null = null;
+      let retryAttempt = attempt;
+      // A successful handshake is not evidence of a working subscription.
+      const watchdog = setInterval(() => {
+        if (closed || ws.readyState === WebSocket.CLOSED || ws.readyState === WebSocket.CLOSING) return;
+        const now = Date.now();
+        if ((openedAt === null && now - createdAt > 15_000) ||
+            (openedAt !== null && streamSilent(now, openedAt, lastUsableAt))) ws.close();
+      }, 5_000);
+      watchdogs.add(watchdog);
       ws.onopen = () => {
+        openedAt = Date.now();
         setConn(f.source, true);
-        if (f.source === "bitstamp") {
-          for (const a of CRYPTO) if (a.bitstamp) ws.send(JSON.stringify({ event: "bts:subscribe", data: { channel: `live_trades_${a.bitstamp}` } }));
-        } else {
-          ws.send(JSON.stringify(f.subscribe()));
-        }
-        attempt = 0;
+        try {
+          if (f.source === "bitstamp") {
+            for (const a of CRYPTO) if (a.bitstamp) ws.send(JSON.stringify({ event: "bts:subscribe", data: { channel: `live_trades_${a.bitstamp}` } }));
+          } else {
+            ws.send(JSON.stringify(f.subscribe()));
+          }
+        } catch { ws.close(); }
       };
       ws.onmessage = (ev) => {
         try {
           const m = JSON.parse(String(ev.data));
-          for (const t of normalize(f.source, m, f.map)) onTick(t);
-        } catch { /* ignore malformed frames */ }
+          const receivedAt = Date.now();
+          const ticks = normalize(f.source, m, f.map).filter(t => isUsableStreamTick(t, receivedAt, LIVE_MS));
+          for (const t of ticks) onTick(t);
+          if (ticks.length) {
+            lastUsableAt = receivedAt;
+            retryAttempt = 0; // Handshakes cannot clear accumulated failures.
+          }
+        } catch { /* Invalid frames cannot establish feed freshness. */ }
       };
       ws.onclose = () => {
-        setConn(f.source, false, true);
-        if (closed) return;
-        timers.push(setTimeout(() => connect(f, attempt + 1), Math.min(30000, 1000 * 2 ** attempt)));
+        clearInterval(watchdog);
+        watchdogs.delete(watchdog);
+        sockets.delete(ws);
+        scheduleRetry(f, retryAttempt);
       };
       ws.onerror = () => ws.close();
     };
-    FEEDS.forEach((f) => connect(f, 0));
+        FEEDS.forEach((f) => connect(f, 0));
 
     const id = setInterval(() => {
       const now = Date.now();
@@ -183,6 +212,7 @@ export function useSpotFeeds(candlesByAsset: Partial<Record<AssetId, Candle[]>>)
       closed = true;
       clearInterval(id);
       timers.forEach(clearTimeout);
+      watchdogs.forEach(clearInterval);
       sockets.forEach((s) => { s.onclose = null; s.close(); });
     };
   }, []);

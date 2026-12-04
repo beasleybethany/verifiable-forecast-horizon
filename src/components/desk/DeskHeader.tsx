@@ -4,7 +4,7 @@ import { AUTH_LABEL, type KalshiAuthStatus } from "@/lib/desk/auth-status";
 import type { StreamStatus } from "@/hooks/useBackendStream";
 import { cn } from "@/lib/utils";
 
-const STATUS_TEXT: Record<StreamStatus, string> = { connecting: "Backend connecting…", healthy: "Backend live", stale: "Backend stale" };
+const STATUS_TEXT: Record<StreamStatus, string> = { connecting: "Backend connecting…", healthy: "Snapshot current", stale: "Backend stale" };
 
 export function DeskHeader(props: {
   asset: AssetId;
