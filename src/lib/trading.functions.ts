@@ -105,7 +105,6 @@ export const placeTradingOrder = createServerFn({ method: "POST" })
     if (data.mode === "live") {
       throw new Error("Live trading is disabled in this research-only build.");
     }
-    if (data.mode === "live" && !data.confirmLive) throw new Error("Live order confirmation required");
 
     // Protection storage is required before any entry. This prevents an accepted
     // order from becoming an unmanaged position when the database is unavailable.
