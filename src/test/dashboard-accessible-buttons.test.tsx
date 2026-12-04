@@ -38,7 +38,12 @@ vi.mock("@tanstack/react-start", () => ({
   createServerFn: () => ({
     middleware() { return this; },
     inputValidator() { return this; },
-    handler() { return vi.fn(); },
+    handler() { return vi.fn().mockResolvedValue({
+      mode: "research", researchOnly: true, paperAvailable: true,
+      demo: { status: "not_configured", host: "", orderPathEnabled: false },
+      live: { status: "not_configured", host: "", armed: false, orderPathEnabled: false },
+      notes: [],
+    }); },
   }),
 }));
 vi.mock("@tanstack/react-query", () => ({
