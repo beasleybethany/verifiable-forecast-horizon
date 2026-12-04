@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { getDeskState } from "@/lib/desk.functions";
+import { fetchDeskSnapshot } from "@/lib/desk-snapshot";
 import type { DeskState } from "@/lib/desk/types";
 
 export type StreamStatus = "connecting" | "healthy" | "stale";
@@ -25,7 +25,7 @@ export function useBackendStream() {
     const tick = async () => {
       const sent = Date.now();
       try {
-        const s = await getDeskState();
+        const s = await fetchDeskSnapshot();
         if (cancelled) return;
         const recv = Date.now();
         setClockOffset(s.serverNow - (sent + recv) / 2);
@@ -55,7 +55,7 @@ export function useBackendStream() {
   }, []);
 
   const backendHealthy = lastReceived != null && now - lastReceived < STALE_MS;
-  const status: StreamStatus = lastReceived == null ? "connecting" : backendHealthy ? "healthy" : "stale";
+  const status: StreamStatus = lastReceived == null && lastError == null ? "connecting" : backendHealthy ? "healthy" : "stale";
   const serverNow = useCallback(() => Date.now() + clockOffset, [clockOffset]);
 
   return { state, status, backendHealthy, lastReceived, clockOffset, retry, lastError, now: now + clockOffset, serverNow };
