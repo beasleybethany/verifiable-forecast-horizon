@@ -48,9 +48,16 @@ function pkcs1ToPkcs8(pkcs1: Uint8Array<ArrayBuffer>): Uint8Array<ArrayBuffer> {
 
 async function importKey(pemRaw: string): Promise<{ key: CryptoKey; alg: "Ed25519" | "RSA-PSS" }> {
   if (cachedKey && cachedKey.pem === pemRaw) return cachedKey;
-  const pem = pemRaw.replace(/\\n/g, "\n");
+  let pem = pemRaw.trim();
+  if (pem.startsWith('"') && pem.endsWith('"')) {
+    const decoded: unknown = JSON.parse(pem);
+    if (typeof decoded !== "string") throw new Error("Invalid private key encoding");
+    pem = decoded;
+  }
+  pem = pem.replace(/\\r\\n|\\n|\\r/g, "\n").trim();
   const isPkcs1 = /BEGIN RSA PRIVATE KEY/.test(pem);
-  const body = pem.replace(/-----(BEGIN|END)[^-]*-----/g, "").replace(/[^A-Za-z0-9+/=]/g, "");
+  const body = pem.replace(/-----(BEGIN|END) (RSA )?PRIVATE KEY-----/g, "").replace(/\s/g, "");
+  if (!body || !/^[A-Za-z0-9+/]+={0,2}$/.test(body)) throw new Error("Invalid private key encoding");
   const der = b64ToBytes(body);
   const head = Array.from(der.slice(0, 24)).map((b) => b.toString(16).padStart(2, "0")).join("");
   // OID 1.3.101.112 (06 03 2b 65 70) marks an Ed25519 PKCS#8 key; otherwise treat as RSA.
@@ -64,9 +71,9 @@ async function importKey(pemRaw: string): Promise<{ key: CryptoKey; alg: "Ed2551
 }
 
 async function signedHeaders(method: string, path: string): Promise<Record<string, string> | null> {
-  const keyId = process.env["KALSHI_LIVE_API_KEY_ID"];
+  const keyId = process.env["KALSHI_LIVE_API_KEY_ID"]?.trim();
   const pem = process.env["KALSHI_LIVE_PRIVATE_KEY"];
-  if (!keyId || !pem) return null;
+  if (!keyId || !pem?.trim()) return null;
   return signWithExplicitKey(method, path, keyId, pem);
 }
 
@@ -105,9 +112,10 @@ export async function kalshiGet<T>(path: string, opts: { requireAuth?: boolean }
       if (opts.requireAuth) throw new KalshiError("Kalshi private key could not be read", 0);
     }
   }
+  if (opts.requireAuth && !signed) throw new KalshiError("Kalshi credentials unavailable", 0);
   let res: Response;
   try {
-    res = await fetch(url, { headers, signal: AbortSignal.timeout(10000) });
+    res = await fetch(url, { headers, redirect: "error", cache: "no-store", signal: AbortSignal.timeout(10000) });
   } catch {
     // Network / timeout: fail closed for auth status; do not preserve a prior authenticated cache.
     if (signed) authCache = { state: "rejected", checkedAt: Date.now() };
@@ -116,7 +124,7 @@ export async function kalshiGet<T>(path: string, opts: { requireAuth?: boolean }
   if ((res.status === 401 || res.status === 403) && signed && !opts.requireAuth) {
     // Key rejected: fall back to public market data so the desk keeps working, and report it.
     authCache = { state: "rejected", checkedAt: Date.now() };
-    const retry = await fetch(url, { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(10000) });
+    const retry = await fetch(url, { headers: { Accept: "application/json" }, redirect: "error", cache: "no-store", signal: AbortSignal.timeout(10000) });
     if (!retry.ok) throw new KalshiError(`Kalshi HTTP ${retry.status}`, retry.status);
     return { body: (await retry.json()) as T, url, signed: false };
   }
@@ -129,7 +137,7 @@ export async function checkKalshiAuth(): Promise<KalshiAuthState> {
   const keyId = process.env["KALSHI_LIVE_API_KEY_ID"];
   const pem = process.env["KALSHI_LIVE_PRIVATE_KEY"];
   if (!keyId || !pem) return "not_configured";
-  if (authCache && Date.now() - authCache.checkedAt < 5 * 60_000) return authCache.state;
+  if (authCache && Date.now() - authCache.checkedAt < (authCache.state === "authenticated" ? 5 * 60_000 : 30_000)) return authCache.state;
   try {
     // Response body (account balance) is intentionally discarded: only the status is exposed.
     await kalshiGet("/portfolio/balance", { requireAuth: true });
