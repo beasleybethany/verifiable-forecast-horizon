@@ -14,10 +14,10 @@ export function MinuteSignals({ markets, now }: { markets: MarketView[]; now: nu
         <div className="desk-label">15-minute closing predictions</div>
         <span className="text-xs text-muted-foreground">Scheduled research updates every minute</span>
       </div>
-      <p className="mt-1 text-[11px] text-muted-foreground">Estimated direction at settlement of the current contract. Research probabilities may be unvalidated; direction alone is not evidence of positive net edge. Entry gates and the original checkpoint accuracy benchmark are unchanged.</p>
+      <p className="mt-1 text-[11px] text-muted-foreground">Estimated direction at settlement of the current contract. Research probabilities may be unvalidated; 99% is a model estimate, not a measured accuracy rate; direction alone is not evidence of positive net edge. Entry gates and the original checkpoint accuracy benchmark are unchanged.</p>
       <div className="mt-2 overflow-x-auto">
         <table className="desk-table w-full">
-          <thead><tr><th>Asset</th><th>Expected close</th><th>Est. probability</th><th>Closes (CT)</th><th>Paper signal</th><th>Evidence</th></tr></thead>
+          <thead><tr><th>Asset</th><th>Expected close</th><th>Est. probability</th><th>Observed (CT)</th><th>Closes (CT)</th><th>Paper signal</th><th>Evidence</th></tr></thead>
           <tbody>{ASSETS.map(a => {
             const s = rows.find(x => x.asset === a.id);
             const market = markets.find(x => x.asset === a.id);
@@ -26,9 +26,10 @@ export function MinuteSignals({ markets, now }: { markets: MarketView[]; now: nu
               <td>{a.label}</td>
               <td className={d.direction === "UP" ? "text-up font-bold" : d.direction === "DOWN" ? "text-dn font-bold" : "text-muted-foreground"}>{d.direction}</td>
               <td>{d.probability === null ? "—" : `${(d.probability * 100).toFixed(1)}%`}</td>
+              <td>{d.current && s?.observedAt != null ? fmtEt(s.observedAt) : "—"}</td>
               <td>{market && Number.isFinite(market.windowEnd) && now < market.windowEnd ? fmtEt(market.windowEnd) : "—"}</td>
               <td>{d.current && !s?.researchOnly ? s?.signal ?? "NO SIGNAL" : "NO SIGNAL"}</td>
-              <td className="text-muted-foreground">{q.isPending ? "Loading" : d.reason}</td>
+              <td className="text-muted-foreground">{q.isPending ? "Loading" : q.isError ? "Snapshot request failed; retrying" : d.reason}</td>
             </tr>;
           })}</tbody>
         </table>
