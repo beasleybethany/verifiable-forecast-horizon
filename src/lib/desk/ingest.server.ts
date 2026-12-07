@@ -32,7 +32,18 @@ export async function runIngest(admin: Admin, now: number) {
   // one-asset rotation left four of five assets stale by design. Historical
   // backfill remains limited to one selected asset below.
   const freshnessStart = Math.max(oldest, end - FRESHNESS_RANGE_MS);
-  for (const asset of CRYPTO) jobs.push({ kind: "cb", asset, start: freshnessStart, end });
+  // Oldest stored candle first; rotate ties so repeated provider throttles cannot
+  // always favor the first asset in the static list.
+  const offset = Math.floor(now / MINUTE_MS) % CRYPTO.length;
+  const recentOrder = [...CRYPTO.slice(offset), ...CRYPTO.slice(0, offset)].sort((a, b) => {
+    const age = (id: string) => {
+      const t = Date.parse(boundsFor(id)?.max ?? "");
+      return Number.isFinite(t) ? t : Number.NEGATIVE_INFINITY;
+    };
+    return age(a.id) - age(b.id);
+  });
+  function boundsFor(id: string) { return b.candles[id]; }
+  for (const asset of recentOrder) jobs.push({ kind: "cb", asset, start: freshnessStart, end });
   const selected = CRYPTO.find(a => a.id === chosen?.id);
   let cooldown: { status: string; last_seen: string; evidence: unknown } | null = null;
   let deferCoinbase: string | undefined;
@@ -127,7 +138,7 @@ export async function runIngest(admin: Admin, now: number) {
   const persisted=await admin.rpc("ingest_bounds");
   const stored=persisted.error?null:(persisted.data as unknown as Partial<Bounds>|null)?.candles??null;
   const successfulCandleJob = cbResults.find((result) => result.status === "fulfilled" && result.value > 0);
-  if (!deferCoinbase && !persisted.error && stored && successfulCandleJob?.status === "fulfilled") {
+  if (!throttled && !deferCoinbase && !persisted.error && stored && successfulCandleJob?.status === "fulfilled") {
     await logChecks(admin, [{ fingerprint: HISTORY_COOLDOWN_KEY, ok: true, category: "provider_history_cooldown", severity: "low", message: "Coinbase request returned valid candles and persistence completed", evidence: { at: now, rows: successfulCandleJob.value } }]);
   }
   const health=ingestionHealth(CRYPTO.map(a=>a.id),outcomes,stored,Date.now());
