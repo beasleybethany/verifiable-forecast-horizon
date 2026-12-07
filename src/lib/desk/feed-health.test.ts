@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { classifyFeedHealth, isFreshCriticalFeed } from "./feed-health";
+import { classifyFeedHealth, isFreshCriticalFeed, isFreshExchangeEvent, hasAgreedPrices } from "./feed-health";
 
 describe("feed health display classification", () => {
   it("labels a complete healthy feed set healthy", () => {
@@ -64,5 +64,17 @@ describe("critical websocket event freshness", () => {
   it("rejects stale receipts and invalid receipt ages", () => {
     expect(isFreshCriticalFeed({ ageMs: 20_001, latencyMs: 10 })).toBe(false);
     expect(isFreshCriticalFeed({ ageMs: -1, latencyMs: 10 })).toBe(false);
+  });
+});
+
+describe("exchange event age and consensus", () => {
+  it("rejects an event whose transport plus receipt age exceeds four seconds", () => {
+    expect(isFreshExchangeEvent({ ageMs: 1000, latencyMs: 3000 })).toBe(true);
+    expect(isFreshExchangeEvent({ ageMs: 1001, latencyMs: 3000 })).toBe(false);
+    expect(isFreshExchangeEvent({ ageMs: 0, latencyMs: -1 })).toBe(false);
+  });
+  it("fails closed on missing, invalid or divergent prices", () => {
+    expect(hasAgreedPrices(0.149)).toBe(true);
+    for (const spread of [null, NaN, Infinity, -0.1, 0.15, 1]) expect(hasAgreedPrices(spread)).toBe(false);
   });
 });

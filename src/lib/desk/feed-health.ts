@@ -41,3 +41,15 @@ export function isFreshCriticalFeed(
     feed.latencyMs >= 0 &&
     feed.latencyMs <= maxLatencyMs;
 }
+
+// Receipt freshness and transport latency are independent; their sum is the
+// actual event age. A freshly received replay must never become live evidence.
+export function isFreshExchangeEvent(feed: { ageMs: number; latencyMs: number | null }, maxAgeMs = 4_000): boolean {
+  return isFreshCriticalFeed(feed, maxAgeMs, maxAgeMs) &&
+    feed.latencyMs !== null && feed.ageMs + feed.latencyMs <= maxAgeMs;
+}
+
+export const MAX_FEED_DISAGREEMENT_PCT = 0.15;
+export function hasAgreedPrices(spreadPct: number | null): boolean {
+  return spreadPct !== null && Number.isFinite(spreadPct) && spreadPct >= 0 && spreadPct < MAX_FEED_DISAGREEMENT_PCT;
+}

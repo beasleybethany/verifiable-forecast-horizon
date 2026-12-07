@@ -20,11 +20,12 @@ export async function runWorkerTask<T>(admin: Admin, name: string, trigger: stri
   try {
     const result = await run();
     const finished = Date.now();
-    const { error } = await admin.from("worker_runs").update({
+    const { data: finishedRow, error } = await admin.from("worker_runs").update({
       finished_at: iso(finished), ok: true,
       steps: asJson({ durationMs: finished - started, result }),
-    }).eq("id", row.id);
+    }).eq("id", row.id).is("finished_at", null).select("id").maybeSingle();
     if (error) throw new Error(`worker run finish (${name}): ${error.message}`);
+    if (!finishedRow) throw new Error(`worker run (${name}) was already closed`);
     return { task: name, ok: true, durationMs: finished - started, result };
   } catch (cause) {
     const finished = Date.now();
@@ -33,7 +34,7 @@ export async function runWorkerTask<T>(admin: Admin, name: string, trigger: stri
     const { error: logError } = await admin.from("worker_runs").update({
       finished_at: iso(finished), ok: false, error: message.slice(0, 1000),
       steps: asJson({ durationMs: finished - started, ...evidence }),
-    }).eq("id", row.id);
+    }).eq("id", row.id).is("finished_at", null).select("id").maybeSingle();
     if (logError) {
       // Without durable failure telemetry, abort the invocation; the worker finally
       // block releases the lease and the authenticated route reports failure.

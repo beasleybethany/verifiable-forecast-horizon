@@ -263,3 +263,14 @@ describe("verified fee eligibility", () => {
     expect(run().signal).toBe("ENTER YES");
   });
 });
+
+describe("price disagreement", () => {
+  it.each([null, -1, NaN, 0.15, 0.5])("withholds both normal and preview forecasts for spread %s", (spreadPct) => {
+    for (const previewMode of [false, true]) {
+      const f = run({ live: { ...live, spreadPct }, config: { ...DEFAULT_CONFIG, previewMode } });
+      expect(f.signal).toBe("NO SIGNAL");
+      expect(f.pYes).toBeNull();
+      expect(f.quality).toBe("LOW");
+    }
+  });
+});

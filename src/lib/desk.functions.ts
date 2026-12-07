@@ -4,7 +4,8 @@ import { getAsset } from "./desk/assets";
 import type { Candle, DeskState } from "./desk/types";
 import { NO_GUARDS, type Guards } from "./desk/forecast";
 import { checkKalshiAuth } from "./kalshi.server";
-import { coinbaseCandles, krakenBars } from "./spot.server";
+import { krakenBars } from "./spot.server";
+import { closedCandles, hasFreshLookback } from "./desk/candle-integrity";
 import { loadMarkets } from "./desk/markets.server";
 
 // Public dashboard reads must not invoke checkpoint or settlement writers.
@@ -33,13 +34,20 @@ export const getCandles = createServerFn({ method: "GET" })
     try {
       const k = await krakenBars(a, Date.now());
       const closed = k.bars.slice(-120);
+      if (!hasFreshLookback(closed, Date.now())) throw new Error("Kraken closed candle lookback unavailable");
       return { candles: k.current ? [...closed, k.current] : closed, closed, source: "Kraken 1m", error: null };
     } catch {
       try {
-        const cs = await coinbaseCandles(a.coinbase!, 120);
-        return { candles: cs, closed: cs, source: "Coinbase 1m", error: null };
-      } catch (e) {
-        return { candles: [], closed: [], source: null, error: (e as Error).message };
+        // Read persisted provider evidence; dashboard traffic must not bypass the
+        // scheduled worker\x27s Coinbase historical rate-limit cooldown.
+        const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+        const read = await supabaseAdmin.from("candles").select("t,o,h,l,c,v").eq("asset", a.id).eq("source", "coinbase").order("t", { ascending: false }).limit(120);
+        if (read.error || !read.data) throw new Error("Stored history unavailable");
+        const cs = closedCandles(read.data.map(row => ({ t: Date.parse(row.t), o: Number(row.o), h: Number(row.h), l: Number(row.l), c: Number(row.c), v: Number(row.v) })), Date.now());
+        if (!hasFreshLookback(cs, Date.now())) throw new Error("Stored history stale or incomplete");
+        return { candles: cs, closed: cs, source: "Stored Coinbase 1m", error: null };
+      } catch {
+        return { candles: [], closed: [], source: null, error: "No fresh verified closed candle lookback" };
       }
     }
   });

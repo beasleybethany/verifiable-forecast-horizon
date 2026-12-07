@@ -6,6 +6,7 @@ import { ASSETS, getAsset, type AssetId } from "@/lib/desk/assets";
 import { DEFAULT_CONFIG, NO_GUARDS, forecast, hasFreshMarketQuote, type ForecastResult, type LiveInput } from "@/lib/desk/forecast";
 import type { Candle, MarketView } from "@/lib/desk/types";
 import { getCandles } from "@/lib/desk.functions";
+import { hasFreshLookback } from "@/lib/desk/candle-integrity";
 import { getPublicTrackRecords, getPublicDiagnostics } from "@/lib/desk-data.functions";
 import { useBackendStream } from "@/hooks/useBackendStream";
 import { useSpotFeeds, type SpotView } from "@/hooks/useSpotFeeds";
@@ -13,6 +14,8 @@ import { DeskHeader } from "@/components/desk/DeskHeader";
 import { WorkerHeartbeat } from "@/components/desk/WorkerHeartbeat";
 import { ValidationEvidencePanel } from "@/components/desk/ValidationEvidencePanel";
 import { HistoricalCoveragePanel } from "@/components/desk/HistoricalCoveragePanel";
+import { ExpandedCryptoCoverage } from "@/components/desk/ExpandedCryptoCoverage";
+import { LiveCalibrationPanel } from "@/components/desk/LiveCalibrationPanel";
 import { OwnerResearchConsole } from "@/components/desk/OwnerResearchConsole";
 import { MinuteSignals } from "@/components/desk/MinuteSignals";
 import { DecisionBanner, IndicatorsCard, MarketSizingCard, TelemetryGrid } from "@/components/desk/Panels";
@@ -30,11 +33,11 @@ import { DEFAULT_PREFERENCES, parsePreferences, researchSummary, type Experience
 const CRYPTO = ASSETS.filter((a) => a.kind === "crypto");
 const EMPTY_LIVE: LiveInput = { healthy: false, median: null, feedsLive: 0, spreadPct: null, bars: [] };
 
-function toLive(spot: SpotView | undefined, closed: Candle[] | undefined): LiveInput {
+function toLive(spot: SpotView | undefined, closed: Candle[] | undefined, now: number): LiveInput {
   if (!spot) return EMPTY_LIVE;
   return { healthy: spot.healthy, median: spot.median, feedsLive: spot.feedsLive, spreadPct: spot.spreadPct,
-    feedList: spot.sources.map((source) => ({ name: source.source, ageSec: Math.max(0, source.ageMs) / 1000, critical: source.source === "coinbase" || source.source === "kraken" })),
-    bars: closed ?? [] };
+    feedList: spot.sources.map((source) => ({ name: source.source, ageSec: source.live && source.latencyMs !== null ? (source.ageMs + source.latencyMs) / 1000 : Infinity, critical: source.source === "coinbase" || source.source === "kraken" })),
+    bars: closed && hasFreshLookback(closed, now) ? closed : [] };
 }
 
 export function ResearchDesk({ section }: { section: Exclude<Workspace, "methodology"> }) {
@@ -119,7 +122,7 @@ export function ResearchDesk({ section }: { section: Exclude<Workspace, "methodo
     const canonicalForecasts: Partial<Record<AssetId, ForecastResult>> = {};
     for (const m of markets) {
       const pair = evaluateForecastPair({
-        market: m, live: toLive(spots[m.asset], closedByAsset[m.asset]),
+        market: m, live: toLive(spots[m.asset], closedByAsset[m.asset], now),
         guards: guards[m.asset] ?? NO_GUARDS, now,
       }, preview, m.asset === asset ? manualYes : null);
       forecasts[m.asset] = pair.display;
@@ -178,6 +181,8 @@ export function ResearchDesk({ section }: { section: Exclude<Workspace, "methodo
             <div className="grid gap-3 content-start">{decision}{telemetry}<WorkerHeartbeat /><HistoricalCoveragePanel compact /></div>
           </div>
           <ContractsTable markets={markets} forecasts={canonicalForecasts} now={now} onSelect={chooseAsset} selected={asset} />
+          <ExpandedCryptoCoverage now={now} />
+          {records.status === "success" && <LiveCalibrationPanel rows={records.data ?? []} asset={asset} />}
           <section className="desk-card" aria-label="Research history overview">
             <h3 className="desk-label">Recorded history · all loaded assets</h3>
             {summary ? <dl className="mt-3 grid gap-3 sm:grid-cols-3 text-sm">
