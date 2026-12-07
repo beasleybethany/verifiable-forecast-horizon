@@ -27,5 +27,6 @@ describe("public research projections", () => {
     const audit = { id: 1, ticker: "TEST", received_at: row.captured_at, result: "YES", rules_sha256: null, source_url: "https://api.elections.kalshi.com/trade-api/v2/markets/TEST?token=private#secret" };
     expect(projectAudit(audit).source_url).toBe("https://api.elections.kalshi.com/trade-api/v2/markets/TEST");
     expect(projectAudit({ ...audit, source_url: "https://example.com/test" }).source_url).toBe("");
+    expect(projectAudit({ ...audit, source_url: "https://external-api.kalshi.com/trade-api/v2/markets/TEST?token=private" }).source_url).toBe("https://external-api.kalshi.com/trade-api/v2/markets/TEST");
   });
 });

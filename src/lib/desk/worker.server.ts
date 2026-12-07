@@ -13,6 +13,7 @@ import { getAdmin, iso, logChecks } from "./server/admin";
 import { runWorkerTask, WorkerStageFailure, type TaskResult } from "./worker-task.server";
 import { hasBlockingFailedChecks, hasFailedChecks, shouldDispatchWorkerAlerts } from "./worker-gates";
 import { monitorProtectionPlans } from "./protection.server";
+import { recoverInterruptedRuns } from "./worker-recovery.server";
 
 const LEASE_NAME = "kalshi-desk-minute-worker";
 // Owner-token fencing prevents stale invocations from releasing successor leases.
@@ -34,6 +35,8 @@ export async function runDeskWorker(trigger = "cron") {
 
   const results: TaskResult[] = [];
   const run = async <T>(name: string, fn: () => Promise<T>) => {
+    // Leave time for the final lease release; never start another stage near expiry.
+    if (Date.now() - startedAt >= (LEASE_SECONDS - 30) * 1000) throw new Error("Worker lease budget exhausted before " + name);
     const result = await runWorkerTask(admin, name, trigger, fn);
     results.push(result);
     return result;
@@ -63,6 +66,8 @@ export async function runDeskWorker(trigger = "cron") {
       }
       return { markets: context.loaded.views.length, written: cp.written, qualityRecords: cp.quality, marketErrors: errors, minuteSignals: cp.minuteSignals };
     });
+
+    const recovery = await run("recover_interrupted", async () => ({ repaired: await recoverInterruptedRuns(admin, Date.now(), LEASE_SECONDS * 1000) }));
 
     const settlement = await run("settle", async () => {
       const settled = await settlePending(admin, Date.now());
@@ -112,7 +117,7 @@ export async function runDeskWorker(trigger = "cron") {
       if (!refresh.ok) trainingRefreshHealthy = false;
     }
 
-    const dispatchAllowed = protectiveExitsHealthy && shouldDispatchWorkerAlerts({
+    const dispatchAllowed = recovery.ok && protectiveExitsHealthy && shouldDispatchWorkerAlerts({
       checkpointOk: checkpoint.ok,
       settlementOk: settlement.ok,
       ingestionOk: ingestion.ok,

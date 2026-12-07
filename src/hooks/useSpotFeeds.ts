@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { ASSETS, type AssetId } from "@/lib/desk/assets";
 import { CRITICAL_FEED_MAX_AGE_SEC, ema } from "@/lib/desk/forecast";
-import { isFreshCriticalFeed } from "@/lib/desk/feed-health";
+import { hasAgreedPrices, isFreshExchangeEvent } from "@/lib/desk/feed-health";
+import { startResilientSocket } from "@/lib/desk/resilient-socket";
 import { normalize, type FeedSource, type Tick } from "@/lib/desk/normalizeFeed";
 import type { Candle } from "@/lib/desk/types";
 
@@ -42,7 +43,7 @@ const FEEDS: { source: FeedSource; url: string; subscribe: () => unknown; map: R
   {
     source: "coinbase",
     url: "wss://ws-feed.exchange.coinbase.com",
-    subscribe: () => ({ type: "subscribe", product_ids: CRYPTO.map((a) => a.coinbase), channels: ["matches"] }),
+    subscribe: () => ({ type: "subscribe", product_ids: CRYPTO.map((a) => a.coinbase), channels: ["matches", "heartbeat"] }),
     map: mapOf("coinbase"),
   },
   {
@@ -88,21 +89,22 @@ export function useSpotFeeds(candlesByAsset: Partial<Record<AssetId, Candle[]>>)
   }, [candlesByAsset]);
 
   useEffect(() => {
-    const sockets: WebSocket[] = [];
-    const timers: ReturnType<typeof setTimeout>[] = [];
-    let closed = false;
     const setConn = (source: FeedSource, connected: boolean, bump = false) =>
       setFeeds((prev) => prev.map((f) => (f.source === source ? { ...f, connected, reconnects: f.reconnects + (bump ? 1 : 0) } : f)));
 
     const onTick = (t: Tick) => {
-      if (!Number.isFinite(t.price) || t.price <= 0) return;
+      if (!Number.isFinite(t.price) || t.price <= 0 || !Number.isFinite(t.qty) || t.qty < 0) return;
       const s = get(t.symbol);
       const now = Date.now();
+      if (!isFreshExchangeEvent({ ageMs: 0, latencyMs: now - t.eventAt }, LIVE_MS)) return;
+      if (t.eventAt < (s.last[t.source]?.at ?? -Infinity) || s.trades.some(v => v.source === t.source && v.id === t.id)) return;
       s.last[t.source] = { price: t.price, at: t.eventAt, recvAt: now };
       s.trades.push(t);
-      const live = Object.values(s.last).filter((x) => x && isFreshCriticalFeed({ ageMs: now - x.recvAt, latencyMs: x.recvAt - x.at }, LIVE_MS, 4000)).map((x) => x!.price);
+      const live = Object.values(s.last).filter((x) => x && isFreshExchangeEvent({ ageMs: now - x.recvAt, latencyMs: x.recvAt - x.at }, LIVE_MS)).map((x) => x!.price);
       const med = median(live);
-      if (med != null) {
+      const spread = med && live.length >= 2 ? ((Math.max(...live) - Math.min(...live)) / med) * 100 : null;
+      const critical = (["coinbase", "kraken"] as const).every(source => { const v = s.last[source]; return v != null && isFreshExchangeEvent({ ageMs: now - v.recvAt, latencyMs: v.recvAt - v.at }, LIVE_MS); });
+      if (med != null && critical && hasAgreedPrices(spread)) {
         s.composite.push({ at: now, price: med });
         if (s.emaAt == null) { s.ema9 = med; s.ema21 = med; s.emaAt = now; }
         else {
@@ -114,61 +116,52 @@ export function useSpotFeeds(candlesByAsset: Partial<Record<AssetId, Candle[]>>)
       }
     };
 
-    const connect = (f: (typeof FEEDS)[number], attempt: number) => {
-      if (closed) return;
-      let ws: WebSocket;
-      try { ws = new WebSocket(f.url); } catch { return; }
-      sockets.push(ws);
-      ws.onopen = () => {
-        setConn(f.source, true);
+    const disconnect = FEEDS.map(f => startResilientSocket({
+      url: f.url,
+      subscribe: ws => {
         if (f.source === "bitstamp") {
           for (const a of CRYPTO) if (a.bitstamp) ws.send(JSON.stringify({ event: "bts:subscribe", data: { channel: `live_trades_${a.bitstamp}` } }));
-        } else {
-          ws.send(JSON.stringify(f.subscribe()));
-        }
-        attempt = 0;
-      };
-      ws.onmessage = (ev) => {
+        } else ws.send(JSON.stringify(f.subscribe()));
+      },
+      onConnection: (connected, bump) => {
+        if (!connected) for (const state of Object.values(store.current)) delete state.last[f.source];
+        setConn(f.source, connected, bump);
+      },
+      onMessage: ev => {
         try {
           const m = JSON.parse(String(ev.data));
           for (const t of normalize(f.source, m, f.map)) onTick(t);
         } catch { /* ignore malformed frames */ }
-      };
-      ws.onclose = () => {
-        setConn(f.source, false, true);
-        if (closed) return;
-        timers.push(setTimeout(() => connect(f, attempt + 1), Math.min(30000, 1000 * 2 ** attempt)));
-      };
-      ws.onerror = () => ws.close();
-    };
-    FEEDS.forEach((f) => connect(f, 0));
+      },
+    }));
 
     const id = setInterval(() => {
       const now = Date.now();
       const out: Partial<Record<AssetId, SpotView>> = {};
       for (const a of CRYPTO) {
         const s = get(a.id);
-        s.trades = s.trades.filter((t) => now - t.eventAt < FLOW_MS || now - t.eventAt < 0);
+        s.trades = s.trades.filter((t) => now - t.eventAt >= 0 && now - t.eventAt < FLOW_MS);
         s.composite = s.composite.filter((c) => now - c.at < 60000);
         const srcs: SourceView[] = (Object.entries(s.last) as [FeedSource, { price: number; at: number; recvAt: number }][]).map(([source, v]) => ({
           source, price: v.price, ageMs: now - v.recvAt, latencyMs: v.recvAt - v.at,
-          live: isFreshCriticalFeed({ ageMs: now - v.recvAt, latencyMs: v.recvAt - v.at }, LIVE_MS, 4000),
+          live: isFreshExchangeEvent({ ageMs: now - v.recvAt, latencyMs: v.recvAt - v.at }, LIVE_MS),
         }));
         const live = srcs.filter((x) => x.live).map((x) => x.price);
         const criticalFeedsLive = ["coinbase", "kraken"].every((source) =>
-          srcs.some((x) => x.source === source && isFreshCriticalFeed(x, LIVE_MS, 4000)),
+          srcs.some((x) => x.source === source && isFreshExchangeEvent(x, LIVE_MS)),
         );
         const med = median(live);
+        const spread = med && live.length > 1 ? ((Math.max(...live) - Math.min(...live)) / med) * 100 : null;
         const buy = s.trades.filter((t) => t.side === "buy").reduce((x, t) => x + t.qty, 0);
         const sell = s.trades.filter((t) => t.side === "sell").reduce((x, t) => x + t.qty, 0);
         const lastTickAt = Math.max(0, ...srcs.map((x) => now - x.ageMs)) || null;
         out[a.id] = {
           median: med,
-          spreadPct: med && live.length > 1 ? ((Math.max(...live) - Math.min(...live)) / med) * 100 : null,
+          spreadPct: spread,
           feedsLive: live.length,
           feedsTotal: FEEDS.length,
           sources: srcs.sort((x, y) => x.source.localeCompare(y.source)),
-          healthy: criticalFeedsLive && live.length >= 2 && lastTickAt != null && now - lastTickAt < 10000,
+          healthy: criticalFeedsLive && hasAgreedPrices(spread) && live.length >= 2 && lastTickAt != null && now - lastTickAt < 10000,
           ema9: s.ema9,
           ema21: s.ema21,
           settleAvg60: s.composite.length ? s.composite.reduce((x, c) => x + c.price, 0) / s.composite.length : null,
@@ -180,10 +173,8 @@ export function useSpotFeeds(candlesByAsset: Partial<Record<AssetId, Candle[]>>)
     }, 500);
 
     return () => {
-      closed = true;
       clearInterval(id);
-      timers.forEach(clearTimeout);
-      sockets.forEach((s) => { s.onclose = null; s.close(); });
+      disconnect.forEach(stop => stop());
     };
   }, []);
 

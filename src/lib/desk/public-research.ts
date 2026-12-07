@@ -86,7 +86,7 @@ export function projectAudit(row: PublicAudit): PublicAudit {
   let source_url = "";
   try {
     const url = new URL(row.source_url);
-    if (url.protocol === "https:" && url.hostname === "api.elections.kalshi.com" && !url.username && !url.password && !url.port) {
+    if (url.protocol === "https:" && ["api.elections.kalshi.com", "external-api.kalshi.com"].includes(url.hostname) && !url.username && !url.password && !url.port) {
       source_url = url.origin + url.pathname;
     }
   } catch { /* A malformed or untrusted URL is not public evidence. */ }

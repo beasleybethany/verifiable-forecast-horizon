@@ -6,8 +6,10 @@ import { canPlaceDemoOrders, canPlaceLiveOrders, demoCollidesWithProduction } fr
 
 export const KALSHI_HOST = "https://external-api.kalshi.com";
 export const KALSHI_PREFIX = "/trade-api/v2";
+const KALSHI_COMPAT_HOST = "https://api.elections.kalshi.com";
+let preferCompatUntil = 0;
 
-export type KalshiAuthState = "authenticated" | "rejected" | "not_configured" | "invalid_key";
+export type KalshiAuthState = "authenticated" | "rejected" | "not_configured" | "invalid_key" | "unavailable" | "rate_limited";
 
 let cachedKey: { pem: string; key: CryptoKey; alg: "Ed25519" | "RSA-PSS" } | null = null;
 let authCache: { state: KalshiAuthState; checkedAt: number } | null = null;
@@ -94,7 +96,27 @@ export class KalshiError extends Error {
   constructor(message: string, status: number) { super(message); this.status = status; }
 }
 
-/** GET a Kalshi endpoint (path relative to /trade-api/v2). Signs when a key is configured. */
+/** Public research data can fail over once between Kalshi's two documented
+ * production hosts. Never transmit credentials on this path or retry a 429. */
+async function publicKalshiGet<T>(full: string): Promise<{ body: T; url: string; signed: boolean }> {
+  const hosts = Date.now() < preferCompatUntil ? [KALSHI_COMPAT_HOST, KALSHI_HOST] : [KALSHI_HOST, KALSHI_COMPAT_HOST];
+  for (const host of hosts) {
+    const url = host + full;
+    let response: Response;
+    try {
+      response = await fetch(url, { headers: { Accept: "application/json" }, redirect: "error", cache: "no-store", signal: AbortSignal.timeout(4000) });
+    } catch {
+      continue;
+    }
+    if (!response.ok) throw new KalshiError(`Kalshi HTTP ${response.status}`, response.status);
+    const body = await response.json() as T;
+    preferCompatUntil = host === KALSHI_COMPAT_HOST ? Date.now() + 60_000 : 0;
+    return { body, url, signed: false };
+  }
+  throw new KalshiError("Kalshi network failure on both production hosts", -1);
+}
+
+/** GET a Kalshi endpoint (path relative to /trade-api/v2). Public research reads never sign. */
 export async function kalshiGet<T>(path: string, opts: { requireAuth?: boolean } = {}): Promise<{ body: T; url: string; signed: boolean }> {
   const full = KALSHI_PREFIX + path;
   const url = KALSHI_HOST + full;
@@ -103,6 +125,7 @@ export async function kalshiGet<T>(path: string, opts: { requireAuth?: boolean }
   const state = authCache?.state;
   // Do not keep signing after a known rejection/invalid key unless the caller requires auth.
   const publicMarketRead = /^\/(markets|events|series)(?:[/?]|$)/.test(path);
+  if (publicMarketRead && !opts.requireAuth) return publicKalshiGet<T>(full);
   const useAuth = opts.requireAuth || (!publicMarketRead && (state === undefined || state === "authenticated"));
   if (useAuth) {
     try {
@@ -155,7 +178,7 @@ export async function checkKalshiAuth(): Promise<KalshiAuthState> {
     const status = e instanceof KalshiError ? e.status : -1;
     // Fail closed: never retain a prior authenticated state after any check failure.
     const next: KalshiAuthState =
-      status === 0 ? "invalid_key" : status === 401 || status === 403 ? "rejected" : "rejected";
+      status === 0 ? "invalid_key" : status === 401 || status === 403 ? "rejected" : status === 429 ? "rate_limited" : "unavailable";
     authCache = { state: next, checkedAt: Date.now() };
   }
   return authCache.state;

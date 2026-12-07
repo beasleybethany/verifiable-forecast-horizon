@@ -7,7 +7,9 @@ function mockAdmin(finishErrors: ({ message: string } | null)[] = [], startError
   const select = vi.fn().mockReturnValue({ single });
   const insert = vi.fn().mockReturnValue({ select });
   let index = 0;
-  const eq = vi.fn().mockImplementation(async () => ({ error: finishErrors[index++] ?? null }));
+  const maybeSingle = vi.fn().mockImplementation(async () => ({ data: { id: 17 }, error: finishErrors[index++] ?? null }));
+  const is = vi.fn().mockReturnValue({ select: vi.fn().mockReturnValue({ maybeSingle }) });
+  const eq = vi.fn().mockReturnValue({ is });
   const update = vi.fn().mockReturnValue({ eq });
   const from = vi.fn().mockReturnValue({ insert, update });
   return { admin: { from } as unknown as Admin, insert, update, eq };

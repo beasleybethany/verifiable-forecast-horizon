@@ -69,3 +69,8 @@ export const getPublicValidationEvidence = createServerFn({ method: "GET" })
     }
     throw new Error("Validation evidence unavailable");
   });
+
+export const getExpandedCryptoMarkets = createServerFn({ method: "GET" }).handler(async () => {
+  const { loadExpandedMarkets } = await import("./desk/expanded-coverage.server");
+  return loadExpandedMarkets();
+});

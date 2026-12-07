@@ -1,6 +1,7 @@
 // Pure, deterministic decision engine. No I/O, no clock reads: `now` is an input.
 // Shared by the live browser view and the server checkpoint recorder so both apply identical gates.
 import { buildFeatures, normCdf, type Bar, type Features } from "./features";
+import { hasAgreedPrices } from "./feed-health";
 import { isValidModelParams, scoreValidatedModel, regimeOf, type ModelParams } from "./model";
 
 export { normCdf };
@@ -161,7 +162,7 @@ function quality(live: LiveInput): Quality {
     const feed = live.feedList?.find((f) => f.name.toLowerCase() === source);
     return !feed || !Number.isFinite(feed.ageSec) || feed.ageSec < 0 || feed.ageSec > CRITICAL_FEED_MAX_AGE_SEC;
   });
-  if (criticalFeedUnavailable) return "LOW";
+  if (criticalFeedUnavailable || !hasAgreedPrices(live.spreadPct)) return "LOW";
   if (live.feedsLive >= 3 && live.bars.length >= 61 && (live.spreadPct ?? 1) < 0.15) return "HIGH";
   if (live.feedsLive >= 2 && live.bars.length >= 61) return "MEDIUM";
   return "LOW";
@@ -194,7 +195,7 @@ export function forecast(input: { market: MarketInput | null; config: ForecastCo
   if (secondsLeft <= 0) return no(out, "closed", "Window closed — awaiting official settlement");
   if (guards.modelRejected === true || (model && !isValidModelParams(model.params))) return no(out, "validation", "Stored model or calibration invalid — awaiting retrain");
   if (!live.healthy || live.median == null) return no(out, "feed", "Spot feed stale or incomplete");
-  if (out.quality === "LOW") return no(out, "feed", "Data quality LOW — critical feed stale or too few feeds");
+  if (out.quality === "LOW") return no(out, "feed", "Data quality LOW — stale, incomplete or disagreeing exchange feeds");
 
   const fr = buildFeatures({ bars: live.bars, price: live.median, strike: market.reference, remMin: secondsLeft / 60 });
   if (!fr.ok) return no(out, "features", `Feature data incomplete: ${fr.reason}`);

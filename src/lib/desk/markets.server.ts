@@ -1,4 +1,4 @@
-// Loads the current open 15-minute Kalshi market per asset (signed reads only).
+// Loads the current open 15-minute Kalshi market per asset (public research reads).
 import { ASSETS, type AssetConfig } from "./assets";
 import type { MarketView } from "./types";
 import { verifyRules } from "./forecast";

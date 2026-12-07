@@ -75,3 +75,10 @@ describe("freshness-first closed candle recovery", () => {
     expect(() => recoveryRange([],2*M,M,true)).toThrow();
   });
 });
+
+describe("missing asset history", () => {
+  it("prioritizes missing bounds and rotates missing assets rather than returning undefined", () => {
+    const assets = [{ id: "BTC", newest: NaN }, { id: "ETH", newest: NaN }, { id: "SOL", newest: 9*M }];
+    expect([selectHistoryAsset(assets, 10*M)?.id, selectHistoryAsset(assets, 11*M)?.id]).toEqual(["BTC", "ETH"]);
+  });
+});

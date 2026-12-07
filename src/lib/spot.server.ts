@@ -2,6 +2,8 @@
 import type { AssetConfig } from "./desk/assets";
 import type { Candle } from "./desk/types";
 import { fillGaps, type Bar } from "./desk/features";
+import { closedCandles, hasFreshLookback, validCandle } from "./desk/candle-integrity";
+import { hasAgreedPrices } from "./desk/feed-health";
 import type { LiveInput } from "./desk/forecast";
 
 import { ProviderHttpError, rateLimitHeaders } from "./desk/history-cooldown";
@@ -18,14 +20,14 @@ const cbRow = (r: number[]): Candle => ({ t: r[0]! * 1000, l: r[1]!, h: r[2]!, o
 
 export async function coinbaseCandles(product: string, limit = 90): Promise<Candle[]> {
   const raw = (await j(`https://api.exchange.coinbase.com/products/${product}/candles?granularity=60`)) as number[][];
-  return raw.slice(0, limit).filter((r) => r.length >= 6 && r.every(Number.isFinite)).map(cbRow).reverse();
+  return closedCandles(raw.filter((r) => r.length >= 6 && r.every(Number.isFinite)).map(cbRow), Date.now()).slice(-limit);
 }
 
 /** Up to 300 one-minute Coinbase candles in [startMs, endMs). */
 export async function coinbaseRange(product: string, startMs: number, endMs: number): Promise<Candle[]> {
   const q = `granularity=60&start=${new Date(startMs).toISOString()}&end=${new Date(endMs).toISOString()}`;
   const raw = (await j(`https://api.exchange.coinbase.com/products/${product}/candles?${q}`)) as number[][];
-  return raw.filter((r) => r.length >= 6 && r.every(Number.isFinite)).map(cbRow).filter((c) => c.t >= startMs && c.t < endMs).sort((a, b) => a.t - b.t);
+  return closedCandles(raw.filter((r) => r.length >= 6 && r.every(Number.isFinite)).map(cbRow), Math.min(endMs, Date.now())).filter((c) => c.t >= startMs);
 }
 
 /** Kraken 1m OHLC (fresh, ~720 bars). Returns closed bars (gap-filled) and the in-progress bar. */
@@ -35,9 +37,10 @@ export async function krakenBars(asset: AssetConfig, now: number): Promise<{ bar
   if (d.error?.length) throw new Error(`kraken ${d.error.join(",")}`);
   const key = Object.keys(d.result ?? {}).find((k) => k !== "last");
   const rows = (key ? (d.result![key] as (string | number)[][]) : []).map((r) => ({ t: Number(r[0]) * 1000, o: Number(r[1]), h: Number(r[2]), l: Number(r[3]), c: Number(r[4]), v: Number(r[6]) }));
-  const closed = rows.filter((b) => b.t + 60_000 <= now && [b.o, b.h, b.l, b.c, b.v].every(Number.isFinite));
-  const current = rows.find((b) => b.t + 60_000 > now) ?? null;
-  const { bars, filled } = fillGaps(closed);
+  const bars = closedCandles(rows, now);
+  const current = rows.find((b) => validCandle(b) && b.t === Math.floor(now / 60_000) * 60_000) ?? null;
+  // Count short gaps for diagnostics, but do not present synthetic flat candles to the model.
+  const { filled } = fillGaps(bars);
   return { bars, current, filled };
 }
 
@@ -49,18 +52,34 @@ export async function krakenBarsResult(asset: AssetConfig, now: number): Promise
   }
 }
 
-export interface SpotQuote { source: string; price: number; latencyMs: number }
+export interface SpotQuote { source: string; price: number; latencyMs: number; eventAt?: number; receivedAt?: number }
+type TimedPrice = { price: number; eventAt: number };
+export function latestKrakenTrade(raw: unknown): TimedPrice {
+  const d=raw as {error?:string[];result?:Record<string,unknown>};
+  if(d.error?.length) throw new Error("Kraken trades unavailable");
+  const pairs=Object.entries(d.result??{}).filter(([key])=>key!=="last");
+  if(pairs.length!==1||!Array.isArray(pairs[0]![1])) throw new Error("Kraken trade pair unavailable");
+  const rows=pairs[0]![1] as (string|number)[][];
+  return rows.map(r=>({price:Number(r[0]),eventAt:Number(r[2])*1000})).filter(v=>Number.isFinite(v.eventAt)&&Number.isFinite(v.price)&&v.price>0)
+    .sort((a,b)=>b.eventAt-a.eventAt)[0]??{price:NaN,eventAt:NaN};
+}
+function latestBitstampTrade(raw: unknown): TimedPrice {
+  if(!Array.isArray(raw)) throw new Error("Bitstamp trades unavailable");
+  return (raw as {date:string;price:string}[]).map(r=>({price:Number(r.price),eventAt:Number(r.date)*1000}))
+    .filter(v=>Number.isFinite(v.eventAt)&&Number.isFinite(v.price)&&v.price>0).sort((a,b)=>b.eventAt-a.eventAt)[0]??{price:NaN,eventAt:NaN};
+}
 
 export async function restSpot(asset: AssetConfig): Promise<{ quotes: SpotQuote[]; failed: string[] }> {
-  const timed = async (source: string, url: string, pick: (d: unknown) => number): Promise<SpotQuote> => {
+  const timed = async (source: string, url: string, pick: (d: unknown) => TimedPrice): Promise<SpotQuote> => {
     const t0 = Date.now();
     const d = await j(url);
-    return { source, price: pick(d), latencyMs: Date.now() - t0 };
+    const receivedAt=Date.now();
+    return { source, ...pick(d), receivedAt, latencyMs: receivedAt - t0 };
   };
   const jobs: { source: string; p: Promise<SpotQuote> }[] = [];
-  if (asset.coinbase) jobs.push({ source: "coinbase", p: timed("coinbase", `https://api.exchange.coinbase.com/products/${asset.coinbase}/ticker`, (d) => Number((d as { price: string }).price)) });
-  if (asset.krakenRest) jobs.push({ source: "kraken", p: timed("kraken", `https://api.kraken.com/0/public/Ticker?pair=${asset.krakenRest}`, (d) => Number(Object.values((d as { result: Record<string, { c: string[] }> }).result)[0]?.c[0])) });
-  if (asset.bitstamp) jobs.push({ source: "bitstamp", p: timed("bitstamp", `https://www.bitstamp.net/api/v2/ticker/${asset.bitstamp}/`, (d) => Number((d as { last: string }).last)) });
+  if (asset.coinbase) jobs.push({ source: "coinbase", p: timed("coinbase", `https://api.exchange.coinbase.com/products/${asset.coinbase}/ticker`, (d) => { const t=d as {price:string;time:string}; return {price:Number(t.price),eventAt:Date.parse(t.time)}; }) });
+  if (asset.krakenRest) jobs.push({ source: "kraken", p: timed("kraken", `https://api.kraken.com/0/public/Trades?pair=${asset.krakenRest}&count=10`, latestKrakenTrade) });
+  if (asset.bitstamp) jobs.push({ source: "bitstamp", p: timed("bitstamp", `https://www.bitstamp.net/api/v2/transactions/${asset.bitstamp}/?time=minute`, latestBitstampTrade) });
   const settled = await Promise.allSettled(jobs.map((x) => x.p));
   const quotes: SpotQuote[] = [];
   const failed: string[] = [];
@@ -80,14 +99,17 @@ export function median(xs: number[]): number | null {
 
 export interface Evidence { live: LiveInput; quotes: SpotQuote[]; failed: string[]; filled: number; disagreementPct: number | null; score: number; observedAt: number; barError: string | null }
 
-/**
- * Treat REST round-trip latency as a conservative freshness proxy. The providers'
- * payloads do not expose a consistent quote timestamp, so this cannot prove upstream
- * quote age; slow or missing critical Coinbase/Kraken responses fail closed.
- */
+/** A network response time is not a trade timestamp. Both must be verified. */
+export function quoteAgeMs(quote: SpotQuote, observedAt: number): number {
+  const { eventAt, receivedAt, latencyMs } = quote;
+  if (eventAt == null || receivedAt == null || ![eventAt, receivedAt, latencyMs, observedAt].every(Number.isFinite) ||
+      latencyMs < 0 || latencyMs > 4000 || eventAt > receivedAt || receivedAt > observedAt) return Infinity;
+  return observedAt - eventAt;
+}
 export function spotFeedList(
   asset: Pick<AssetConfig, "coinbase" | "krakenRest" | "bitstamp">,
   quotes: SpotQuote[],
+  observedAt = Date.now(),
 ): NonNullable<LiveInput["feedList"]> {
   const expected = [
     asset.coinbase ? "coinbase" : null,
@@ -98,7 +120,7 @@ export function spotFeedList(
     const quote = quotes.find((item) => item.source === name);
     return {
       name,
-      ageSec: quote ? quote.latencyMs / 1000 : Number.POSITIVE_INFINITY,
+      ageSec: quote ? quoteAgeMs(quote, observedAt) / 1000 : Number.POSITIVE_INFINITY,
       critical: name === "coinbase" || name === "kraken",
     };
   });
@@ -108,15 +130,17 @@ export function spotFeedList(
 export async function serverEvidence(asset: AssetConfig, now: number): Promise<Evidence> {
   const [spot, barsResult] = await Promise.all([restSpot(asset), krakenBarsResult(asset, now)]);
   const kb = barsResult.value;
-  const vals = spot.quotes.map((q) => q.price);
+  const observedAt = Date.now();
+  const freshQuotes = spot.quotes.filter(q => quoteAgeMs(q, observedAt) <= 4000);
+  const vals = freshQuotes.map(q=>q.price);
   const med = median(vals);
   const disagreementPct = med && vals.length > 1 ? ((Math.max(...vals) - Math.min(...vals)) / med) * 100 : null;
   const score = Math.max(0, Math.min(100, 100 - spot.failed.length * 25 - (barsResult.error ? 40 : 0) - Math.min(30, kb.filled * 3) - Math.min(30, (disagreementPct ?? 0) * 100) - (kb.bars.length < 61 ? 40 : 0)));
   return {
-    observedAt: Date.now(), // Actual completion time of the exchange evidence requests, not the scheduled mark time.
-    live: { healthy: spot.quotes.length >= 2 && med != null, median: med, feedsLive: spot.quotes.length, spreadPct: disagreementPct, feedList: spotFeedList(asset, spot.quotes), bars: kb.bars },
+    observedAt, // Actual completion time of the exchange evidence requests, not the scheduled mark time.
+    live: { healthy: vals.length >= 2 && med != null && hasAgreedPrices(disagreementPct) && hasFreshLookback(kb.bars, observedAt), median: med, feedsLive: vals.length, spreadPct: disagreementPct, feedList: spotFeedList(asset, spot.quotes, observedAt), bars: hasFreshLookback(kb.bars, observedAt) ? kb.bars : [] },
     quotes: spot.quotes,
-    failed: spot.failed,
+    failed: [...spot.failed, ...spot.quotes.filter(q => quoteAgeMs(q, observedAt) > 4000).map(q=>q.source)],
     filled: kb.filled,
     disagreementPct,
     score,
