@@ -1,0 +1,82 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { runIngest } from "./ingest.server";
+import { coinbaseRange } from "../spot.server";
+import { kalshiGet } from "../kalshi.server";
+import { logChecks, type Admin } from "./server/admin";
+import { ProviderHttpError, HISTORY_COOLDOWN_KEY } from "./history-cooldown";
+import { ASSETS } from "./assets";
+
+vi.mock("../spot.server", () => ({ coinbaseRange: vi.fn() }));
+vi.mock("../kalshi.server", () => ({ kalshiGet: vi.fn(), sha256Hex: vi.fn() }));
+vi.mock("./server/admin", () => ({ logChecks: vi.fn() }));
+const coins = ASSETS.filter(a => a.kind === "crypto");
+
+function db(now:number) {
+  const t = new Date(Math.floor(now/60000)*60000-60000).toISOString();
+  const bounds = {candles:Object.fromEntries(coins.map(a=>[a.id,{min:t,max:t,n:1}])),windows:{}};
+  const writes=vi.fn().mockResolvedValue({error:null});
+  const scan=vi.fn().mockResolvedValue({error:null,data:[]});
+  const cooldown=vi.fn().mockResolvedValue({error:null,data:null});
+  function chain(end:ReturnType<typeof vi.fn>) {
+    const result={abortSignal:end,select:vi.fn(),eq:vi.fn(),gte:vi.fn(),lt:vi.fn(),order:vi.fn(),range:vi.fn(),maybeSingle:vi.fn()};
+    for(const fn of [result.select,result.eq,result.gte,result.lt,result.order,result.range,result.maybeSingle]) fn.mockReturnValue(result);
+    return result;
+  }
+  const admin={
+    rpc:vi.fn().mockReturnValue({abortSignal:vi.fn().mockResolvedValue({data:bounds,error:null})}),
+    from:vi.fn((table:string)=>table==="candles"?{...chain(scan),upsert:vi.fn(()=>({abortSignal:writes}))}:chain(cooldown)),
+  } as unknown as Admin;
+  return {admin,writes,scan};
+}
+const candle=(end:number)=>[{t:end-60000,o:100,h:101,l:99,c:100,v:1}];
+
+describe("independent candle persistence",()=>{
+  beforeEach(()=>vi.resetAllMocks());
+  it("commits all five recent assets before waiting for the independent Kalshi lane or gap scan",async()=>{
+    const now=Date.now();
+    const {admin,writes,scan}=db(now);
+    let release!:()=>void;
+    const pending=new Promise<void>(r=>{release=r;});
+    vi.mocked(kalshiGet).mockImplementation(async()=>{await pending;throw new Error("Kalshi unavailable");});
+    vi.mocked(coinbaseRange).mockImplementation(async(_product,_start,end)=>candle(end));
+    const run=runIngest(admin,now);
+    try {
+      await vi.waitFor(()=>expect(writes).toHaveBeenCalledTimes(5));
+      expect(scan).not.toHaveBeenCalled();
+    } finally {release();}
+    const result=await run;
+    expect(result.candles).toBeGreaterThanOrEqual(5);
+    expect(result.health.healthy).toBe(false);
+  });
+  it("persists the first real 429 cooldown before slow Kalshi settles and skips remaining Coinbase requests",async()=>{
+    const now=Date.now();
+    const {admin,writes,scan}=db(now);
+    let release!:()=>void;
+    const pending=new Promise<void>(r=>{release=r;});
+    vi.mocked(kalshiGet).mockImplementation(async()=>{await pending;throw new Error("Kalshi unavailable");});
+    vi.mocked(coinbaseRange).mockImplementationOnce(async(_product,_start,end)=>candle(end))
+      .mockRejectedValueOnce(new ProviderHttpError("api.exchange.coinbase.com",429,"600"));
+    const run=runIngest(admin,now);
+    try {
+      await vi.waitFor(()=>expect(logChecks).toHaveBeenCalledWith(admin,[expect.objectContaining({fingerprint:HISTORY_COOLDOWN_KEY,ok:false})],expect.any(AbortSignal)));
+      expect(writes).toHaveBeenCalledTimes(1);
+      expect(scan).not.toHaveBeenCalled();
+      expect(coinbaseRange).toHaveBeenCalledTimes(2);
+    } finally {release();}
+    const result=await run;
+    expect(result.candles).toBe(1);
+    expect(result.health.healthy).toBe(false);
+    expect(coinbaseRange).toHaveBeenCalledTimes(2);
+  });
+  it("does not count a failed persistence as a successful candle job",async()=>{
+    const now=Date.now();
+    const {admin,writes}=db(now);
+    writes.mockResolvedValue({error:{message:"database unavailable"}});
+    vi.mocked(kalshiGet).mockRejectedValue(new Error("Kalshi unavailable"));
+    vi.mocked(coinbaseRange).mockImplementation(async(_product,_start,end)=>candle(end));
+    const result=await runIngest(admin,now);
+    expect(result.candles).toBe(0);
+    expect(result.health.healthy).toBe(false);
+    expect(result.health.requests.filter(r=>r.provider==="coinbase").every(r=>r.status==="failed")).toBe(true);
+  });
+});

@@ -28,7 +28,7 @@ export function ContractsTable({ markets, forecasts, now, onSelect, selected }: 
     <section className="desk-card overflow-hidden p-0">
       <div className="flex items-center justify-between px-4 pt-3">
         <div className="desk-label">Verified contract windows</div>
-        <span className="text-[11px] text-muted-foreground">Live from Kalshi · signed requests</span>
+        <span className="text-[11px] text-muted-foreground">Official Kalshi public market reads</span>
       </div>
       <div className="mt-2 overflow-x-auto">
         <table className="desk-table w-full">
