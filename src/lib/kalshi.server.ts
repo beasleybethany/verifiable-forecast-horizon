@@ -9,7 +9,7 @@ export const KALSHI_PREFIX = "/trade-api/v2";
 const KALSHI_COMPAT_HOST = "https://api.elections.kalshi.com";
 let preferCompatUntil = 0;
 let publicReachableUntil = 0;
-let publicProbe: Promise<unknown> | null = null;
+let publicProbe: { promise: Promise<unknown>; deadline: number } | null = null;
 let publicBackoff: { until: number; status: number; message: string } | null = null;
 
 export type KalshiAuthState = "authenticated" | "rejected" | "not_configured" | "invalid_key" | "unavailable" | "rate_limited";
@@ -158,13 +158,26 @@ async function publicKalshiGet<T>(full: string): Promise<{ body: T; url: string;
   assertPublicAvailable();
   // Until a host responds, only one request probes connectivity. Concurrent
   // callers then fetch their own paths, or fail closed if both hosts failed.
-  if (publicProbe) {
-    await publicProbe;
+  const existingProbe = publicProbe;
+  if (existingProbe) {
+    // An invocation can be canceled by its host. Never let a shared probe
+    // hold subsequent callers indefinitely, even if its own promise is lost.
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      await Promise.race([
+        existingProbe.promise,
+        new Promise<void>(resolve => { timer = setTimeout(resolve, Math.max(0, existingProbe.deadline - Date.now())); }),
+      ]);
+    } finally { if (timer !== undefined) clearTimeout(timer); }
+    if (publicProbe === existingProbe && Date.now() >= existingProbe.deadline) {
+      publicProbe = null;
+      throw new KalshiError("Kalshi connectivity probe expired", -1);
+    }
     assertPublicAvailable();
   }
   if (Date.now() < publicReachableUntil) return readPublicKalshi<T>(full);
   const request = readPublicKalshi<T>(full);
-  const probe = request.then(() => undefined, () => undefined);
+  const probe = { promise: request.then(() => undefined, () => undefined), deadline: Date.now() + 10_000 };
   publicProbe = probe;
   try { return await request; }
   finally { if (publicProbe === probe) publicProbe = null; }

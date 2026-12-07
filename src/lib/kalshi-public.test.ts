@@ -56,4 +56,19 @@ describe("public Kalshi transport", () => {
     await expect(kalshiGet("/markets")).resolves.toMatchObject({signed:false});
     expect(mock).toHaveBeenCalledTimes(2);
   });
+  it("does not leave later requests hanging if the original probe invocation is interrupted", async()=>{
+    vi.useFakeTimers();
+    vi.setSystemTime(1_800_000_000_000);
+    const mock=vi.fn().mockImplementationOnce(()=>new Promise(()=>{}))
+      .mockResolvedValueOnce(new Response(JSON.stringify({markets:[]}),{status:200}));
+    vi.stubGlobal("fetch",mock);
+    const {kalshiGet}=await import("./kalshi.server");
+    void kalshiGet("/markets?series_ticker=FIRST");
+    const second=kalshiGet("/markets?series_ticker=SECOND");
+    const checked=expect(second).rejects.toMatchObject({status:-1,message:"Kalshi connectivity probe expired"});
+    await vi.advanceTimersByTimeAsync(10_001);
+    await checked;
+    await expect(kalshiGet("/markets")).resolves.toMatchObject({signed:false});
+    expect(mock).toHaveBeenCalledTimes(2);
+  });
 });
