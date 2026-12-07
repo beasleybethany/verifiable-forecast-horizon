@@ -4,7 +4,7 @@
 
 import { canPlaceDemoOrders, canPlaceLiveOrders, demoCollidesWithProduction } from "./desk/trading-env";
 
-export const KALSHI_HOST = "https://api.elections.kalshi.com";
+export const KALSHI_HOST = "https://external-api.kalshi.com";
 export const KALSHI_PREFIX = "/trade-api/v2";
 
 export type KalshiAuthState = "authenticated" | "rejected" | "not_configured" | "invalid_key";
@@ -102,7 +102,8 @@ export async function kalshiGet<T>(path: string, opts: { requireAuth?: boolean }
   let signed = false;
   const state = authCache?.state;
   // Do not keep signing after a known rejection/invalid key unless the caller requires auth.
-  const useAuth = opts.requireAuth || state === undefined || state === "authenticated";
+  const publicMarketRead = /^\/(markets|events|series)(?:[/?]|$)/.test(path);
+  const useAuth = opts.requireAuth || (!publicMarketRead && (state === undefined || state === "authenticated"));
   if (useAuth) {
     try {
       const h = await signedHeaders("GET", full);
