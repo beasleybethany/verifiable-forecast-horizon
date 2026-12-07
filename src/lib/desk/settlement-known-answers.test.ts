@@ -33,7 +33,8 @@ describe("SOL four-decimal settlement known answers: existing policy only", () =
       eq: vi.fn().mockReturnThis(),
       lt: vi.fn().mockReturnThis(),
       order: vi.fn().mockReturnThis(),
-      limit: vi.fn().mockResolvedValue({data:[{ticker}],error:null}),
+      limit: vi.fn().mockReturnThis(),
+      abortSignal: vi.fn().mockResolvedValue({data:[{ticker}],error:null}),
     };
     const from = vi.fn((table: string) => {
       if (table !== "records") throw new Error("Unexpected write or table: " + table);
@@ -50,6 +51,7 @@ describe("SOL four-decimal settlement known answers: existing policy only", () =
       url:"https://example.invalid/markets", signed:true,
     } as Awaited<ReturnType<typeof kalshiGet>>);
     const out = await settlePending({from,rpc} as unknown as Admin, now);
+    expect(chain.abortSignal).toHaveBeenCalledWith(expect.any(AbortSignal));
     expect(out.settled).toBe(0);
     expect(out.posts).toBe(0);
     expect(out.checks).toHaveLength(1);

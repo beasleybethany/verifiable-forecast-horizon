@@ -1,4 +1,4 @@
-// Server-only Kalshi client. Signs every request with the account's API key (Ed25519, or RSA-PSS / SHA-256)
+// Server-only Kalshi client. Signs authenticated requests with the account's API key (Ed25519, or RSA-PSS / SHA-256)
 // when KALSHI_LIVE_API_KEY_ID + KALSHI_LIVE_PRIVATE_KEY are configured. Order submission is
 // server-only and always uses an explicit demo/live credential pair.
 
@@ -8,6 +8,9 @@ export const KALSHI_HOST = "https://external-api.kalshi.com";
 export const KALSHI_PREFIX = "/trade-api/v2";
 const KALSHI_COMPAT_HOST = "https://api.elections.kalshi.com";
 let preferCompatUntil = 0;
+let publicReachableUntil = 0;
+let publicProbe: { promise: Promise<unknown>; deadline: number } | null = null;
+let publicBackoff: { until: number; status: number; message: string } | null = null;
 
 export type KalshiAuthState = "authenticated" | "rejected" | "not_configured" | "invalid_key" | "unavailable" | "rate_limited";
 
@@ -98,22 +101,86 @@ export class KalshiError extends Error {
 
 /** Public research data can fail over once between Kalshi's two documented
  * production hosts. Never transmit credentials on this path or retry a 429. */
-async function publicKalshiGet<T>(full: string): Promise<{ body: T; url: string; signed: boolean }> {
+function failureCategory(error: unknown): string {
+  // No raw upstream messages, URLs, headers or credentials enter diagnostics.
+  const name = error instanceof Error ? error.name : "";
+  return name === "TimeoutError" ? "timeout" : name === "AbortError" ? "aborted" : name === "TypeError" ? "transport" : "unknown";
+}
+
+function assertPublicAvailable() {
+  if (publicBackoff && Date.now() < publicBackoff.until) {
+    throw new KalshiError(publicBackoff.message, publicBackoff.status);
+  }
+}
+
+function publicRetryDeadline(value: string | null, now: number): number {
+  const raw = value?.trim() ?? "";
+  const deadline = /^\d+$/.test(raw) ? now + Number(raw) * 1000 : raw ? Date.parse(raw) : NaN;
+  return Number.isSafeInteger(deadline) ? Math.max(now + 30_000, deadline) : now + 30_000;
+}
+
+async function readPublicKalshi<T>(full: string): Promise<{ body: T; url: string; signed: boolean }> {
   const hosts = Date.now() < preferCompatUntil ? [KALSHI_COMPAT_HOST, KALSHI_HOST] : [KALSHI_HOST, KALSHI_COMPAT_HOST];
+  const failures: string[] = [];
   for (const host of hosts) {
     const url = host + full;
     let response: Response;
     try {
       response = await fetch(url, { headers: { Accept: "application/json" }, redirect: "error", cache: "no-store", signal: AbortSignal.timeout(4000) });
-    } catch {
+    } catch (error) {
+      failures.push((host === KALSHI_HOST ? "primary" : "compatible") + ": " + failureCategory(error));
       continue;
     }
-    if (!response.ok) throw new KalshiError(`Kalshi HTTP ${response.status}`, response.status);
+    publicReachableUntil = Date.now() + 30_000; // Transport evidence, not proof of usable market data.
+    if (!response.ok) {
+      if (response.status === 429) {
+        const now = Date.now();
+        const until = Math.max(publicBackoff?.until ?? 0, publicRetryDeadline(response.headers.get("Retry-After"), now));
+        publicBackoff = { until, status: 429, message: "Kalshi HTTP 429 (public reads temporarily deferred)" };
+      }
+      try { await response.body?.cancel(); } catch { /* Discard unused provider body. */ }
+      throw new KalshiError(`Kalshi HTTP ${response.status}`, response.status);
+    }
     const body = await response.json() as T;
     preferCompatUntil = host === KALSHI_COMPAT_HOST ? Date.now() + 60_000 : 0;
     return { body, url, signed: false };
   }
-  throw new KalshiError("Kalshi network failure on both production hosts", -1);
+  const message = "Kalshi network failure on both production hosts (" + failures.join("; ") + ")";
+  // Avoid a retry storm across the other series or settlement lookups.
+  // This is short-lived in-process backoff only, never cached market data.
+  const until = Date.now() + 15_000;
+  if (!publicBackoff || publicBackoff.until <= Date.now() || (publicBackoff.status !== 429 && publicBackoff.until <= until)) publicBackoff = { until, status: -1, message };
+  publicReachableUntil = 0;
+  throw new KalshiError(message, -1);
+}
+
+async function publicKalshiGet<T>(full: string): Promise<{ body: T; url: string; signed: boolean }> {
+  assertPublicAvailable();
+  // Until a host responds, only one request probes connectivity. Concurrent
+  // callers then fetch their own paths, or fail closed if both hosts failed.
+  const existingProbe = publicProbe;
+  if (existingProbe) {
+    // An invocation can be canceled by its host. Never let a shared probe
+    // hold subsequent callers indefinitely, even if its own promise is lost.
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      await Promise.race([
+        existingProbe.promise,
+        new Promise<void>(resolve => { timer = setTimeout(resolve, Math.max(0, existingProbe.deadline - Date.now())); }),
+      ]);
+    } finally { if (timer !== undefined) clearTimeout(timer); }
+    if (publicProbe === existingProbe && Date.now() >= existingProbe.deadline) {
+      publicProbe = null;
+      throw new KalshiError("Kalshi connectivity probe expired", -1);
+    }
+    assertPublicAvailable();
+  }
+  if (Date.now() < publicReachableUntil) return readPublicKalshi<T>(full);
+  const request = readPublicKalshi<T>(full);
+  const probe = { promise: request.then(() => undefined, () => undefined), deadline: Date.now() + 10_000 };
+  publicProbe = probe;
+  try { return await request; }
+  finally { if (publicProbe === probe) publicProbe = null; }
 }
 
 /** GET a Kalshi endpoint (path relative to /trade-api/v2). Public research reads never sign. */

@@ -17,9 +17,10 @@ export interface Check {
 }
 
 /** Opens/updates failing checks and closes passing ones with verification evidence (never closed without it). */
-export async function logChecks(admin: Admin, checks: Check[]) {
+export async function logChecks(admin: Admin, checks: Check[], signal?: AbortSignal) {
   if (!checks.length) return;
-  const { error } = await admin.rpc("log_checks", { p: checks as unknown as Json });
+  const request = admin.rpc("log_checks", { p: checks as unknown as Json });
+  const { error } = await (signal ? request.abortSignal(signal) : request);
   if (error) throw new Error(`log_checks: ${error.message}`);
 }
 

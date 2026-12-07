@@ -14,7 +14,7 @@ const COLS = "id, ticker, asset, minute, missed, signal, gate, reason, direction
 
 export async function settlePending(admin: Admin, now: number): Promise<{ settled: number; posts: number; checks: Check[] }> {
   const checks: Check[] = [];
-  const { data: pending, error } = await admin.from("records").select(COLS).eq("official_result", "PENDING").lt("window_end", iso(now - 20_000)).order("window_end", { ascending: true }).limit(400);
+  const { data: pending, error } = await admin.from("records").select(COLS).eq("official_result", "PENDING").lt("window_end", iso(now - 20_000)).order("window_end", { ascending: true }).limit(400).abortSignal(AbortSignal.timeout(8000));
   if (error) throw new Error(`pending: ${error.message}`);
   if (!pending?.length) return { settled: 0, posts: 0, checks };
   const tickers = [...new Set(pending.map((p) => p.ticker))].slice(0, 40);

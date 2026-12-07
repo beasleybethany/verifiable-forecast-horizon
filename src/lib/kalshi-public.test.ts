@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 describe("public Kalshi transport", () => {
-  afterEach(() => { vi.unstubAllGlobals(); vi.resetModules(); });
+  afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); vi.resetModules(); });
   it("recovers once on the official compatible production host without credentials", async () => {
     const mock = vi.fn().mockRejectedValueOnce(new TypeError("network"))
       .mockResolvedValueOnce(new Response(JSON.stringify({markets:[]}),{status:200}));
@@ -19,5 +19,56 @@ describe("public Kalshi transport", () => {
     const {kalshiGet}=await import("./kalshi.server");
     await expect(kalshiGet("/markets")).rejects.toMatchObject({status:429});
     expect(mock).toHaveBeenCalledTimes(1);
+  });
+  it("coalesces the first connectivity probe when both hosts are unreachable, then retries after backoff", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(1_800_000_000_000);
+    const mock = vi.fn().mockRejectedValue(new TypeError("private provider details"));
+    vi.stubGlobal("fetch",mock);
+    const {kalshiGet}=await import("./kalshi.server");
+    const result = await Promise.allSettled(Array.from({length:8},(_,i)=>kalshiGet("/markets?series_ticker=TEST"+i)));
+    expect(result.every(r=>r.status==="rejected")).toBe(true);
+    expect(mock).toHaveBeenCalledTimes(2);
+    const first = result[0];
+    if (first?.status === "rejected") {
+      expect(first.reason.message).toContain("primary: transport");
+      expect(first.reason.message).not.toContain("private provider details");
+    }
+    await expect(kalshiGet("/markets")).rejects.toMatchObject({status:-1});
+    expect(mock).toHaveBeenCalledTimes(2);
+    vi.advanceTimersByTime(15_001);
+    mock.mockResolvedValueOnce(new Response(JSON.stringify({markets:[]}),{status:200}));
+    await expect(kalshiGet("/markets")).resolves.toMatchObject({signed:false});
+    expect(mock).toHaveBeenCalledTimes(3);
+  });
+  it("honors public Retry-After for all paths and never falls back during the cooldown",async()=>{
+    vi.useFakeTimers();
+    vi.setSystemTime(1_800_000_000_000);
+    const mock=vi.fn().mockResolvedValueOnce(new Response("",{status:429,headers:{"Retry-After":"120"}}));
+    vi.stubGlobal("fetch",mock);
+    const {kalshiGet}=await import("./kalshi.server");
+    await expect(kalshiGet("/markets")).rejects.toMatchObject({status:429});
+    vi.advanceTimersByTime(119_999);
+    await expect(kalshiGet("/markets?series_ticker=TEST")).rejects.toMatchObject({status:429});
+    expect(mock).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(2);
+    mock.mockResolvedValueOnce(new Response(JSON.stringify({markets:[]}),{status:200}));
+    await expect(kalshiGet("/markets")).resolves.toMatchObject({signed:false});
+    expect(mock).toHaveBeenCalledTimes(2);
+  });
+  it("does not leave later requests hanging if the original probe invocation is interrupted", async()=>{
+    vi.useFakeTimers();
+    vi.setSystemTime(1_800_000_000_000);
+    const mock=vi.fn().mockImplementationOnce(()=>new Promise(()=>{}))
+      .mockResolvedValueOnce(new Response(JSON.stringify({markets:[]}),{status:200}));
+    vi.stubGlobal("fetch",mock);
+    const {kalshiGet}=await import("./kalshi.server");
+    void kalshiGet("/markets?series_ticker=FIRST");
+    const second=kalshiGet("/markets?series_ticker=SECOND");
+    const checked=expect(second).rejects.toMatchObject({status:-1,message:"Kalshi connectivity probe expired"});
+    await vi.advanceTimersByTimeAsync(10_001);
+    await checked;
+    await expect(kalshiGet("/markets")).resolves.toMatchObject({signed:false});
+    expect(mock).toHaveBeenCalledTimes(2);
   });
 });

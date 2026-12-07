@@ -5,11 +5,11 @@ import type { Admin } from "./server/admin";
 describe("abandoned worker telemetry recovery", () => {
   it("only repairs unfinished rows older than the lease and preserves already closed rows", async () => {
     const read: Record<string,ReturnType<typeof vi.fn>> = {};
-    for (const k of ["select","is","lt","order"]) read[k] = vi.fn(()=>read);
-    read["limit"] = vi.fn().mockResolvedValue({data:[{id:1},{id:2}],error:null});
+    for (const k of ["select","is","lt","order","limit"]) read[k] = vi.fn(()=>read);
+    read["abortSignal"] = vi.fn().mockResolvedValue({data:[{id:1},{id:2}],error:null});
     const write: Record<string,ReturnType<typeof vi.fn>> = {};
-    for (const k of ["update","in","is"]) write[k] = vi.fn(()=>write);
-    write["select"] = vi.fn().mockResolvedValue({data:[{id:1}],error:null});
+    for (const k of ["update","in","is","select"]) write[k] = vi.fn(()=>write);
+    write["abortSignal"] = vi.fn().mockResolvedValue({data:[{id:1}],error:null});
     const admin={from:vi.fn().mockReturnValueOnce(read).mockReturnValueOnce(write)} as unknown as Admin;
     const now = 600_000;
     expect(await recoverInterruptedRuns(admin,now,180_000)).toBe(1);
@@ -18,5 +18,7 @@ describe("abandoned worker telemetry recovery", () => {
     expect(write["is"]).toHaveBeenCalledWith("finished_at",null);
     expect(write["is"]).toHaveBeenCalledWith("ok",null);
     expect(write["update"]).toHaveBeenCalledWith(expect.objectContaining({ok:false}));
+    expect(read["abortSignal"]).toHaveBeenCalledWith(expect.any(AbortSignal));
+    expect(write["abortSignal"]).toHaveBeenCalledWith(read["abortSignal"]!.mock.calls[0]![0]);
   });
 });
