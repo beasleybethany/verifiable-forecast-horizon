@@ -48,7 +48,7 @@ export async function runIngest(admin: Admin, now: number) {
   let cooldown: { status: string; last_seen: string; evidence: unknown } | null = null;
   let deferCoinbase: string | undefined;
   if (selected) {
-    const state = await admin.from("error_logs").select("status,last_seen,evidence").eq("fingerprint", HISTORY_COOLDOWN_KEY).maybeSingle().abortSignal(AbortSignal.timeout(8000));
+    const state = await admin.from("error_logs").select("status,last_seen,evidence").eq("fingerprint", HISTORY_COOLDOWN_KEY).abortSignal(AbortSignal.timeout(8000)).maybeSingle();
     try {
       if (state.error) throw new Error("Cooldown state unavailable");
       cooldown = state.data;

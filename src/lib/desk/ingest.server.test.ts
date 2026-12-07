@@ -22,9 +22,12 @@ function db(now:number) {
     for(const fn of [result.select,result.eq,result.gte,result.lt,result.order,result.range,result.maybeSingle]) fn.mockReturnValue(result);
     return result;
   }
+  const cooldownQuery=chain(cooldown);
+  cooldownQuery.abortSignal=vi.fn().mockReturnValue(cooldownQuery);
+  cooldownQuery.maybeSingle=cooldown;
   const admin={
     rpc:vi.fn().mockReturnValue({abortSignal:vi.fn().mockResolvedValue({data:bounds,error:null})}),
-    from:vi.fn((table:string)=>table==="candles"?{...chain(scan),upsert:vi.fn(()=>({abortSignal:writes}))}:chain(cooldown)),
+    from:vi.fn((table:string)=>table==="candles"?{...chain(scan),upsert:vi.fn(()=>({abortSignal:writes}))}:cooldownQuery),
   } as unknown as Admin;
   return {admin,writes,scan};
 }
