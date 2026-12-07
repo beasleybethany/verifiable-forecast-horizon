@@ -117,9 +117,17 @@ export async function kalshiGet<T>(path: string, opts: { requireAuth?: boolean }
   try {
     res = await fetch(url, { headers, redirect: "error", cache: "no-store", signal: AbortSignal.timeout(10000) });
   } catch {
-    // Network / timeout: fail closed for auth status; do not preserve a prior authenticated cache.
-    if (signed) authCache = { state: "rejected", checkedAt: Date.now() };
-    throw new KalshiError("Kalshi network failure", -1);
+    // A transport failure does not prove that credentials were rejected.
+    if (signed) authCache = null;
+    if (!signed || opts.requireAuth) throw new KalshiError("Kalshi network failure", -1);
+    // Public research reads may recover without credentials. Never retry a
+    // private/auth-required read anonymously.
+    try {
+      res = await fetch(url, { headers: { Accept: "application/json" }, redirect: "error", cache: "no-store", signal: AbortSignal.timeout(10000) });
+      signed = false;
+    } catch {
+      throw new KalshiError("Kalshi network failure", -1);
+    }
   }
   if ((res.status === 401 || res.status === 403) && signed && !opts.requireAuth) {
     // Key rejected: fall back to public market data so the desk keeps working, and report it.
