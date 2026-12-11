@@ -2,7 +2,7 @@
 // when KALSHI_LIVE_API_KEY_ID + KALSHI_LIVE_PRIVATE_KEY are configured. Order submission is
 // server-only and always uses an explicit demo/live credential pair.
 
-import { canPlaceDemoOrders, canPlaceLiveOrders, demoCollidesWithProduction } from "./desk/trading-env";
+import { canPlaceDemoOrders, canPlaceLiveOrders, demoCollidesWithProduction, resolveProductionCredentials } from "./desk/trading-env";
 
 export const KALSHI_HOST = "https://external-api.kalshi.com";
 export const KALSHI_PREFIX = "/trade-api/v2";
@@ -76,10 +76,9 @@ async function importKey(pemRaw: string): Promise<{ key: CryptoKey; alg: "Ed2551
 }
 
 async function signedHeaders(method: string, path: string): Promise<Record<string, string> | null> {
-  const keyId = process.env["KALSHI_LIVE_API_KEY_ID"]?.trim();
-  const pem = process.env["KALSHI_LIVE_PRIVATE_KEY"];
-  if (!keyId || !pem?.trim()) return null;
-  return signWithExplicitKey(method, path, keyId, pem);
+  const credentials = resolveProductionCredentials();
+  if (!credentials) return null;
+  return signWithExplicitKey(method, path, credentials.keyId, credentials.pem);
 }
 
 async function signWithExplicitKey(method: string, path: string, keyId: string, pem: string): Promise<Record<string, string>> {
@@ -243,9 +242,7 @@ export async function kalshiGet<T>(path: string, opts: { requireAuth?: boolean }
 
 /** Verifies the configured key against an authenticated read-only endpoint. Cached for 5 minutes. */
 export async function checkKalshiAuth(): Promise<KalshiAuthState> {
-  const keyId = process.env["KALSHI_LIVE_API_KEY_ID"];
-  const pem = process.env["KALSHI_LIVE_PRIVATE_KEY"];
-  if (!keyId || !pem) return "not_configured";
+  if (!resolveProductionCredentials()) return "not_configured";
   if (authCache && Date.now() - authCache.checkedAt < (authCache.state === "authenticated" ? 5 * 60_000 : 30_000)) return authCache.state;
   try {
     // Response body (account balance) is intentionally discarded: only the status is exposed.
@@ -333,10 +330,7 @@ function orderCredentials(mode: TradingOrderInput["mode"]): { keyId: string; pem
     if (!keyId || !pem || demoCollidesWithProduction(keyId, pem)) return null;
     return { keyId, pem };
   }
-  const keyId = process.env["KALSHI_LIVE_API_KEY_ID"]?.trim();
-  const pem = process.env["KALSHI_LIVE_PRIVATE_KEY"]?.replace(/\\n/g, "\n").trim();
-  if (!keyId || !pem) return null;
-  return { keyId, pem };
+  return resolveProductionCredentials();
 }
 
 function isOrderTicker(ticker: string): boolean {
