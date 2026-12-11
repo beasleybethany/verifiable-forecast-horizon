@@ -2,7 +2,7 @@
 import { ASSETS } from "./assets";
 import { verifyRules } from "./forecast";
 import { kalshiGet } from "../kalshi.server";
-import { coinbaseRange } from "../spot.server";
+import { coinbaseRange, krakenBars } from "../spot.server";
 import { rulesHash, num, type RawMarket } from "./markets.server";
 import { runIngestionJobs } from "./ingestion-pool";
 import { ingestionHealth, requestOutcome } from "./ingestion-health";
@@ -27,7 +27,7 @@ export async function runIngest(admin: Admin, now: number) {
   const oldest = Math.ceil(horizon / MINUTE_MS) * MINUTE_MS;
   const assets = CRYPTO.map(a => ({ id: a.id, newest: Date.parse(b.candles[a.id]?.max ?? "") }));
   const chosen = selectHistoryAsset(assets, now);
-  const jobs: { kind: "cb" | "kw"; asset: (typeof CRYPTO)[number]; start?: number; end?: number; path?: string }[] = [];
+  const jobs: { kind: "cb" | "kw" | "kr"; asset: (typeof CRYPTO)[number]; start?: number; end?: number; path?: string }[] = [];
   // Every crypto asset gets a bounded recent read on every worker run. The old
   // one-asset rotation left four of five assets stale by design. Historical
   // backfill remains limited to one selected asset below.
@@ -44,6 +44,7 @@ export async function runIngest(admin: Admin, now: number) {
   });
   function boundsFor(id: string) { return b.candles[id]; }
   for (const asset of recentOrder) jobs.push({ kind: "cb", asset, start: freshnessStart, end });
+  for (const asset of recentOrder) if (asset.krakenRest) jobs.push({ kind: "kr", asset });
   const selected = CRYPTO.find(a => a.id === chosen?.id);
   let cooldown: { status: string; last_seen: string; evidence: unknown } | null = null;
   let deferCoinbase: string | undefined;
@@ -73,6 +74,16 @@ export async function runIngest(admin: Admin, now: number) {
   const checks: Check[] = [];
   const orderedJobs = jobs;
   const execute = async (j: (typeof jobs)[number]) => {
+    if (j.kind === "kr") {
+      const { bars } = await krakenBars(j.asset, now);
+      const rows = bars.filter(c => c.t >= Math.max(oldest, end - 720 * MINUTE_MS) && c.t + MINUTE_MS <= end).map(c => ({ asset: j.asset.id, source: "kraken", t: new Date(c.t).toISOString(), o: c.o, h: c.h, l: c.l, c: c.c, v: c.v }));
+      if (rows.length) {
+        const { error } = await admin.from("candles").upsert(rows as never, { onConflict: "asset,source,t", ignoreDuplicates: true }).abortSignal(AbortSignal.timeout(8000));
+        if (error) throw new Error("Kraken candle persistence unavailable");
+        candlesPersisted += rows.length;
+      }
+      return rows.length;
+    }
     if (j.kind === "cb") {
       let cs: Candle[];
       try {
@@ -150,7 +161,7 @@ export async function runIngest(admin: Admin, now: number) {
   // A deferred request is not a success and must not resolve an earlier provider error.
   for (const outcome of outcomes) {
     if(outcome.status==="deferred")continue;
-    const src=outcome.provider==="coinbase"?"coinbase_candles":"kalshi_settled";
+    const src=outcome.provider==="coinbase"?"coinbase_candles":outcome.provider==="kraken"?"kraken_candles":"kalshi_settled";
     checks.push({fingerprint:`ingest:${src}:${outcome.asset}`,ok:outcome.status==="succeeded",category:"ingest",severity:"low",asset:outcome.asset,
       message:outcome.status==="succeeded"?`${src} request completed`:`${src} request failed${outcome.httpStatus?": HTTP "+outcome.httpStatus:""}`,
       repair:"Retry on scheduled worker subject to provider cooldown",evidence:{at:new Date(now).toISOString(),status:outcome.status,rows:outcome.rows,httpStatus:outcome.httpStatus??null}});
