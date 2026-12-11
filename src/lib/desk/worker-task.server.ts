@@ -14,7 +14,7 @@ export async function runWorkerTask<T>(admin: Admin, name: string, trigger: stri
     .from("worker_runs")
     .insert({ task: name, trigger, started_at: iso(started), ok: null })
     .select("id")
-    .single();
+    .abortSignal(AbortSignal.timeout(4000)).single();
   if (insertError || !row) throw new Error(`worker run start (${name}): ${insertError?.message ?? "no row returned"}`);
 
   try {
@@ -23,7 +23,7 @@ export async function runWorkerTask<T>(admin: Admin, name: string, trigger: stri
     const { data: finishedRow, error } = await admin.from("worker_runs").update({
       finished_at: iso(finished), ok: true,
       steps: asJson({ durationMs: finished - started, result }),
-    }).eq("id", row.id).is("finished_at", null).select("id").maybeSingle();
+    }).eq("id", row.id).is("finished_at", null).select("id").abortSignal(AbortSignal.timeout(4000)).maybeSingle();
     if (error) throw new Error(`worker run finish (${name}): ${error.message}`);
     if (!finishedRow) throw new Error(`worker run (${name}) was already closed`);
     return { task: name, ok: true, durationMs: finished - started, result };
@@ -34,7 +34,7 @@ export async function runWorkerTask<T>(admin: Admin, name: string, trigger: stri
     const { error: logError } = await admin.from("worker_runs").update({
       finished_at: iso(finished), ok: false, error: message.slice(0, 1000),
       steps: asJson({ durationMs: finished - started, ...evidence }),
-    }).eq("id", row.id).is("finished_at", null).select("id").maybeSingle();
+    }).eq("id", row.id).is("finished_at", null).select("id").abortSignal(AbortSignal.timeout(4000)).maybeSingle();
     if (logError) {
       // Without durable failure telemetry, abort the invocation; the worker finally
       // block releases the lease and the authenticated route reports failure.
