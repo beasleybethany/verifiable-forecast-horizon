@@ -1,3 +1,6 @@
+import { OwnerPaperDemo } from "@/components/desk/LiveDemo";
+import type { ForecastResult } from "@/lib/desk/forecast";
+import type { AssetId } from "@/lib/desk/assets";
 import { useEffect, useState, type FormEvent } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { getOwnerResearchStatus } from "@/lib/owner-research.functions";
@@ -13,7 +16,7 @@ type OwnerStatus = Awaited<ReturnType<typeof getOwnerResearchStatus>>;
 type TradingStatus = Awaited<ReturnType<typeof getTradingStatus>>;
 type TradeMode = "demo" | "live";
 
-export function OwnerResearchConsole({ markets }: { markets: MarketView[] }) {
+export function OwnerResearchConsole({ markets, now, healthy, forecasts }: { markets: MarketView[]; now: number; healthy: boolean; forecasts: Partial<Record<AssetId, ForecastResult>> }) {
   const [auth, setAuth] = useState<AuthSnapshot | null>(null);
   const [verified, setVerified] = useState<{ generation: number; status: OwnerStatus } | null>(null);
   const [trading, setTrading] = useState<TradingStatus | null>(null);
@@ -176,6 +179,7 @@ export function OwnerResearchConsole({ markets }: { markets: MarketView[] }) {
       <button type="button" onClick={() => void signOut()} className="rounded border border-border px-3 py-1 text-sm">Sign out</button>
     </div>}
     {message && <p role="status" className="text-xs text-muted-foreground">{message}</p>}
+    {owner && <OwnerPaperDemo key={auth?.generation} markets={markets} now={now} healthy={healthy} forecasts={forecasts} />}
     {owner && expanded && <div className="space-y-3 border-t border-border pt-3">
       <div><h2 className="text-sm font-semibold">Private trading research console</h2><p className="text-xs text-muted-foreground">Research and paper mode remain available. Orders require this owner session, server-side keys, a current quote preflight, and an immediate-or-cancel review.</p></div>
       <dl className="grid grid-cols-2 gap-2 text-xs sm:grid-cols-4"><dt>Demo</dt><dd>{trading?.demo.orderPathEnabled ? "Ready" : trading?.demo.status ?? "Checking…"}</dd><dt>Live</dt><dd>{trading?.live.orderPathEnabled ? "Armed" : trading?.live.armed ? trading.live.status : "Locked"}</dd></dl>

@@ -73,7 +73,7 @@ export function CandleChart({ candles, reference, decimals, note }: { candles: C
           <span className="flex items-center gap-1"><span className="h-0 w-3 border-t border-dashed border-foreground" />Window reference</span>
         </div>
       </div>
-      <div ref={setEl} className="mt-2 w-full">
+      <div ref={setEl} className="terminal-chart-plot mt-3 w-full">
       <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} className="block" role="img" aria-label="1-minute candlestick chart with EMA 9, EMA 21 and window reference">
         {ticks.map((t) => (
           <g key={t}>
