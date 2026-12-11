@@ -94,6 +94,16 @@ async function signWithExplicitKey(method: string, path: string, keyId: string, 
   };
 }
 
+/** Workers-compatible fetch that never follows redirects or exposes Location. */
+async function fetchWithoutRedirect(url: string, init: RequestInit): Promise<Response> {
+  const res = await fetch(url, { ...init, redirect: "manual" });
+  if (res.type === "opaqueredirect" || (res.status >= 300 && res.status < 400)) {
+    try { await res.body?.cancel(); } catch { /* Discard unused provider body. */ }
+    throw new KalshiError("Kalshi redirect rejected", 502);
+  }
+  return res;
+}
+
 export class KalshiError extends Error {
   status: number;
   constructor(message: string, status: number) { super(message); this.status = status; }
@@ -126,7 +136,7 @@ async function readPublicKalshi<T>(full: string): Promise<{ body: T; url: string
     const url = host + full;
     let response: Response;
     try {
-      response = await fetch(url, { headers: { Accept: "application/json" }, redirect: "error", cache: "no-store", signal: AbortSignal.timeout(4000) });
+      response = await fetchWithoutRedirect(url, { headers: { Accept: "application/json" }, redirect: "manual", cache: "no-store", signal: AbortSignal.timeout(4000) });
     } catch (error) {
       failures.push((host === KALSHI_HOST ? "primary" : "compatible") + ": " + failureCategory(error));
       continue;
@@ -206,7 +216,7 @@ export async function kalshiGet<T>(path: string, opts: { requireAuth?: boolean }
   if (opts.requireAuth && !signed) throw new KalshiError("Kalshi credentials unavailable", 0);
   let res: Response;
   try {
-    res = await fetch(url, { headers, redirect: "error", cache: "no-store", signal: AbortSignal.timeout(10000) });
+    res = await fetchWithoutRedirect(url, { headers, redirect: "manual", cache: "no-store", signal: AbortSignal.timeout(10000) });
   } catch {
     // A transport failure does not prove that credentials were rejected.
     if (signed) authCache = null;
@@ -214,7 +224,7 @@ export async function kalshiGet<T>(path: string, opts: { requireAuth?: boolean }
     // Public research reads may recover without credentials. Never retry a
     // private/auth-required read anonymously.
     try {
-      res = await fetch(url, { headers: { Accept: "application/json" }, redirect: "error", cache: "no-store", signal: AbortSignal.timeout(10000) });
+      res = await fetchWithoutRedirect(url, { headers: { Accept: "application/json" }, redirect: "manual", cache: "no-store", signal: AbortSignal.timeout(10000) });
       signed = false;
     } catch {
       throw new KalshiError("Kalshi network failure", -1);
@@ -223,7 +233,7 @@ export async function kalshiGet<T>(path: string, opts: { requireAuth?: boolean }
   if ((res.status === 401 || res.status === 403) && signed && !opts.requireAuth) {
     // Key rejected: fall back to public market data so the desk keeps working, and report it.
     authCache = { state: "rejected", checkedAt: Date.now() };
-    const retry = await fetch(url, { headers: { Accept: "application/json" }, redirect: "error", cache: "no-store", signal: AbortSignal.timeout(10000) });
+    const retry = await fetchWithoutRedirect(url, { headers: { Accept: "application/json" }, redirect: "manual", cache: "no-store", signal: AbortSignal.timeout(10000) });
     if (!retry.ok) throw new KalshiError(`Kalshi HTTP ${retry.status}`, retry.status);
     return { body: (await retry.json()) as T, url, signed: false };
   }
@@ -271,9 +281,9 @@ export async function readDemoBalance(): Promise<
   const path = "/trade-api/v2/portfolio/balance";
   try {
     const auth = await signWithExplicitKey("GET", path, keyId, pem);
-    const response = await fetch("https://external-api.demo.kalshi.co" + path, {
+    const response = await fetchWithoutRedirect("https://external-api.demo.kalshi.co" + path, {
       method: "GET", headers: { Accept: "application/json", ...auth },
-      redirect: "error", cache: "no-store", signal: AbortSignal.timeout(10_000),
+      redirect: "manual", cache: "no-store", signal: AbortSignal.timeout(10_000),
     });
     if (response.status === 429) return { status: "rate_limited" };
     if (!response.ok) return { status: "unavailable" };
@@ -350,10 +360,10 @@ export async function kalshiGetForMode<T>(mode: "demo" | "live", path: string): 
   let response: Response;
   try {
     const auth = await signWithExplicitKey("GET", full, credentials.keyId, credentials.pem);
-    response = await fetch(url, {
+    response = await fetchWithoutRedirect(url, {
       method: "GET",
       headers: { Accept: "application/json", ...auth },
-      redirect: "error",
+      redirect: "manual",
       cache: "no-store",
       signal: AbortSignal.timeout(10_000),
     });
@@ -418,11 +428,11 @@ export async function placeKalshiOrder(input: TradingOrderInput): Promise<Tradin
 
   let response: Response;
   try {
-    response = await fetch(orderHost(input.mode) + path, {
+    response = await fetchWithoutRedirect(orderHost(input.mode) + path, {
       method: "POST",
       headers: { "Content-Type": "application/json", ...auth },
       body: JSON.stringify(payload),
-      redirect: "error",
+      redirect: "manual",
       cache: "no-store",
       signal: AbortSignal.timeout(10_000),
     });
