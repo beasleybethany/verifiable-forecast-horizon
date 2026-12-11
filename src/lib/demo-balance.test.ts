@@ -35,7 +35,15 @@ describe("read-only demo balance",()=>{
     vi.stubGlobal("fetch",fetcher);
     expect(await readDemoBalance()).toEqual({status:"available",balanceCents:12345,portfolioValueCents:100,updatedTimestamp:1700000000});
     expect(fetcher).toHaveBeenCalledTimes(1);
-    expect(fetcher).toHaveBeenCalledWith("https://external-api.demo.kalshi.co/trade-api/v2/portfolio/balance",expect.objectContaining({method:"GET",redirect:"error",cache:"no-store",headers:expect.objectContaining({"KALSHI-ACCESS-KEY":"demo-fixture"})}));
+    expect(fetcher).toHaveBeenCalledWith("https://external-api.demo.kalshi.co/trade-api/v2/portfolio/balance",expect.objectContaining({method:"GET",redirect:"manual",cache:"no-store",headers:expect.objectContaining({"KALSHI-ACCESS-KEY":"demo-fixture"})}));
+  });
+  it.each([301,302,303,307,308])("rejects signed demo redirect HTTP %s without following",async status=>{
+    demo();
+    const fetcher=vi.fn().mockResolvedValue(new Response(null,{status,headers:{Location:"https://untrusted.invalid/"}}));
+    vi.stubGlobal("fetch",fetcher);
+    expect(await readDemoBalance()).toEqual({status:"unavailable"});
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(fetcher).toHaveBeenCalledWith("https://external-api.demo.kalshi.co/trade-api/v2/portfolio/balance",expect.objectContaining({method:"GET",redirect:"manual"}));
   });
   it.each([401,403,429,500])("reports HTTP %s without retry or leaking body",async status=>{
     demo();const fetcher=vi.fn().mockResolvedValue(new Response("private fixture",{status}));vi.stubGlobal("fetch",fetcher);
