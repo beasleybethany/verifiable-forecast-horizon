@@ -2,9 +2,9 @@ import { isDeferredCoinbaseSkip } from "./ingestion-pool";
 import { ProviderHttpError } from "./history-cooldown";
 import { hasFreshClosedCandle } from "./history-recovery";
 
-export type RequestOutcome = { provider:"coinbase"|"kalshi"; asset:string; status:"succeeded"|"deferred"|"failed"; rows:number; httpStatus?:number; retryAfter?:string|null; responseHeaders?:Record<string,string> };
-export function requestOutcome(job:{kind:"cb"|"kw";asset:string}, result:PromiseSettledResult<number>, deferCoinbase?:string):RequestOutcome {
-  const common={provider:job.kind==="cb"?"coinbase" as const:"kalshi" as const,asset:job.asset};
+export type RequestOutcome = { provider:"coinbase"|"kalshi"|"kraken"; asset:string; status:"succeeded"|"deferred"|"failed"; rows:number; httpStatus?:number; retryAfter?:string|null; responseHeaders?:Record<string,string> };
+export function requestOutcome(job:{kind:"cb"|"kw"|"kr";asset:string}, result:PromiseSettledResult<number>, deferCoinbase?:string):RequestOutcome {
+  const common={provider:job.kind==="cb"?"coinbase" as const:job.kind==="kr"?"kraken" as const:"kalshi" as const,asset:job.asset};
   if(result.status==="fulfilled") return Number.isSafeInteger(result.value)&&result.value>=0 ? {...common,status:"succeeded",rows:result.value} : {...common,status:"failed",rows:0};
   const message=result.reason instanceof Error?result.reason.message:"";
   if(isDeferredCoinbaseSkip(job.kind,message,deferCoinbase))return {...common,status:"deferred",rows:0};
