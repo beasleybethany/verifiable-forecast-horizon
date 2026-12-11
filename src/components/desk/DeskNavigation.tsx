@@ -3,8 +3,8 @@ import { WORKSPACES, type Workspace } from "@/lib/desk/workspaces";
 import { Orbit, LayoutDashboard, ChartCandlestick, BrainCircuit, Timer, ChartNoAxesCombined, FlaskConical, Calculator, Archive, Activity, MessageSquare, Bell, BookOpen, Settings, Shield } from "lucide-react";
 
 const icons = [LayoutDashboard, ChartCandlestick, BrainCircuit, Timer, ChartNoAxesCombined, FlaskConical, Calculator, Archive, Activity, MessageSquare, Bell, BookOpen, Settings, Shield];
-const primary: readonly Workspace[] = ["home", "markets", "prediction-engine", "research-laboratory"];
-const shortLabels = { home: "Home", markets: "Markets", "prediction-engine": "Forecasts", "research-laboratory": "Research" } as const;
+const primary: readonly Workspace[] = ["home", "markets", "prediction-engine", "minute-intelligence"];
+const shortLabels = { home: "Home", markets: "Markets", "prediction-engine": "Forecasts", "minute-intelligence": "1-min" } as const;
 
 export function DeskNavigation({ active }: { active: Workspace }) {
   const itemLink = (item: typeof WORKSPACES[number], compact = false) => {
