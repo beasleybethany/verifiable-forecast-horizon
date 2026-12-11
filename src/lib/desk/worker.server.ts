@@ -29,7 +29,7 @@ export async function runDeskWorker(trigger = "cron") {
   const { data: ownerToken, error: leaseError } = await admin.rpc("acquire_worker_lease", {
     p_name: LEASE_NAME,
     p_ttl_seconds: LEASE_SECONDS,
-  });
+  }).abortSignal(AbortSignal.timeout(4000));
   if (leaseError) throw new Error(`worker lease: ${leaseError.message}`);
   if (!ownerToken) return { status: "busy" as const, startedAt, tasks: [] as TaskResult[] };
 
@@ -67,16 +67,6 @@ export async function runDeskWorker(trigger = "cron") {
       return { markets: context.loaded.views.length, written: cp.written, qualityRecords: cp.quality, marketErrors: errors, minuteSignals: cp.minuteSignals };
     });
 
-    const recovery = await run("recover_interrupted", async () => ({ repaired: await recoverInterruptedRuns(admin, Date.now(), LEASE_SECONDS * 1000) }));
-
-    const settlement = await run("settle", async () => {
-      const settled = await settlePending(admin, Date.now());
-      await logChecks(admin, settled.checks);
-      if (hasBlockingFailedChecks(settled.checks)) {
-        throw new Error("Blocking official-settlement integrity check failed; alert evaluation is disabled");
-      }
-      return settled;
-    });
 
     const ingestion = await run("ingest", async () => {
       const ingested = await runIngest(admin, Date.now());
@@ -87,6 +77,17 @@ export async function runDeskWorker(trigger = "cron") {
       }
       return evidence;
     });
+
+    const settlement = await run("settle", async () => {
+      const settled = await settlePending(admin, Date.now());
+      await logChecks(admin, settled.checks);
+      if (hasBlockingFailedChecks(settled.checks)) {
+        throw new Error("Blocking official-settlement integrity check failed; alert evaluation is disabled");
+      }
+      return settled;
+    });
+
+    const recovery = await run("recover_interrupted", async () => ({ repaired: await recoverInterruptedRuns(admin, Date.now(), LEASE_SECONDS * 1000) }));
 
     let protectiveExitsHealthy = true;
     const protection = await run("protective_exits", async () => {
@@ -158,7 +159,7 @@ export async function runDeskWorker(trigger = "cron") {
     const { data: released, error } = await admin.rpc("release_worker_lease", {
       p_name: LEASE_NAME,
       p_owner_token: ownerToken,
-    });
+    }).abortSignal(AbortSignal.timeout(4000));
     if (error) console.error("Worker lease release failed; lease will expire automatically", error);
     else if (!released) console.warn("Worker lease ownership changed before release; leaving successor lease untouched");
   }
