@@ -105,6 +105,7 @@ export async function kalshiGet<T>(path: string, opts: { requireAuth?: boolean }
       if (opts.requireAuth) throw new KalshiError("Kalshi private key could not be read", 0);
     }
   }
+  if (opts.requireAuth && !signed) throw new KalshiError("Kalshi credentials not configured", 0);
   let res: Response;
   try {
     res = await fetch(url, { headers, signal: AbortSignal.timeout(10000) });
