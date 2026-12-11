@@ -213,8 +213,10 @@ export function ResearchDesk({ section }: { section: Exclude<Workspace, "methodo
           <p className="text-xs text-muted-foreground">Gold, silver and WTI are observational only. Continuous order-book depth is not available from this view.</p>
         </>}
         {section === "prediction-engine" && <>
+          <section className="desk-card text-sm" role="status"><h3 className="desk-label">Forecast data readiness</h3><p>{stream.status !== "healthy" ? "Market connection unavailable or delayed." : !market ? "No current contract returned." : !hasFreshMarketQuote(market.fetchedAt, now) ? "Contract quote is stale." : !market.mappingVerified ? "Contract mapping is not verified." : !hasFreshLookback(closedByAsset[asset] ?? [], now) ? "Closed candle history is stale or incomplete." : !spots[asset]?.healthy ? "Independent spot feeds are not healthy." : !f.modelValidated ? "Model validation has not passed; research estimates only." : "See decision evidence for remaining gates."}</p></section>
           <HorizonObservatory asset={cfg.label} ticker={market?.ticker} forecast={f} preview={preview || manualYes !== null} current={current} />
           {decision}
+          <ContractsTable markets={markets} forecasts={canonicalForecasts} now={now} onSelect={chooseAsset} selected={asset} />
           <IndicatorsCard asset={cfg} spot={spots[asset]} market={market} f={f} />
           <section className="desk-card text-sm"><h3 className="desk-label">Decision evidence</h3><dl className="mt-3 grid gap-2 sm:grid-cols-2">
             <div><dt>Blocking gate</dt><dd>{f.gate ?? "No gate reported"}</dd></div>
