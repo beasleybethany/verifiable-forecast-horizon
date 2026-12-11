@@ -38,6 +38,16 @@ describe("missing closed range recovery", () => {
     expect(hasFreshClosedCandle(10*M,10*M+1)).toBe(false);
     expect(hasFreshClosedCandle(undefined,10*M)).toBe(false);
   });
+  it("prioritizes a missing history timestamp and rotates among missing assets", () => {
+    const empty = [{id:"BTC",newest:NaN},{id:"ETH",newest:NaN}];
+    const first = selectHistoryAsset(empty, 10*M)?.id;
+    const second = selectHistoryAsset(empty, 11*M)?.id;
+    expect([first, second].sort()).toEqual(["BTC","ETH"]);
+    const mixed = [{id:"BTC",newest:0},{id:"ETH",newest:NaN},{id:"SOL",newest:9*M}];
+    expect(selectHistoryAsset(mixed, 10*M)?.id).toBe("ETH");
+    expect(selectHistoryAsset([{id:"BTC",newest:NaN}],10*M)?.id).toBe("BTC");
+    expect(selectHistoryAsset([],10*M)).toBeUndefined();
+  });
   it("selects the most-stale asset and rotates only among equal lag leaders", () => {
     const assets=[{id:"BTC",newest:9*M},{id:"ETH",newest:0},{id:"SOL",newest:0}];
     // ETH and SOL share oldest newest; BTC is fresh-enough relative to them.
