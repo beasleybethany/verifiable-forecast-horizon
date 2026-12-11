@@ -31,6 +31,7 @@ export type TradingEnvSnapshot = {
 // This build is research-only. Keeping this hard constant at false prevents a
 // cloud secret or accidental environment change from enabling live execution.
 export const LIVE_EXECUTION_ENABLED = false as const;
+export const DEMO_EXECUTION_ENABLED = false as const;
 
 function present(v: string | undefined): v is string {
   return typeof v === "string" && v.trim().length > 0;
@@ -96,7 +97,7 @@ export function getTradingEnvSnapshot(env: NodeJS.ProcessEnv = process.env): Tra
   const demoStatus = resolveDemoCredentialStatus(env);
   const liveStatus = resolveLiveCredentialStatus(env);
   const armed = isLiveTradingArmed(env);
-  const demoEnabled = demoStatus === "configured";
+  const demoEnabled = canPlaceDemoOrders(env);
   const liveEnabled = liveStatus === "configured" && armed;
   const notes: string[] = [];
 
@@ -111,7 +112,7 @@ export function getTradingEnvSnapshot(env: NodeJS.ProcessEnv = process.env): Tra
   } else if (!armed) {
     notes.push("Live trading is not armed (LIVE_TRADING_ARMED is false or absent).");
   }
-  notes.push("Every order requires owner authentication and an explicit review.");
+  notes.push("Demo execution is disabled by the research-only build.");
 
   return {
     mode: "research",
@@ -137,7 +138,7 @@ export function canUseDemoReadPaths(env: NodeJS.ProcessEnv = process.env): boole
 }
 
 export function canPlaceDemoOrders(env: NodeJS.ProcessEnv = process.env): boolean {
-  return resolveDemoCredentialStatus(env) === "configured";
+  return DEMO_EXECUTION_ENABLED && resolveDemoCredentialStatus(env) === "configured";
 }
 
 export function canPlaceLiveOrders(env: NodeJS.ProcessEnv = process.env): boolean {
