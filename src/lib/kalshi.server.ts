@@ -103,6 +103,7 @@ export class KalshiError extends Error {
  * production hosts. Never transmit credentials on this path or retry a 429. */
 function failureCategory(error: unknown): string {
   // No raw upstream messages, URLs, headers or credentials enter diagnostics.
+  if (error instanceof KalshiError && error.message === "Kalshi redirect blocked") return "redirect_blocked";
   const name = error instanceof Error ? error.name : "";
   return name === "TimeoutError" ? "timeout" : name === "AbortError" ? "aborted" : name === "TypeError" ? "transport" : "unknown";
 }
@@ -119,6 +120,16 @@ function publicRetryDeadline(value: string | null, now: number): number {
   return Number.isSafeInteger(deadline) ? Math.max(now + 30_000, deadline) : now + 30_000;
 }
 
+// Workers may not support redirect:"error". Manual mode never follows a redirect.
+async function researchFetch(url: string, init: RequestInit): Promise<Response> {
+  const response = await fetch(url, { ...init, redirect: "manual" });
+  if (response.type === "opaqueredirect" || (response.status >= 300 && response.status < 400)) {
+    try { await response.body?.cancel(); } catch { /* discard */ }
+    throw new KalshiError("Kalshi redirect blocked", 502);
+  }
+  return response;
+}
+
 async function readPublicKalshi<T>(full: string): Promise<{ body: T; url: string; signed: boolean }> {
   const hosts = Date.now() < preferCompatUntil ? [KALSHI_COMPAT_HOST, KALSHI_HOST] : [KALSHI_HOST, KALSHI_COMPAT_HOST];
   const failures: string[] = [];
@@ -126,7 +137,7 @@ async function readPublicKalshi<T>(full: string): Promise<{ body: T; url: string
     const url = host + full;
     let response: Response;
     try {
-      response = await fetch(url, { headers: { Accept: "application/json" }, redirect: "error", cache: "no-store", signal: AbortSignal.timeout(4000) });
+      response = await researchFetch(url, { headers: { Accept: "application/json" }, cache: "no-store", signal: AbortSignal.timeout(4000) });
     } catch (error) {
       failures.push((host === KALSHI_HOST ? "primary" : "compatible") + ": " + failureCategory(error));
       continue;
@@ -206,15 +217,15 @@ export async function kalshiGet<T>(path: string, opts: { requireAuth?: boolean }
   if (opts.requireAuth && !signed) throw new KalshiError("Kalshi credentials unavailable", 0);
   let res: Response;
   try {
-    res = await fetch(url, { headers, redirect: "error", cache: "no-store", signal: AbortSignal.timeout(10000) });
-  } catch {
+    res = await researchFetch(url, { headers, cache: "no-store", signal: AbortSignal.timeout(10000) });
+  } catch (error) {
     // A transport failure does not prove that credentials were rejected.
     if (signed) authCache = null;
-    if (!signed || opts.requireAuth) throw new KalshiError("Kalshi network failure", -1);
+    if (!signed || opts.requireAuth) throw new KalshiError("Kalshi network failure (" + failureCategory(error) + ")", -1);
     // Public research reads may recover without credentials. Never retry a
     // private/auth-required read anonymously.
     try {
-      res = await fetch(url, { headers: { Accept: "application/json" }, redirect: "error", cache: "no-store", signal: AbortSignal.timeout(10000) });
+      res = await researchFetch(url, { headers: { Accept: "application/json" }, cache: "no-store", signal: AbortSignal.timeout(10000) });
       signed = false;
     } catch {
       throw new KalshiError("Kalshi network failure", -1);
@@ -223,7 +234,7 @@ export async function kalshiGet<T>(path: string, opts: { requireAuth?: boolean }
   if ((res.status === 401 || res.status === 403) && signed && !opts.requireAuth) {
     // Key rejected: fall back to public market data so the desk keeps working, and report it.
     authCache = { state: "rejected", checkedAt: Date.now() };
-    const retry = await fetch(url, { headers: { Accept: "application/json" }, redirect: "error", cache: "no-store", signal: AbortSignal.timeout(10000) });
+    const retry = await researchFetch(url, { headers: { Accept: "application/json" }, cache: "no-store", signal: AbortSignal.timeout(10000) });
     if (!retry.ok) throw new KalshiError(`Kalshi HTTP ${retry.status}`, retry.status);
     return { body: (await retry.json()) as T, url, signed: false };
   }
