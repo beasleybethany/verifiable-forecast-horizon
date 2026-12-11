@@ -42,7 +42,7 @@ function normalizePem(pem: string | undefined): string {
 
 /** Collect every non-empty production/live key id alias. */
 export function productionKeyIds(env: NodeJS.ProcessEnv = process.env): string[] {
-  const ids = [env["KALSHI_LIVE_API_KEY_ID"]]
+  const ids = [env["KALSHI_LIVE_API_KEY_ID"], env["KALSHI_API_KEY_ID"]]
     .map((v) => v?.trim())
     .filter((v): v is string => present(v));
   return [...new Set(ids)];
@@ -50,7 +50,7 @@ export function productionKeyIds(env: NodeJS.ProcessEnv = process.env): string[]
 
 /** Collect every non-empty production/live private-key alias (normalized PEM). */
 export function productionPrivateKeys(env: NodeJS.ProcessEnv = process.env): string[] {
-  const pems = [env["KALSHI_LIVE_PRIVATE_KEY"]]
+  const pems = [env["KALSHI_LIVE_PRIVATE_KEY"], env["KALSHI_PRIVATE_KEY"]]
     .map((v) => normalizePem(v))
     .filter((v) => present(v));
   return [...new Set(pems)];
@@ -76,12 +76,23 @@ export function resolveDemoCredentialStatus(env: NodeJS.ProcessEnv = process.env
   return "configured";
 }
 
+/** Resolve complete pairs only; never mix aliases or demo credentials. */
+export function resolveProductionCredentials(env: NodeJS.ProcessEnv = process.env): { keyId: string; pem: string } | null {
+  const pairs = [
+    [env["KALSHI_LIVE_API_KEY_ID"], env["KALSHI_LIVE_PRIVATE_KEY"]],
+    [env["KALSHI_API_KEY_ID"], env["KALSHI_PRIVATE_KEY"]],
+  ];
+  for (const [id, raw] of pairs) {
+    const keyId = id?.trim();
+    const pem = normalizePem(raw);
+    if (present(keyId) && present(pem)) return { keyId, pem };
+  }
+  return null;
+}
+
 /** Resolve live credential status without exposing key material. */
 export function resolveLiveCredentialStatus(env: NodeJS.ProcessEnv = process.env): CredentialStatus {
-  const liveId = env["KALSHI_LIVE_API_KEY_ID"]?.trim();
-  const livePem = normalizePem(env["KALSHI_LIVE_PRIVATE_KEY"]);
-  if (!present(liveId) || !present(livePem)) return "not_configured";
-  return "configured";
+  return resolveProductionCredentials(env) ? "configured" : "not_configured";
 }
 
 /** Live orders require an explicit server-side arm flag. */
