@@ -6,8 +6,12 @@ export const Route = createFileRoute("/desk/$section")({
   beforeLoad: ({ params }) => { if (!isDeskSection(params.section)) throw notFound(); },
   head: ({ params }) => {
     const label = WORKSPACES.find(w => w.id === params.section)?.label ?? "Research";
-    const title = label + " — Horizon Observatory";
-    const description = "Explore " + label.toLowerCase() + " for Kalshi market research, evidence, and settlement-scored results.";
+    const baseTitle = label + " — Horizon Observatory";
+    const isMinute = params.section === "minute-intelligence";
+    const title = isMinute ? "Minute Intelligence — Kalshi Crypto Checkpoints | Horizon Observatory" : baseTitle;
+    const description = isMinute
+      ? "Minute-by-minute closing estimates and checkpoints for BTC, ETH, SOL, XRP and DOGE Kalshi markets. Read-only paper research, scored against settlement."
+      : "Explore " + label.toLowerCase() + " for Kalshi market research, evidence, and settlement-scored results.";
     return { meta: [
       { title },
       { name: "description", content: description },
