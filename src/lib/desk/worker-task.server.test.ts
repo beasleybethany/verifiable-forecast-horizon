@@ -4,24 +4,28 @@ import type { Admin } from "./server/admin";
 
 function mockAdmin(finishErrors: ({ message: string } | null)[] = [], startError: { message: string } | null = null) {
   const single = vi.fn().mockResolvedValue({ data: startError ? null : { id: 17 }, error: startError });
-  const select = vi.fn().mockReturnValue({ single });
+  const startAbort = vi.fn().mockReturnValue({ single });
+  const select = vi.fn().mockReturnValue({ abortSignal: startAbort });
   const insert = vi.fn().mockReturnValue({ select });
   let index = 0;
   const maybeSingle = vi.fn().mockImplementation(async () => ({ data: { id: 17 }, error: finishErrors[index++] ?? null }));
-  const is = vi.fn().mockReturnValue({ select: vi.fn().mockReturnValue({ maybeSingle }) });
+  const finishAbort = vi.fn().mockReturnValue({ maybeSingle });
+  const is = vi.fn().mockReturnValue({ select: vi.fn().mockReturnValue({ abortSignal: finishAbort }) });
   const eq = vi.fn().mockReturnValue({ is });
   const update = vi.fn().mockReturnValue({ eq });
   const from = vi.fn().mockReturnValue({ insert, update });
-  return { admin: { from } as unknown as Admin, insert, update, eq };
+  return { admin: { from } as unknown as Admin, insert, update, eq, startAbort, finishAbort };
 }
 
 describe("worker task logging", () => {
   it("records successful stage completion", async () => {
-    const { admin, update, eq } = mockAdmin();
+    const { admin, update, eq, startAbort, finishAbort } = mockAdmin();
     const result = await runWorkerTask(admin, "checkpoint", "test", async () => ({ written: 2 }));
     expect(result).toMatchObject({ task: "checkpoint", ok: true, result: { written: 2 } });
     expect(update).toHaveBeenCalledWith(expect.objectContaining({ ok: true, finished_at: expect.any(String) }));
     expect(eq).toHaveBeenCalledWith("id", 17);
+    expect(startAbort).toHaveBeenCalledWith(expect.any(AbortSignal));
+    expect(finishAbort).toHaveBeenCalledWith(expect.any(AbortSignal));
   });
 
   it("records stage failure and returns a failed result when the log is durable", async () => {

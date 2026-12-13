@@ -19,6 +19,8 @@ describe("abandoned worker telemetry recovery", () => {
     expect(write["is"]).toHaveBeenCalledWith("ok",null);
     expect(write["update"]).toHaveBeenCalledWith(expect.objectContaining({ok:false}));
     expect(read["abortSignal"]).toHaveBeenCalledWith(expect.any(AbortSignal));
-    expect(write["abortSignal"]).toHaveBeenCalledWith(read["abortSignal"]!.mock.calls[0]![0]);
+    expect(write["abortSignal"]).toHaveBeenCalledWith(expect.any(AbortSignal));
+    expect(write["abortSignal"]!.mock.calls[0]![0]).not.toBe(read["abortSignal"]!.mock.calls[0]![0]);
+    expect(read["limit"]).toHaveBeenCalledWith(20);
   });
 });
