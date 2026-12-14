@@ -43,7 +43,7 @@ describe("trading-env", () => {
     expect(canPlaceDemoOrders(env)).toBe(false);
   });
 
-  it("enables isolated demo orders", () => {
+  it("allows isolated demo reads but never demo orders", () => {
     const env: NodeJS.ProcessEnv = {
       KALSHI_DEMO_API_KEY_ID: "demo-id",
       KALSHI_DEMO_PRIVATE_KEY: "demo-key-fixture",
@@ -51,8 +51,10 @@ describe("trading-env", () => {
       KALSHI_LIVE_PRIVATE_KEY: "live-key-fixture",
     };
     expect(resolveDemoCredentialStatus(env)).toBe("configured");
-    expect(canPlaceDemoOrders(env)).toBe(true);
-    expect(getTradingEnvSnapshot(env).demo.orderPathEnabled).toBe(true);
+    expect(canUseDemoReadPaths(env)).toBe(true);
+    expect(canPlaceDemoOrders(env)).toBe(false);
+    expect(getTradingEnvSnapshot(env).demo.orderPathEnabled).toBe(false);
+    expect(getTradingEnvSnapshot(env).researchOnly).toBe(true);
   });
 
   it("keeps live trading disabled even when credentials and the arm flag are present", () => {
