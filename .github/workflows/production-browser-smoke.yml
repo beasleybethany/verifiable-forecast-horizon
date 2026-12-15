@@ -2,6 +2,12 @@ name: Production browser smoke
 on:
   push:
     branches: [auto/production-mobile-smoke]
+  schedule:
+    - cron: '41 * * * *'
+  pull_request:
+    paths:
+      - '.github/workflows/production-browser-smoke.yml'
+      - 'ops/smoke/**'
   workflow_dispatch:
 permissions:
   contents: read
