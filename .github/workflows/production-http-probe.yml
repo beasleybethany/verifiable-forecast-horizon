@@ -2,6 +2,12 @@ name: Production HTTP probe
 on:
   push:
     branches: [auto/production-http-probe]
+  schedule:
+    - cron: '7,22,37,52 * * * *'
+  pull_request:
+    paths:
+      - '.github/workflows/production-http-probe.yml'
+      - 'ops/smoke/**'
   workflow_dispatch:
 permissions:
   contents: read
