@@ -7,6 +7,7 @@ export function ExpandedCryptoCoverage({now}:{now:number}) {
   return <section className="desk-card space-y-3" aria-label="Expanded crypto market coverage">
     <h3 className="desk-label">Expanded 15-minute crypto coverage</h3>
     <p className="text-sm text-muted-foreground">Official Kalshi snapshots refreshed every 30 seconds while this view is open. Research only — these assets have no validated forecast model or exchange mapping yet. No prediction, alert or order is generated.</p>
+    {query.isError && <div role="alert" className="flex flex-wrap items-center gap-3 text-xs text-wa"><p>Expanded market snapshots unavailable.</p><button type="button" disabled={query.isFetching} onClick={() => void query.refetch()} className="min-h-11 rounded-md border border-border px-3 hover:bg-secondary disabled:opacity-50">{query.isFetching ? "Retrying…" : "Retry expanded markets"}</button></div>}
     <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
       {EXPANDED_SERIES.map(({asset,series})=>{
         const row=query.data?.find(item=>item.series===series);

@@ -170,7 +170,7 @@ export function TrackRecord({ rows, asset, onlyAsset, onOnlyAsset, onClear, clea
           </div>
         </dl>
         <p className="mt-3 text-[11px] leading-relaxed text-muted-foreground">
-          Checkpoint accuracy is the share of unique, settled prediction checkpoints with the correct direction; it is not a trading win rate. Evaluated windows have at least one scored mark. Recorded missed marks are distinct from absent rows. Coverage is limited to windows present in the loaded, filtered history; windows with no records cannot be counted here. Paper-trade win rate counts only officially settled rows with recorded paper PnL. Paper PnL counts BUY signals, 1 contract at the ask plus fees.
+          Checkpoint accuracy is the share of unique, settled prediction checkpoints with the correct direction; it is not a trading win rate. Evaluated windows have at least one scored mark. Recorded missed marks are distinct from absent rows. Coverage is limited to windows present in the loaded, filtered history; windows with no records cannot be counted here. Paper-trade win rate counts only officially settled rows with recorded paper PnL. Paper PnL counts BUY signals, 1 contract at the ask plus fees and any recorded slippage allowance.
         </p>
         {s.trades === 0 && (
           <p className="mt-2 rounded border border-border bg-secondary/40 px-2 py-1.5 text-[11px] leading-relaxed text-muted-foreground">

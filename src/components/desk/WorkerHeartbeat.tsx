@@ -36,6 +36,7 @@ export function WorkerHeartbeat() {
         {data?.startedAt && <p>Last start (UTC): <time dateTime={data.startedAt}>{new Date(data.startedAt).toISOString()}</time></p>}
         {data?.finishedAt && <p>Last finish (UTC): <time dateTime={data.finishedAt}>{new Date(data.finishedAt).toISOString()}</time></p>}
         <p>Stale after 3 minutes · refreshes every 30 seconds</p>
+        {query.isError && <button type="button" disabled={query.isFetching} onClick={() => void query.refetch()} className="mt-2 min-h-11 rounded-md border border-border px-3 hover:bg-secondary disabled:opacity-50">{query.isFetching ? "Retrying…" : "Retry heartbeat"}</button>}
       </div>
     </section>
   );

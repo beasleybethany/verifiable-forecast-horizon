@@ -11,6 +11,11 @@ describe("paper ledger accounting",()=>{
     expect(replayPaperLedger([credit,fill])).toMatchObject({availableCents:9876,exposureCents:124,feesCents:4,openPositions:1});
     expect(replayPaperLedger([credit,fill,settle])).toMatchObject({availableCents:10076,exposureCents:0,realizedPnlCents:76,settledTrades:1,wins:1});
   });
+  it("includes per-contract slippage in reserved cost and realized PnL",()=>{
+    const slipped={...fill,slippageCents:2};
+    expect(replayPaperLedger([credit,slipped])).toMatchObject({availableCents:9872,exposureCents:128,feesCents:4,slippageCents:4});
+    expect(replayPaperLedger([credit,slipped,settle])).toMatchObject({availableCents:10072,realizedPnlCents:72,slippageCents:4});
+  });
   it("records losing settlements and virtual debits without counting credits as PnL",()=>{
     expect(replayPaperLedger([credit,fill,{...settle,outcome:"NO"},{id:"d",at:4,kind:"paper_debit",cents:100}])).toMatchObject({availableCents:9776,realizedPnlCents:-124,wins:0,debitedCents:100});
   });

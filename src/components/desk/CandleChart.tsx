@@ -5,7 +5,16 @@ import { fmtEt, fmtUsd } from "@/lib/desk/format";
 
 const PAD = { l: 4, r: 78, t: 10, b: 22 };
 
-export function CandleChart({ candles, reference, decimals, note }: { candles: Candle[]; reference: number | null; decimals: number; note: string | null }) {
+export function CandleChart({ candles, reference, decimals, note, status = "success", error = null, retrying = false, onRetry }: {
+  candles: Candle[];
+  reference: number | null;
+  decimals: number;
+  note: string | null;
+  status?: "pending" | "error" | "success";
+  error?: string | null;
+  retrying?: boolean;
+  onRetry?: () => void;
+}) {
   const [el, setEl] = useState<HTMLDivElement | null>(null);
   const [W, setW] = useState(720);
   useEffect(() => {
@@ -42,10 +51,19 @@ export function CandleChart({ candles, reference, decimals, note }: { candles: C
   }, [candles, W]);
 
   if (!data.bars.length) {
+    const unavailable = status === "error" || error !== null;
+    const message = note ?? error ?? (status === "pending"
+      ? "Loading 1-minute candles…"
+      : unavailable
+        ? "1-minute candles unavailable. No chart data has been verified."
+        : "No fresh verified 1-minute candles returned.");
     return (
-      <section className="desk-card">
+      <section className="desk-card" aria-label="Price chart availability">
         <div className="desk-label">Price &amp; indicator chart</div>
-        <div ref={setEl} className="flex h-40 items-center justify-center text-xs text-muted-foreground">{note ?? "Loading 1-minute candles…"}</div>
+        <div ref={setEl} className="flex min-h-40 flex-col items-center justify-center gap-3 text-center text-xs text-muted-foreground">
+          <p role={unavailable ? "alert" : "status"}>{message}</p>
+          {unavailable && onRetry && <button type="button" disabled={retrying} onClick={onRetry} className="min-h-11 rounded-md border border-border px-3 hover:bg-secondary disabled:opacity-50">{retrying ? "Retrying…" : "Retry candles"}</button>}
+        </div>
       </section>
     );
   }
@@ -88,7 +106,7 @@ export function CandleChart({ candles, reference, decimals, note }: { candles: C
           const h = Math.max(1, Math.abs(y(b.o) - y(b.c)));
           return (
             <g key={b.t} className={cls}>
-              <title>{new Date(b.t).toISOString()} · Open {fmtUsd(b.o, decimals)} · High {fmtUsd(b.h, decimals)} · Low {fmtUsd(b.l, decimals)} · Close {fmtUsd(b.c, decimals)}</title>
+              <title>{`${new Date(b.t).toISOString()} · Open ${fmtUsd(b.o, decimals)} · High ${fmtUsd(b.h, decimals)} · Low ${fmtUsd(b.l, decimals)} · Close ${fmtUsd(b.c, decimals)}`}</title>
               <line x1={x(i)} x2={x(i)} y1={y(b.h)} y2={y(b.l)} strokeWidth={1} />
               <rect x={x(i) - step * 0.32} y={top} width={step * 0.64} height={h} />
             </g>

@@ -71,7 +71,7 @@ export function DecisionBanner({ f, market, preview, onPreview }: { f: ForecastR
       <div className="flex items-start justify-between gap-3">
         <div className="desk-label">Decision</div>
         <label className="flex cursor-pointer items-center gap-2 text-xs text-muted-foreground">
-          <input type="checkbox" className="accent-wa" checked={preview} onChange={(e) => onPreview(e.target.checked)} />
+          <input type="checkbox" className="accent-wa" defaultChecked={preview} onChange={(e) => onPreview(e.target.checked)} />
           Research Preview Mode
         </label>
       </div>

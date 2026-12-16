@@ -1,7 +1,7 @@
 // Grades pending checkpoints from Kalshi's official finalized results, classifies outcomes and writes post-mortems.
 import { ASSETS } from "./assets";
 import { verifyRules, type Direction } from "./forecast";
-import { classifyOutcome } from "./outcomes";
+import { classifyOutcome, realizedPaperPnl, recordedSlippageAllowance } from "./outcomes";
 import { buildPost, type PostRow } from "./explain";
 import { kalshiGet } from "../kalshi.server";
 import { num, rulesHash, type RawMarket } from "./markets.server";
@@ -10,7 +10,7 @@ import { isStrikeTie } from "./settlement-tie";
 import { asJson, iso, type Admin, type Check } from "./server/admin";
 import { settlementProvenanceIssue } from "./settlement-provenance";
 
-const COLS = "id, ticker, asset, minute, missed, signal, gate, reason, direction, side, entry_price, fees, would_side, would_edge, p_up_calibrated, p_up_baseline, yes_ask, no_ask, spot, features, regime_vol, regime_liq, model_version, window_start, window_end, rules_sha256, reference";
+const COLS = "id, ticker, asset, minute, missed, signal, gate, reason, direction, side, entry_price, fees, would_side, would_edge, p_up_calibrated, p_up_baseline, yes_ask, no_ask, spot, features, regime_vol, regime_liq, model_version, window_start, window_end, rules_sha256, reference, inputs";
 
 export async function settlePending(admin: Admin, now: number): Promise<{ settled: number; posts: number; checks: Check[] }> {
   const checks: Check[] = [];
@@ -67,7 +67,15 @@ export async function settlePending(admin: Admin, now: number): Promise<{ settle
     for (const p of rows) {
       const outcome = classifyOutcome(p, result, dir, rows);
       let net: number | null = null;
-      if (p.side && p.entry_price != null && p.fees != null) net = p.side === result ? 1 - p.entry_price - p.fees : -(p.entry_price + p.fees);
+      if (p.side && p.entry_price != null && p.fees != null) {
+        net = realizedPaperPnl({
+          side: p.side,
+          result,
+          entryPrice: p.entry_price,
+          fees: p.fees,
+          slippageAllowance: recordedSlippageAllowance(p.inputs),
+        });
+      }
       updates.push({ id: p.id, official_result: result, official_direction: dir, settled_at: iso(now), net_pnl: net, outcome_class: outcome });
       postRows.push({ ...p, outcome_class: outcome, net_pnl: net });
     }

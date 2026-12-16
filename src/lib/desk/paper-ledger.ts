@@ -1,14 +1,14 @@
 // Pure research accounting only. No payment, network, broker or order interfaces.
 export type PaperEntry = { id: string; at: number } & (
   | { kind: "paper_credit" | "paper_debit"; cents: number }
-  | { kind: "simulated_fill"; position: string; ticker: string; side: "YES" | "NO"; quantity: number; priceCents: number; feeCents: number }
+  | { kind: "simulated_fill"; position: string; ticker: string; side: "YES" | "NO"; quantity: number; priceCents: number; feeCents: number; slippageCents?: number }
   | { kind: "official_settlement"; position: string; outcome: "YES" | "NO"; evidence: string }
 );
 type Position = { ticker: string; side: "YES" | "NO"; quantity: number; cost: number };
 export type PaperBalance = {
   availableCents: number; exposureCents: number; realizedPnlCents: number; feesCents: number;
   creditedCents: number; debitedCents: number; settledTrades: number; wins: number;
-  openPositions: number;
+  slippageCents: number; openPositions: number;
 };
 function whole(n: number, min = 0): number {
   if (!Number.isSafeInteger(n) || n < min) throw Error("Invalid paper ledger integer");
@@ -25,7 +25,7 @@ function signature(e: PaperEntry): string {
   switch(e.kind) {
     case "paper_credit":
     case "paper_debit": return JSON.stringify([e.kind,e.at,e.cents]);
-    case "simulated_fill": return JSON.stringify([e.kind,e.at,e.position,e.ticker,e.side,e.quantity,e.priceCents,e.feeCents]);
+    case "simulated_fill": return JSON.stringify([e.kind,e.at,e.position,e.ticker,e.side,e.quantity,e.priceCents,e.feeCents,e.slippageCents ?? 0]);
     case "official_settlement": return JSON.stringify([e.kind,e.at,e.position,e.outcome,e.evidence]);
     default: throw Error("Unknown paper entry");
   }
@@ -39,7 +39,7 @@ export function replayPaperLedger(entries: readonly PaperEntry[]): PaperBalance 
   const seen = new Map<string,string>();
   const positions = new Map<string,Position>();
   const used = new Set<string>();
-  const s: PaperBalance = {availableCents:0,exposureCents:0,realizedPnlCents:0,feesCents:0,creditedCents:0,debitedCents:0,settledTrades:0,wins:0,openPositions:0};
+  const s: PaperBalance = {availableCents:0,exposureCents:0,realizedPnlCents:0,feesCents:0,creditedCents:0,debitedCents:0,settledTrades:0,wins:0,slippageCents:0,openPositions:0};
   let last = -1;
   for (const e of entries) {
     key(e.id); whole(e.at);
@@ -69,10 +69,12 @@ export function replayPaperLedger(entries: readonly PaperEntry[]): PaperBalance 
         if(price>=100)throw Error("Invalid binary fill price");
         const quantity=whole(e.quantity,1);
         whole(quantity*100);
-        const cost=whole(whole(quantity*price)+whole(e.feeCents));
+        const slippage=whole(e.slippageCents ?? 0);
+        const cost=whole(whole(quantity*whole(price+slippage))+whole(e.feeCents));
         s.availableCents=whole(s.availableCents-cost);
         s.exposureCents=whole(s.exposureCents+cost);
         s.feesCents=whole(s.feesCents+e.feeCents);
+        s.slippageCents=whole(s.slippageCents+quantity*slippage);
         positions.set(e.position,{ticker:e.ticker,side:e.side,quantity,cost});
         used.add(e.position);
         break;

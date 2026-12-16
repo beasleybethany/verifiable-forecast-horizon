@@ -153,6 +153,7 @@ export function ResearchDesk({ section }: { section: Exclude<Workspace, "methodo
   });
 
   const chartCandles = asset in candlesByAsset ? candlesByAsset[asset] ?? [] : [];
+  const chartQuery = candleQs[CRYPTO.findIndex((item) => item.id === asset)];
   const chartNote = cfg.kind === "commodity" ? `No spot price feed connected for ${cfg.label}. Kalshi quotes stay live; settlement uses ${cfg.settlementIndex}.` : null;
 
   const title = WORKSPACES.find(item => item.id === section)!;
@@ -207,7 +208,16 @@ export function ResearchDesk({ section }: { section: Exclude<Workspace, "methodo
             {stream.state?.errors.length ? <p className="text-muted-foreground">Some data sources reported errors. See System Health for details.</p> : null}
           </section>
           {telemetry}
-          <CandleChart candles={chartCandles} reference={market?.reference ?? null} decimals={cfg.decimals} note={chartNote} />
+          <CandleChart
+            candles={chartCandles}
+            reference={market?.reference ?? null}
+            decimals={cfg.decimals}
+            note={chartNote}
+            status={cfg.kind === "commodity" ? "success" : chartQuery?.status ?? "pending"}
+            error={chartQuery?.data?.error ?? (chartQuery?.isError ? "1-minute candle request failed." : null)}
+            retrying={chartQuery?.isFetching ?? false}
+            onRetry={() => { if (chartQuery) void chartQuery.refetch(); }}
+          />
           <IndicatorsCard asset={cfg} spot={spots[asset]} market={market} f={f} />
           <ContractsTable markets={markets} forecasts={canonicalForecasts} now={now} onSelect={chooseAsset} selected={asset} />
           <p className="text-xs text-muted-foreground">Gold, silver and WTI are observational only. Continuous order-book depth is not available from this view.</p>

@@ -1,4 +1,5 @@
 import { Link } from "@tanstack/react-router";
+import type { MouseEvent } from "react";
 import { WORKSPACES, type Workspace } from "@/lib/desk/workspaces";
 import { Orbit, LayoutDashboard, ChartCandlestick, BrainCircuit, Timer, ChartNoAxesCombined, FlaskConical, Calculator, Archive, Activity, MessageSquare, Bell, BookOpen, Settings, Shield } from "lucide-react";
 
@@ -11,7 +12,13 @@ export function DeskNavigation({ active }: { active: Workspace }) {
     const Icon = icons[WORKSPACES.indexOf(item)] ?? Orbit;
     const label = compact && item.id in shortLabels ? shortLabels[item.id as keyof typeof shortLabels] : item.label;
     const children = <><Icon size={17} aria-hidden="true"/><span>{label}</span></>;
-    const props = { className: "workspace-link", "aria-current": active === item.id ? "page" as const : undefined };
+    const props = {
+      className: "workspace-link",
+      "aria-current": active === item.id ? "page" as const : undefined,
+      onClick: (event: MouseEvent<HTMLAnchorElement>) => {
+        event.currentTarget.closest("details")?.removeAttribute("open");
+      },
+    };
     if (item.id === "home") return <Link key={item.id} to="/" {...props}>{children}</Link>;
     if (item.id === "methodology") return <Link key={item.id} to="/methodology" {...props}>{children}</Link>;
     return <Link key={item.id} to="/desk/$section" params={{ section: item.id }} {...props}>{children}</Link>;
