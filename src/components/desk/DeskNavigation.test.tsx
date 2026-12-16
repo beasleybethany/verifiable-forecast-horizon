@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { createMemoryHistory, createRootRoute, createRoute, createRouter, RouterProvider } from "@tanstack/react-router";
 import { afterEach, describe, expect, it } from "vitest";
 import { DeskNavigation } from "./DeskNavigation";
@@ -24,7 +24,7 @@ describe("mobile research navigation", () => {
     act(() => { details.open = true; });
     expect(details.open).toBe(true);
 
-    fireEvent.click(screen.getByRole("link", { name: "Minute Intelligence" }));
+    fireEvent.click(within(details).getByRole("link", { name: "Minute Intelligence" }));
 
     await screen.findByText("Minute destination");
     expect(details.open).toBe(false);

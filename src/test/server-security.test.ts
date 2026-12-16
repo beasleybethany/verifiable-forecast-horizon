@@ -9,6 +9,6 @@ describe("preview and production connection policy", () => {
     expect(connect).toContain("wss://ws-feed.exchange.coinbase.com");
     expect(connect).toContain("wss://ws.kraken.com");
     expect(connect).toContain("wss://ws.bitstamp.net");
-    expect(connect).not.toContain("wss://*");
+    expect(connect?.split(/\s+/).slice(1).sort()).toEqual(["\'self\'", "https://*.supabase.co", "wss://*.supabase.co", "wss://ws-feed.exchange.coinbase.com", "wss://ws.kraken.com", "wss://ws.bitstamp.net"].sort());
   });
 });
