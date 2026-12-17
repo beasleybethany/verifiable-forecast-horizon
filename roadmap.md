@@ -2,6 +2,13 @@
 
 ## Current preview repair
 - [x] Resolve reported TypeScript errors without changing trading behavior; related tests pass and preview reports build OK.
+- [x] Verify existing repair commit `dab8116`; correct the mobile test locator and socket-policy assertion; full suite passes (71 files / 449 tests).
+- [x] Production build and targeted lint pass; desktop and mobile-sized Chromium checks cover boot, navigation, chart rendering, injected API failures, retry and NO SIGNAL.
+- [ ] Verify live candle ingestion, consecutive worker heartbeats and actual settlement outcomes after Lovable Cloud resumes; database is currently paused.
+- [ ] Verify research model calibration and out-of-sample results using live records after Cloud resumes; no validation or promotion claimed.
+- [ ] Complete real Safari testing and authorized production verification/release separately; publishing and the private audience remain untouched.
+
+Current evidence and release blockers are recorded in `docs/PROJECT_STATE.md`. Older roadmap entries below are historical backlog, not authorization to enable execution.
 
 ## Phase 1 — Research quality (active)
 - [x] Safe trading environment scaffold (`src/lib/desk/trading-env.ts`): research / paper / demo / live separation; demo never falls back to production; live off by default and owner-authenticated order submission behind an explicit arm flag.
