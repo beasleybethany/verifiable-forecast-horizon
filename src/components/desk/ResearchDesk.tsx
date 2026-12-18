@@ -276,7 +276,7 @@ export function ResearchDesk({ section }: { section: Exclude<Workspace, "methodo
           <section className="desk-card space-y-3 text-sm"><h3 className="desk-label">Delivery preferences</h3>
             <p>Browser permission: {notificationPermission}. Browser alerts require an open desk. Telegram delivery has not been verified by this page.</p>
             <button type="button" className="min-h-11 rounded border border-border px-3" disabled={notificationPermission === "unsupported" || notificationPermission === "denied"} onClick={() => void toggleNotifications()}>{alerts ? "Disable browser alerts" : "Enable browser alerts"}</button>
-            <a className="ml-3 inline-block underline" href="https://t.me/Kalshiresearchedgebot" target="_blank" rel="noreferrer">Open Telegram bot</a>
+            <a className="ml-3 inline-block underline" href="https://t.me/kalshisignalllbot" target="_blank" rel="noreferrer">Open Telegram bot</a>
           </section>{experience}
         </>}
         {section === "settings" && experience}
