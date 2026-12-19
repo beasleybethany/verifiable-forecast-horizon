@@ -1,9 +1,15 @@
-name = "kalshi-edge-research-scheduler"
+name = "horizon-observatory-scheduler"
 main = "worker.ts"
-compatibility_date = "2026-11-27"
-workers_dev = false
+compatibility_date = "2026-12-19"
+workers_dev = true
 preview_urls = false
 
-# Intentionally inactive until credential setup and operator verification.
+# Set APP_ORIGIN and the encrypted FORECAST_CRON_SECRET in Cloudflare.
+# Keep the schedule empty until the independent app endpoint passes its smoke check.
 [triggers]
 crons = []
+
+[[d1_databases]]
+binding = "RUNS"
+database_name = "horizon-observatory-worker-health"
+database_id = "1cc6743e-8968-4bd0-9562-25a923faf336"
