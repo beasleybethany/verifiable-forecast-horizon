@@ -2,10 +2,8 @@
 export const WORKER_PATH = "/api/worker";
 
 type D1Statement = {
-  bind(...values: Array<string | number | null>): {
-    run(): Promise<unknown>;
-    all(): Promise<{ results?: Array<Record<string, unknown>> }>;
-  };
+  bind(...values: Array<string | number | null>): { run(): Promise<unknown> };
+  all(): Promise<{ results?: Array<Record<string, unknown>> }>;
 };
 type D1RunDatabase = { prepare(sql: string): D1Statement };
 export type Env = {
