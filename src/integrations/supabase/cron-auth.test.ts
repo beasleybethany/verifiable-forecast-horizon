@@ -12,6 +12,14 @@ describe("cron worker authentication", () => {
     expect(response?.status).toBe(500);
   });
 
+  it("accepts the independent forecast secret name", async () => {
+    vi.stubEnv("FORECAST_CRON_SECRET", "independent-secret");
+    const response = await authenticateCronRequest(new Request("https://example.test/api/worker", {
+      headers: { authorization: "Bearer independent-secret" },
+    }));
+    expect(response).toBeNull();
+  });
+
   it("rejects missing and incorrect bearer credentials", async () => {
     vi.stubEnv("LOVABLE_CRON_SECRET", "current-secret");
     const missing = await authenticateCronRequest(new Request("https://example.test/api/worker"));

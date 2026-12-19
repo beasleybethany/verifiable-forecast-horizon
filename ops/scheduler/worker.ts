@@ -1,15 +1,52 @@
-// Standalone Cloudflare scheduler, never imported by the public dashboard.
-export const WORKER_URL = "https://verifiable-forecast-horizon.lovable.app/api/worker";
-type Env = { LOVABLE_CRON_SECRET?: string };
+// Standalone Cloudflare scheduler; never imported by the public dashboard.
+export const WORKER_PATH = "/api/worker";
+
+type D1Statement = {
+  bind(...values: Array<string | number | null>): {
+    run(): Promise<unknown>;
+    all(): Promise<{ results?: Array<Record<string, unknown>> }>;
+  };
+};
+type D1RunDatabase = { prepare(sql: string): D1Statement };
+export type Env = {
+  APP_ORIGIN?: string;
+  FORECAST_CRON_SECRET?: string;
+  RUNS?: D1RunDatabase;
+};
+
+export function resolveWorkerUrl(env: Env): string {
+  const origin = env.APP_ORIGIN?.trim();
+  if (!origin) throw new Error("Scheduler app origin unavailable");
+
+  let parsed: URL;
+  try {
+    parsed = new URL(origin);
+  } catch {
+    throw new Error("Scheduler app origin invalid");
+  }
+  if (parsed.protocol !== "https:" || parsed.username || parsed.password
+    || parsed.pathname !== "/" || parsed.search || parsed.hash) {
+    throw new Error("Scheduler app origin invalid");
+  }
+  return new URL(WORKER_PATH, parsed).toString();
+}
+
+function requiredSecret(env: Env): string {
+  const secret = env.FORECAST_CRON_SECRET?.trim();
+  if (!secret || !/^[^\s,]+$/.test(secret)) {
+    throw new Error("Scheduler credential unavailable or invalid");
+  }
+  return secret;
+}
 
 export async function dispatchScheduledWorker(env: Env, request: typeof fetch = fetch): Promise<void> {
-  const secret = env.LOVABLE_CRON_SECRET;
-  if (!secret || !/^[^\s,]+$/.test(secret)) throw new Error("Scheduler credential unavailable or invalid");
+  const url = resolveWorkerUrl(env);
+  const secret = requiredSecret(env);
 
   // No redirects, automatic retries, query-string credentials or response-body logging.
   let response: Response;
   try {
-    response = await request(WORKER_URL, {
+    response = await request(url, {
       method: "POST",
       headers: { Authorization: `Bearer ${secret}`, Accept: "application/json" },
       redirect: "error",
@@ -31,8 +68,77 @@ export async function dispatchScheduledWorker(env: Env, request: typeof fetch = 
   if (status !== "ok") throw new Error("Scheduled worker did not confirm completion");
 }
 
+function failureDetails(error: unknown): { httpStatus: number | null; code: string } {
+  const message = error instanceof Error ? error.message : "";
+  const http = /returned HTTP (\d{3})$/.exec(message);
+  if (http) return { httpStatus: Number(http[1]), code: `http_${http[1]}` };
+  if (message.includes("origin")) return { httpStatus: null, code: "configuration" };
+  if (message.includes("credential")) return { httpStatus: null, code: "configuration" };
+  if (message.includes("lease busy")) return { httpStatus: null, code: "lease_busy" };
+  if (message.includes("invalid JSON")) return { httpStatus: null, code: "invalid_response" };
+  if (message.includes("request failed")) return { httpStatus: null, code: "network" };
+  return { httpStatus: null, code: "worker_not_confirmed" };
+}
+
+async function recordRun(
+  env: Env,
+  startedAt: number,
+  outcome: "ok" | "error",
+  httpStatus: number | null,
+  failureCode: string | null,
+): Promise<void> {
+  if (!env.RUNS) {
+    console.error("Scheduler D1 binding unavailable");
+    return;
+  }
+  const finishedAt = Date.now();
+  try {
+    await env.RUNS.prepare(
+      "INSERT INTO worker_runs (started_at, finished_at, outcome, http_status, elapsed_ms, failure_code) VALUES (?, ?, ?, ?, ?, ?)",
+    ).bind(
+      new Date(startedAt).toISOString(),
+      new Date(finishedAt).toISOString(),
+      outcome,
+      httpStatus,
+      finishedAt - startedAt,
+      failureCode,
+    ).run();
+  } catch {
+    // Keep response bodies, URLs and credentials out of Cloudflare logs.
+    console.error("Scheduler run audit write failed");
+  }
+}
+
+async function healthResponse(env: Env): Promise<Response> {
+  if (!env.RUNS) return Response.json({ status: "unavailable" }, { status: 503 });
+  try {
+    const result = await env.RUNS.prepare(
+      "SELECT finished_at, outcome, http_status, elapsed_ms, failure_code FROM worker_runs ORDER BY id DESC LIMIT 1",
+    ).all();
+    return Response.json(
+      { service: "horizon-observatory-scheduler", lastRun: result.results?.[0] ?? null },
+      { headers: { "cache-control": "no-store" } },
+    );
+  } catch {
+    return Response.json({ status: "unavailable" }, { status: 503, headers: { "cache-control": "no-store" } });
+  }
+}
+
 export default {
+  async fetch(request: Request, env: Env): Promise<Response> {
+    const url = new URL(request.url);
+    if (request.method === "GET" && url.pathname === "/healthz") return healthResponse(env);
+    return new Response("Not found", { status: 404, headers: { "cache-control": "no-store" } });
+  },
   async scheduled(_event: unknown, env: Env): Promise<void> {
-    await dispatchScheduledWorker(env);
+    const startedAt = Date.now();
+    try {
+      await dispatchScheduledWorker(env);
+      await recordRun(env, startedAt, "ok", 200, null);
+    } catch (error) {
+      const details = failureDetails(error);
+      await recordRun(env, startedAt, "error", details.httpStatus, details.code);
+      throw error;
+    }
   },
 };
