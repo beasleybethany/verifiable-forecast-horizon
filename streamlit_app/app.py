@@ -11,7 +11,7 @@ from core import ASSETS, assess_spot_snapshot, fresh_contiguous_lookback, no_sig
 from market_data import fetch_asset_evidence
 
 CENTRAL = ZoneInfo("America/Chicago")
-PAGES = ["Overview", "Research Desk", "Data Quality", "Model & Signals", "History", "Reliability", "Safeguards"]
+PAGES = ["Overview", "Research Desk", "Data Quality", "Model & Signals", "Live Readiness", "History", "Reliability", "Safeguards"]
 
 
 def time_label(timestamp):
@@ -266,6 +266,30 @@ elif page == "Model & Signals":
     ]
     st.dataframe([{"Gate": name, "Current requirement/status": value} for name, value in gates], width="stretch", hide_index=True)
     st.caption("These are the project's configured research gates, not evidence that the missing model or settlement checks have passed.")
+
+elif page == "Live Readiness":
+    st.subheader("Live trading readiness")
+    st.error("LIVE EXECUTION: DISABLED BY PROJECT POLICY")
+    st.write("This research app cannot submit or cancel orders. These gates document the evidence required before any live-trading designation; they do not enable execution.")
+    readiness = [
+        ("Venue adapter and contract mapping", "NOT VERIFIED"),
+        ("Exact exchange semantics", "NOT VERIFIED"),
+        ("Authentication and credential security", "NOT VERIFIED"),
+        ("Reconnect and recovery behavior", "NOT VERIFIED"),
+        ("Rate-limit handling", "NOT VERIFIED"),
+        ("Full order-book reconstruction and sequence continuity", "NOT VERIFIED"),
+        ("Settlement reconciliation", "NOT VERIFIED"),
+        ("Independent risk controls", "NOT VERIFIED"),
+        ("End-to-end paper-trading evidence", "NOT VERIFIED"),
+        ("Independent out-of-sample model evidence", "NOT VERIFIED"),
+    ]
+    st.dataframe(
+        [{"Readiness gate": name, "Status": status} for name, status in readiness],
+        width="stretch",
+        hide_index=True,
+    )
+    st.warning("RESEARCH EDGE: UNPROVEN")
+    st.caption("Statuses are copied from LIVE_READINESS_GATES.md. They are documentation, not live telemetry or evidence of a completed review.")
 
 elif page == "History":
     st.subheader("Snapshot history")

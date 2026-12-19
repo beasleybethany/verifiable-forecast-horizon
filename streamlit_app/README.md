@@ -19,6 +19,7 @@ The app reads public market data on demand when **Refresh public data** is press
 - **Research Desk:** one asset's open 15-minute contract and public spot observations.
 - **Data Quality:** spot-feed freshness, exchange timestamps, spreads, closed candle continuity, and template checks.
 - **Model & Signals:** configured project gates and explicit status of integrations that are still missing.
+- **Live Readiness:** the supplied live-trading gate statuses; execution remains disabled.
 - **History:** a temporary list of refresh requests; it is not a prediction journal.
 - **Reliability:** explains that the existing worker, database health, and settlement records are not connected to this app.
 - **Safeguards:** confirms the app has no order, portfolio, balance, or private-key capability.
@@ -30,6 +31,8 @@ Choose one asset or all five: BTC, ETH, SOL, XRP, and DOGE. GOLD, SILVER, and OI
 The app always displays **NO SIGNAL**. It checks public spot observations against the four-second critical-feed limit, requires a recent contiguous lookback of closed one-minute candles, checks that a unique currently open 15-minute Kalshi market can be identified, and shows the configured 3:00–5:30 remaining-time and 6.5 percentage-point net-edge requirements.
 
 Passing those data checks does not produce a forecast. The repository's validated walk-forward model, independently verified fee calculation, approved contract-rules hash registry, Kalshi quote-age verification, worker health, persistent prediction history, and official settlement grading are not connected here. Missing, stale, or unverified evidence cannot qualify a signal. Kalshi REST prices are shown only as unverified public observations.
+
+The **Live Readiness** page reproduces the owner-provided gate statuses: all live-trading gates remain **NOT VERIFIED**, and the research edge is **UNPROVEN**. This is documentation, not live operational telemetry.
 
 ## Security and deployment status
 
