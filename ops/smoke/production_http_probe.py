@@ -9,6 +9,7 @@ import time
 URL = "https://verifiable-forecast-horizon.lovable.app/"
 MAX_BYTES = 2_000_000
 
+
 class Document(HTMLParser):
     def __init__(self):
         super().__init__()
@@ -30,12 +31,29 @@ class Document(HTMLParser):
         if self.in_title:
             self.title.append(data)
 
+
+def safe_url(url):
+    """Keep useful redirect diagnostics without logging query strings or credentials."""
+    try:
+        parsed = urlsplit(url)
+        host = parsed.hostname
+        port = parsed.port
+    except ValueError:
+        return "<invalid URL>"
+    if not parsed.scheme or not host:
+        return "<invalid URL>"
+    if ":" in host and not host.startswith("["):
+        host = f"[{host}]"
+    authority = f"{host}:{port}" if port else host
+    return f"{parsed.scheme}://{authority}{parsed.path or '/'}"
+
+
 def validate(status, content_type, final_url, raw):
     if status != 200:
-        raise ValueError("Expected HTTP 200")
+        raise ValueError(f"Expected HTTP 200, got {status} at {safe_url(final_url)}")
     target, actual = urlsplit(URL), urlsplit(final_url)
     if (actual.scheme, actual.netloc, actual.path) != (target.scheme, target.netloc, target.path):
-        raise ValueError("Unexpected final URL")
+        raise ValueError(f"Unexpected final URL: {safe_url(final_url)}")
     if content_type.split(";")[0].strip().lower() != "text/html":
         raise ValueError("Expected HTML")
     if not raw or len(raw) > MAX_BYTES:
@@ -44,6 +62,7 @@ def validate(status, content_type, final_url, raw):
     doc.feed(raw.decode("utf-8", errors="replace"))
     if not doc.html or "kalshi edge research desk" not in " ".join(doc.title).lower():
         raise ValueError("Expected research desk HTML title missing")
+
 
 def probe():
     req = Request(URL, headers={"Accept": "text/html", "Cache-Control": "no-cache", "User-Agent": "Forecast-Production-Smoke/1"})
@@ -54,7 +73,10 @@ def probe():
             print("PASS: production HTTP 200 and expected HTML title. Deployed SHA, browser runtime and backend correctness remain unverified.")
             return 0
         except HTTPError as exc:
-            print(f"HTTP request failed: {exc.code}")
+            detail = f"HTTP request failed: {exc.code} at {safe_url(exc.geturl())}"
+            if exc.code in (401, 403):
+                detail += " (production requires authorization)"
+            print(detail)
             if exc.code not in (502, 503, 504) or exc.headers.get("Retry-After") or attempt:
                 return 1
         except (URLError, TimeoutError):
@@ -66,6 +88,7 @@ def probe():
             return 1
         time.sleep(5)
     return 1
+
 
 if __name__ == "__main__":
     sys.exit(probe())
