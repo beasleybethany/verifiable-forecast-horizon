@@ -1,12 +1,13 @@
 import type { ForecastResult } from "@/lib/desk/forecast";
 import { displayProbability, probabilityLabel } from "@/lib/desk/observatory-display";
 
-export function HorizonObservatory({ asset, ticker, forecast, current, preview }: {
+export function HorizonObservatory({ asset, ticker, forecast, current, preview, blocker }: {
   asset: string;
   ticker: string | undefined;
   forecast: ForecastResult;
   current: boolean;
   preview: boolean;
+  blocker: string;
 }) {
   const p = displayProbability(forecast.pYes, current);
   const no = p === null ? null : 1 - p;
@@ -22,8 +23,8 @@ export function HorizonObservatory({ asset, ticker, forecast, current, preview }
         </div>
         <div className="horizon-state">
           <span className="horizon-state-dot" aria-hidden="true" />
-          <div><strong>{!current ? "Evidence unavailable or stale" : preview ? "Research preview" : forecast.modelValidated ? "Validated model status" : "Unvalidated research estimate"}</strong>
-          <p>{!current ? "No current probability displayed." : "Read the decision and data-quality explanation below. No real orders."}</p></div>
+          <div><strong>{p === null ? "Estimate unavailable" : preview ? "Research preview" : forecast.modelValidated ? "Validated model status" : "Unvalidated research estimate"}</strong>
+          <p>{p === null ? blocker : "Read the decision and data-quality explanation below. No real orders."}</p></div>
         </div>
       </div>
       <div className="horizon-probability">
@@ -41,7 +42,7 @@ export function HorizonObservatory({ asset, ticker, forecast, current, preview }
           <div><span className="horizon-legend horizon-yes" /> YES <strong>{probabilityLabel(p)}</strong></div>
           <div><span className="horizon-legend horizon-no" /> NO <strong>{probabilityLabel(no)}</strong></div>
         </div>
-        <p>Outcome estimates are uncertain. No signal is a valid research result.</p>
+        <p>{p === null ? "No estimate is not the same as 50/50." : "An estimate is not a signal. Horizon checks the odds, fees, and timing separately."}</p>
       </div>
     </section>
   );

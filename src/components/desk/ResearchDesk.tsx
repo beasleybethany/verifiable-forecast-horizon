@@ -27,6 +27,7 @@ import { summarize, TrackRecord, TrackRecordAvailability } from "@/components/de
 import { FooterPanels } from "@/components/desk/FooterPanels";
 import { useSignalNotifier } from "@/hooks/useSignalNotifier";
 import { evaluateForecastPair } from "@/lib/desk/forecast-pair";
+import { estimateBlocker } from "@/lib/desk/observatory-display";
 import { HorizonObservatory } from "@/components/desk/HorizonObservatory";
 import { ExperiencePanel } from "@/components/desk/ExperiencePanel";
 import { DEFAULT_PREFERENCES, parsePreferences, researchSummary, type ExperiencePreferences } from "@/lib/desk/experience-preferences";
@@ -158,7 +159,10 @@ export function ResearchDesk({ section }: { section: Exclude<Workspace, "methodo
   const chartNote = cfg.kind === "commodity" ? `No spot price feed connected for ${cfg.label}. Kalshi quotes stay live; settlement uses ${cfg.settlementIndex}.` : null;
 
   const title = WORKSPACES.find(item => item.id === section)!;
-  const current = stream.status === "healthy" && market != null && market.mappingVerified && hasFreshMarketQuote(market.fetchedAt, now) && f.quality !== "LOW" && !preview && manualYes === null;
+  const quoteFresh = market != null && hasFreshMarketQuote(market.fetchedAt, now);
+  const current = stream.status === "healthy" && market != null && market.mappingVerified && quoteFresh && f.quality !== "LOW" && !preview && manualYes === null;
+  const blocker = estimateBlocker({ preview: preview || manualYes !== null, stream: stream.status,
+    hasMarket: market != null, mappingVerified: market?.mappingVerified === true, quoteFresh, current, reason: f.reason });
   const experience = <ExperiencePanel preferences={preferences} onChange={changePreferences} summary={researchSummary(asset, current ? f.pYes : null, f.modelValidated)} />;
   const telemetry = <TelemetryGrid asset={cfg} spot={spots[asset]} market={market} now={now} />;
   const decision = <DecisionBanner f={f} market={market} preview={preview} onPreview={setPreview} />;
@@ -179,7 +183,7 @@ export function ResearchDesk({ section }: { section: Exclude<Workspace, "methodo
         <header className="workspace-page-heading"><h2>{title.label}</h2><p>{title.description}</p></header>
         {section === "home" && <>
           <div className="grid gap-3 lg:grid-cols-2">
-            <HorizonObservatory asset={cfg.label} ticker={market?.ticker} forecast={f} preview={preview || manualYes !== null} current={current} />
+            <HorizonObservatory asset={cfg.label} ticker={market?.ticker} forecast={f} preview={preview || manualYes !== null} current={current} blocker={blocker} />
             <div className="grid gap-3 content-start">{decision}{telemetry}<WorkerHeartbeat /><HistoricalCoveragePanel compact /></div>
           </div>
           <ContractsTable markets={markets} forecasts={canonicalForecasts} now={now} onSelect={chooseAsset} selected={asset} />
@@ -224,7 +228,7 @@ export function ResearchDesk({ section }: { section: Exclude<Workspace, "methodo
           <p className="text-xs text-muted-foreground">Gold, silver and WTI are observational only. Continuous order-book depth is not available from this view.</p>
         </>}
         {section === "prediction-engine" && <>
-          <HorizonObservatory asset={cfg.label} ticker={market?.ticker} forecast={f} preview={preview || manualYes !== null} current={current} />
+          <HorizonObservatory asset={cfg.label} ticker={market?.ticker} forecast={f} preview={preview || manualYes !== null} current={current} blocker={blocker} />
           {decision}
           <IndicatorsCard asset={cfg} spot={spots[asset]} market={market} f={f} />
           <section className="desk-card text-sm"><h3 className="desk-label">Decision evidence</h3><dl className="mt-3 grid gap-2 sm:grid-cols-2">
