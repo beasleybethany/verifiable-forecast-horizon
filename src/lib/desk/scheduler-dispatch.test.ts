@@ -46,7 +46,7 @@ describe("independent scheduler dispatch", () => {
     expect(request).toHaveBeenCalledWith(workerUrl, expect.objectContaining({
       method: "POST",
       headers: { Authorization: "Bearer synthetic-test-secret", Accept: "application/json" },
-      redirect: "error",
+      redirect: "manual",
     }));
   });
 
@@ -59,10 +59,34 @@ describe("independent scheduler dispatch", () => {
     expect(request).not.toHaveBeenCalled();
   });
 
-  it.each([207, 401, 500, 302])("rejects non-success HTTP %s", async (http) => {
+  it.each([207, 401, 500])("rejects non-success HTTP %s", async (http) => {
     const request = vi.fn<typeof fetch>().mockResolvedValue(reply("partial", http));
     await expect(dispatchScheduledWorker(env, request)).rejects.toThrow(`Scheduled worker returned HTTP ${http}`);
     expect(request).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the native Workers fetch bound to its global receiver", async () => {
+    const runtimeFetch = vi.fn(function (this: unknown) {
+      if (this !== globalThis) throw new TypeError("Illegal invocation");
+      return Promise.resolve(reply("ok"));
+    });
+    vi.stubGlobal("fetch", runtimeFetch);
+    try {
+      await expect(dispatchScheduledWorker(env)).resolves.toBeUndefined();
+      expect(runtimeFetch).toHaveBeenCalledTimes(1);
+    } finally { vi.unstubAllGlobals(); }
+  });
+  it("does not forward the credential through redirects", async () => {
+    const request = vi.fn<typeof fetch>().mockResolvedValue(new Response(null, {
+      status: 302, headers: { Location: "https://different.example" },
+    }));
+    await expect(dispatchScheduledWorker(env, request)).rejects.toThrow(/^Scheduled worker redirect refused$/);
+    expect(request).toHaveBeenCalledTimes(1);
+  });
+
+  it("reports a timeout separately from a network error", async () => {
+    const request = vi.fn<typeof fetch>().mockRejectedValue(new DOMException("internal detail", "AbortError"));
+    await expect(dispatchScheduledWorker(env, request)).rejects.toThrow(/^Scheduled worker timed out$/);
   });
 
   it("distinguishes a busy lease from completion", async () => {
@@ -76,7 +100,7 @@ describe("independent scheduler dispatch", () => {
 
   it("does not reveal transport error details or retry", async () => {
     const request = vi.fn<typeof fetch>().mockRejectedValue(new Error("private details"));
-    await expect(dispatchScheduledWorker(env, request)).rejects.toThrow(/^Scheduled worker request failed$/);
+    await expect(dispatchScheduledWorker(env, request)).rejects.toThrow(/^Scheduled worker transport failed$/);
     expect(request).toHaveBeenCalledTimes(1);
   });
 });
