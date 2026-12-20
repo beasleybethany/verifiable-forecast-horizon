@@ -3,7 +3,7 @@ import { z } from "zod";
 import { getAsset } from "./desk/assets";
 import type { Candle, DeskState } from "./desk/types";
 import { NO_GUARDS, type Guards } from "./desk/forecast";
-import { checkKalshiAuth } from "./kalshi.server";
+import { checkKalshiAuth, kalshiPublicCooldownMs } from "./kalshi.server";
 import { krakenBars } from "./spot.server";
 import { closedCandles, hasFreshLookback } from "./desk/candle-integrity";
 import { loadMarkets } from "./desk/markets.server";
@@ -23,7 +23,7 @@ export const getDeskState = createServerFn({ method: "GET" }).handler(async (): 
     errors.push("Research storage unavailable");
   }
   for (const m of loaded.views) guards[m.asset] ??= NO_GUARDS;
-  return { type: "state", serverNow: Date.now(), kalshiAuth, signedRequests: loaded.signed, markets: loaded.views, guards, errors, latencyMs: Date.now() - t0, checkpointsWritten: 0, settlementsWritten: 0 };
+  return { type: "state", serverNow: Date.now(), kalshiAuth, signedRequests: loaded.signed, markets: loaded.views, guards, errors, marketCooldownMs: kalshiPublicCooldownMs(), latencyMs: Date.now() - t0, checkpointsWritten: 0, settlementsWritten: 0 };
 });
 
 export const getCandles = createServerFn({ method: "GET" })

@@ -161,7 +161,8 @@ export function ResearchDesk({ section }: { section: Exclude<Workspace, "methodo
   const title = WORKSPACES.find(item => item.id === section)!;
   const quoteFresh = market != null && hasFreshMarketQuote(market.fetchedAt, now);
   const current = stream.status === "healthy" && market != null && market.mappingVerified && quoteFresh && f.quality !== "LOW" && !preview && manualYes === null;
-  const blocker = estimateBlocker({ preview: preview || manualYes !== null, stream: stream.status,
+  const quoteCooldown = stream.state && (stream.state.marketCooldownMs ?? 0) > 0;
+  const blocker = quoteCooldown ? "Kalshi is limiting quote requests. Horizon will retry after the cooldown." : estimateBlocker({ preview: preview || manualYes !== null, stream: stream.status,
     hasMarket: market != null, mappingVerified: market?.mappingVerified === true, quoteFresh, current, reason: f.reason });
   const experience = <ExperiencePanel preferences={preferences} onChange={changePreferences} summary={researchSummary(asset, current ? f.pYes : null, f.modelValidated)} />;
   const telemetry = <TelemetryGrid asset={cfg} spot={spots[asset]} market={market} now={now} />;

@@ -14,7 +14,7 @@ vi.mock("@tanstack/react-start", () => ({
     return builder;
   },
 }));
-vi.mock("./kalshi.server", () => ({ checkKalshiAuth: vi.fn().mockResolvedValue("not_configured") }));
+vi.mock("./kalshi.server", () => ({ checkKalshiAuth: vi.fn().mockResolvedValue("not_configured"), kalshiPublicCooldownMs: vi.fn().mockReturnValue(0) }));
 vi.mock("./desk/markets.server", () => ({ loadMarkets: vi.fn().mockResolvedValue({ views: [{ asset: "BTC" }], signed: false }) }));
 vi.mock("./desk/guards.server", () => ({ loadGuards: vi.fn() }));
 vi.mock("@/integrations/supabase/client.server", () => ({ supabaseAdmin: {} }));

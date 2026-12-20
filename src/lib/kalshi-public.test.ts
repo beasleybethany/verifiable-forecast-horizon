@@ -46,12 +46,15 @@ describe("public Kalshi transport", () => {
     vi.setSystemTime(1_800_000_000_000);
     const mock=vi.fn().mockResolvedValueOnce(new Response("",{status:429,headers:{"Retry-After":"120"}}));
     vi.stubGlobal("fetch",mock);
-    const {kalshiGet}=await import("./kalshi.server");
+    const {kalshiGet,kalshiPublicCooldownMs}=await import("./kalshi.server");
     await expect(kalshiGet("/markets")).rejects.toMatchObject({status:429});
+    expect(kalshiPublicCooldownMs()).toBe(120_000);
     vi.advanceTimersByTime(119_999);
+    expect(kalshiPublicCooldownMs()).toBe(1);
     await expect(kalshiGet("/markets?series_ticker=TEST")).rejects.toMatchObject({status:429});
     expect(mock).toHaveBeenCalledTimes(1);
     vi.advanceTimersByTime(2);
+    expect(kalshiPublicCooldownMs()).toBe(0);
     mock.mockResolvedValueOnce(new Response(JSON.stringify({markets:[]}),{status:200}));
     await expect(kalshiGet("/markets")).resolves.toMatchObject({signed:false});
     expect(mock).toHaveBeenCalledTimes(2);

@@ -36,6 +36,7 @@ export interface DeskState {
   markets: MarketView[];
   guards: Record<string, Guards>;
   errors: string[];
+  marketCooldownMs?: number;
   latencyMs: number;
   checkpointsWritten: number;
   settlementsWritten: number;

@@ -5,6 +5,13 @@ import type { DeskState } from "@/lib/desk/types";
 export type StreamStatus = "connecting" | "healthy" | "stale";
 const POLL_MS = 2000;
 const STALE_MS = 4000;
+const MAX_TIMER_MS = 2_147_483_647;
+
+export function marketPollDelay(cooldownMs: number | undefined): number {
+  return typeof cooldownMs === "number" && Number.isFinite(cooldownMs) && cooldownMs > 0
+    ? Math.min(MAX_TIMER_MS, Math.max(POLL_MS, Math.ceil(cooldownMs) + 250))
+    : POLL_MS;
+}
 
 /**
  * Backend heartbeat: polls the server snapshot (live Kalshi data, signed with the account key).
@@ -34,7 +41,7 @@ export function useBackendStream() {
         setLastError(null);
         retryRef.current = 0;
         setRetry(0);
-        timer = setTimeout(tick, POLL_MS);
+        timer = setTimeout(tick, marketPollDelay(s.marketCooldownMs));
       } catch (e) {
         if (cancelled) return;
         setLastError((e as Error).message);
