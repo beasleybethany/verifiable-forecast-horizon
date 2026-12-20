@@ -94,6 +94,8 @@ export function summarize(rows: RecordRow[], asOf = Date.now()) {
     paper,
     trades,
     tradeWins,
+    tradeLosses: tradeRows.filter(r => r.net_pnl! < 0).length,
+    tradeBreakEven: tradeRows.filter(r => r.net_pnl === 0).length,
     tradeWinRate: trades ? tradeWins / trades : null,
   };
 }
@@ -163,7 +165,8 @@ export function TrackRecord({ rows, asset, onlyAsset, onOnlyAsset, onClear, clea
           {!clearedAt && <div className="flex justify-between"><dt className="text-muted-foreground">Complete closed windows</dt><dd>{s.coverage.completeClosedWindows}/{s.coverage.closedWindows}</dd></div>}
           {!clearedAt && <div className="flex justify-between"><dt className="text-muted-foreground">Absent slots in recorded closed windows</dt><dd>{s.coverage.absentClosedSlots}</dd></div>}
           <div className="flex justify-between"><dt className="text-muted-foreground">Paper trade win rate</dt><dd>{s.tradeWinRate == null ? "—" : `${(s.tradeWinRate * 100).toFixed(1)}%`} <span className="text-xs text-muted-foreground">({s.tradeWins}/{s.trades})</span></dd></div>
-          <div className="flex justify-between"><dt className="text-muted-foreground">Paper trades</dt><dd>{s.trades}</dd></div>
+          <div className="flex justify-between"><dt className="text-muted-foreground">Settled paper trades</dt><dd>{s.trades}</dd></div>
+          {s.trades > 0 && <div className="flex justify-between"><dt className="text-muted-foreground">Wins / losses / even</dt><dd>{s.tradeWins} / {s.tradeLosses} / {s.tradeBreakEven}</dd></div>}
           <div className="flex justify-between">
             <dt className="text-muted-foreground">Paper PnL</dt>
             <dd className={s.paper > 0 ? "text-up" : s.paper < 0 ? "text-dn" : ""}>{s.trades === 0 ? "—" : `${s.paper >= 0 ? "+" : "−"}${Math.abs(s.paper * 100).toFixed(1)}¢ · ${s.paper >= 0 ? "+" : "−"}${Math.abs(s.paper).toFixed(2)}`}</dd>
