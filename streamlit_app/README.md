@@ -11,7 +11,20 @@ python -m pip install -r streamlit_app/requirements.txt
 python -m streamlit run streamlit_app/app.py
 ```
 
-The app reads public market data on demand when **Refresh public data** is pressed. It is not a continuous service and does not run a worker in the background.
+Select **Refresh public data** for one snapshot or enable optional 30-second updates for the sidebar scope. Overview, Research Desk and Data Quality recalculate freshness and timing each second while connected. The 4-second critical quote limit still applies between requests. Slow requests can delay the next render. A new contract must be observed before the next countdown starts. The timer cannot validate a forecast or collect evidence after the session closes.
+
+## Target behavior and acceptance criteria
+
+These are release requirements. The current Python screen covers only part of them.
+
+- Keep a single independent, mobile-friendly research desk with Central time, compact dark panels, accessible charts and clear loading, unavailable, stale and error states. Maintain the local desktop path alongside the independent web deployment.
+- Follow active 15-minute BTC, ETH, SOL, XRP and DOGE contracts. Verify exact ticker, strike precision, expiry, YES direction, approved settlement rule, benchmark and tie handling. Keep commodities disabled pending verified support.
+- Show timestamped exchange and order-book evidence, feed age, disagreement, liquidity, spread and costs. Distinguish Coinbase/Kraken/Bitstamp spot observations and auxiliary feeds from the official settlement reference. Require 61 valid consecutive closed one-minute candles and reject stale training inputs.
+- Show UP, DOWN or NO SIGNAL with calibrated YES/NO probability, uncertainty, model version, net edge and plain-language reasons. Preserve all existing gates including 3:00–5:30 remaining, at least 6.5 percentage points after costs and the kill switch. Never infer permission from the clock.
+- A separate authenticated worker must capture elapsed minutes 3, 6, 9 and 12. Track 13 and 14 separately. Log scheduled and actual times, latency, source evidence, estimates and reasons. Record missed checkpoints honestly. Use bounded retries, cooldowns, deduplication, gap repair and independent stage health.
+- Keep immutable research history, an isolated paper journal, official settlement reconciliation and reproducible walk-forward comparisons against a baseline. Report sample counts, calibration, Brier score, log loss, drift and realistic costs. No invented predictions, performance or fills. Keep real and demo execution disabled.
+- Cover command center, live markets, prediction engine, minute analysis, track record, research lab, paper expected value, evidence archive, system health, evidence-grounded research assistant, private alerts, methodology, settings and owner administration. Keep administrative data and credentials server-side. Verify private phone notifications independently.
+- Require green repository checks and desktop/mobile smoke tests. Verify scheduled collection with the browser closed, settlement and model validation before calling signals ready. Keep the existing deployment available for rollback.
 
 ## Pages
 

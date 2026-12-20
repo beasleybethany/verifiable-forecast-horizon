@@ -2,11 +2,12 @@ from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
-from time import time
+from time import monotonic, time
 from zoneinfo import ZoneInfo
 
 import streamlit as st
 
+from core import refresh_due, window_clock, is_current_15m_market
 from core import ASSETS, assess_spot_snapshot, fresh_contiguous_lookback, no_signal_reasons, parse_utc, verified_yes_direction
 from market_data import fetch_asset_evidence
 
@@ -36,6 +37,8 @@ def assess(evidence, now):
     candles_ok, candles_note = fresh_contiguous_lookback(bars, now)
     market = evidence.get("market")
     asset_id = evidence.get("asset_id", "")
+    if market and not is_current_15m_market(market, ASSETS.get(asset_id, {}).get("series", ""), now):
+        market = None
     mapping, mapping_note = verified_yes_direction(market, ASSETS.get(asset_id, {}).get("series", "")) if market else (None, "No current market record")
     try:
         strike = float(market.get("floor_strike")) if market and market.get("floor_strike") not in (None, "") else None
@@ -93,7 +96,8 @@ def market_summary_row(asset_id, evidence, now):
         "Candles": "Pass" if check["candles_ok"] else "Fail",
         "Rules": "Template match" if check["mapping"] else "Unverified",
         "Contract": market.get("ticker", "Unavailable") if market else "Unavailable",
-        "Time left": f"{max(0, check['remaining']):.0f}s" if check["remaining"] is not None else "Unavailable",
+        "Time left": window_clock(check["remaining"])[0],
+        "Timing only": window_clock(check["remaining"])[1],
         "Observed": time_label(evidence.get("observed_at")),
     }
 
@@ -105,11 +109,16 @@ def render_market(evidence, check):
         if evidence.get("market_error"):
             st.caption(evidence["market_error"])
         return
+    clock, phase = window_clock(check["remaining"])
+    if phase in {"Expired", "Unavailable"}:
+        st.warning(f"{phase} · Refresh to check for a new contract. NO SIGNAL")
+        return
     st.write(f"**{market.get('title') or market.get('ticker')}**")
     st.caption(f"Ticker: {market.get('ticker')} · YES mapping: {check['mapping'] or 'Unverified'} · {check['mapping_note']}")
     left, middle, right = st.columns(3)
     left.metric("Reference strike", f"USD {check['strike']:,.6f}" if check["strike"] else "Unverified")
-    middle.metric("Time left", f"{max(0, check['remaining']):.0f}s" if check["remaining"] is not None else "Unknown")
+    middle.metric("Time left", clock)
+    st.caption(f"{phase} · Timing only. All signal checks still apply.")
     right.metric("Closes", time_label(parse_utc(market.get("close_time"))))
     st.caption("Kalshi prices below are public REST snapshots. Their quote age is not verified for signal use.")
     st.write(
@@ -172,9 +181,15 @@ page = st.sidebar.radio("Workspace", PAGES, label_visibility="collapsed")
 scope = st.sidebar.selectbox("Refresh scope", ["All five", *ASSETS.keys()])
 asset_ids = list(ASSETS) if scope == "All five" else [scope]
 st.sidebar.markdown("**Mode: Research only**")
-st.sidebar.caption("Refresh is on demand. This page is not a background data collector.")
+active = page in {"Overview", "Research Desk", "Data Quality"}
+auto = st.sidebar.toggle("Auto-refresh every 30 seconds", value=False)
+st.sidebar.caption("Updates the selected scope on Overview, Research Desk and Data Quality while open. Quotes can go stale between updates.")
+manual = st.sidebar.button("Refresh public data", type="primary")
+st.sidebar.caption("GOLD, SILVER, and OIL remain disabled pending verified rules and feeds.")
 
-if st.sidebar.button("Refresh public data", type="primary"):
+
+def refresh_snapshots():
+    st.session_state["last_attempt"] = monotonic()
     with st.spinner("Reading public market evidence…"):
         with ThreadPoolExecutor(max_workers=2) as pool:
             futures = {asset_id: pool.submit(safe_fetch, asset_id) for asset_id in asset_ids}
@@ -188,149 +203,158 @@ if st.sidebar.button("Refresh public data", type="primary"):
         "assets": ", ".join(asset_ids),
     })
     st.session_state["refresh_log"] = log[-20:]
-    st.rerun()
 
-st.sidebar.caption("GOLD, SILVER, and OIL remain disabled until their contract rules and reliable feeds are verified.")
 
-evidence_by_asset = st.session_state.get("evidence_by_asset", {})
-available_assets = [asset_id for asset_id in ASSETS if asset_id in evidence_by_asset]
-now = time()
+if manual:
+    refresh_snapshots()
 
-if page == "Overview":
-    st.subheader("Research overview")
-    st.write("Only evidence captured in this browser session appears here. A missing or stale check keeps the result at NO SIGNAL.")
-    if not available_assets:
-        st.info("No market snapshot yet. Choose one asset or all five in the sidebar, then select **Refresh public data**.")
-    else:
-        summaries = [market_summary_row(asset_id, evidence_by_asset[asset_id], now) for asset_id in available_assets]
-        checks = {asset_id: assess(evidence_by_asset[asset_id], now) for asset_id in available_assets}
-        col1, col2, col3 = st.columns(3)
-        col1.metric("Assets with snapshots", f"{len(available_assets)} / 5")
-        col2.metric("Validated models", "0 connected")
-        col3.metric("Research signals", "NO SIGNAL")
-        st.dataframe(summaries, width="stretch", hide_index=True)
-        stale_count = sum(not checks[asset_id]["spot"]["eligible"] or not checks[asset_id]["candles_ok"] for asset_id in available_assets)
-        if stale_count:
-            st.warning(f"{stale_count} asset snapshot(s) have at least one stale, missing, or disagreeing feed check.")
-        st.caption("A passing feed or contract check alone never creates a forecast or trading signal.")
 
-elif page == "Research Desk":
-    st.subheader("Research desk")
-    asset_id = st.selectbox("Asset", list(ASSETS), index=list(ASSETS).index(scope) if scope in ASSETS else 0)
-    evidence = evidence_by_asset.get(asset_id)
-    if not evidence:
-        st.info(f"No {asset_id} snapshot yet. Select **{asset_id}** in the sidebar and refresh.")
-    else:
-        check = assess(evidence, now)
-        captured_at = evidence.get("observed_at")
-        age = max(0, now - captured_at) if captured_at is not None else None
-        st.caption(f"Snapshot: {time_label(captured_at)} · Snapshot age: {age:.1f}s" if age is not None else "Snapshot time unavailable")
-        render_gate_summary(evidence, check)
-        render_market(evidence, check)
-        st.subheader("Spot observations")
-        render_feed_table(evidence, check, now)
+@st.fragment(run_every=1 if active else None)
+def render_page():
+    if refresh_due(active and auto, st.session_state.get("last_attempt"), monotonic()):
+        refresh_snapshots()
+    evidence_by_asset = st.session_state.get("evidence_by_asset", {})
+    available_assets = [asset_id for asset_id in ASSETS if asset_id in evidence_by_asset]
+    now = time()
 
-elif page == "Data Quality":
-    st.subheader("Data quality")
-    st.write("Freshness is recalculated when this page reruns. Feed event time and request time are checked separately.")
-    if not available_assets:
-        st.info("Refresh public data to inspect feed and candle quality.")
-    else:
-        for asset_id in available_assets:
-            evidence = evidence_by_asset[asset_id]
+    if page == "Overview":
+        st.subheader("Research overview")
+        st.write("Only evidence captured in this browser session appears here. A missing or stale check keeps the result at NO SIGNAL.")
+        if not available_assets:
+            st.info("No market snapshot yet. Choose one asset or all five in the sidebar, then select **Refresh public data**.")
+        else:
+            summaries = [market_summary_row(asset_id, evidence_by_asset[asset_id], now) for asset_id in available_assets]
+            checks = {asset_id: assess(evidence_by_asset[asset_id], now) for asset_id in available_assets}
+            col1, col2, col3 = st.columns(3)
+            col1.metric("Assets with snapshots", f"{len(available_assets)} / 5")
+            col2.metric("Validated models", "0 connected")
+            col3.metric("Research signals", "NO SIGNAL")
+            st.dataframe(summaries, width="stretch", hide_index=True)
+            stale_count = sum(not checks[asset_id]["spot"]["eligible"] or not checks[asset_id]["candles_ok"] for asset_id in available_assets)
+            if stale_count:
+                st.warning(f"{stale_count} asset snapshot(s) have at least one stale, missing, or disagreeing feed check.")
+            st.caption("A passing feed or contract check alone never creates a forecast or trading signal.")
+
+    elif page == "Research Desk":
+        st.subheader("Research desk")
+        asset_id = st.selectbox("Asset", list(ASSETS), index=list(ASSETS).index(scope) if scope in ASSETS else 0)
+        evidence = evidence_by_asset.get(asset_id)
+        if not evidence:
+            st.info(f"No {asset_id} snapshot yet. Select **{asset_id}** in the sidebar and refresh.")
+        else:
             check = assess(evidence, now)
-            with st.expander(f"{asset_id} · {'all critical checks pass' if check['spot']['eligible'] and check['candles_ok'] else 'review required'}", expanded=(len(available_assets) == 1)):
-                st.write(f"**Spot:** {len(check['spot']['fresh_quotes'])}/3 currently fresh · cross-feed spread: {check['spot']['spread_pct']:.3f}%" if check["spot"]["spread_pct"] is not None else f"**Spot:** {len(check['spot']['fresh_quotes'])}/3 currently fresh · spread unavailable")
-                st.write(f"**Candles:** {check['candles_note']}")
-                st.write(f"**Rule template:** {check['mapping'] or 'unverified'} · {check['mapping_note']}")
-                st.caption("Rule-template matching is not a stored approved-rules hash check. Kalshi public REST quote freshness is not verified.")
-                if evidence.get("candle_error"):
-                    st.caption(evidence["candle_error"])
-                render_feed_table(evidence, check, now)
+            captured_at = evidence.get("observed_at")
+            age = max(0, now - captured_at) if captured_at is not None else None
+            st.caption(f"Snapshot: {time_label(captured_at)} · Snapshot age: {age:.1f}s" if age is not None else "Snapshot time unavailable")
+            render_gate_summary(evidence, check)
+            render_market(evidence, check)
+            st.subheader("Spot observations")
+            render_feed_table(evidence, check, now)
 
-elif page == "Model & Signals":
-    st.subheader("Model and signal gates")
-    st.error("Signal calculation is disabled.")
-    st.write("The Python page does not have the repository's walk-forward validated model, verified Kalshi fees, or an official settlement grader connected.")
-    gates = [
-        ("Supported asset", "BTC, ETH, SOL, XRP, DOGE only"),
-        ("Action window", "3:00–5:30 remaining"),
-        ("Minimum net edge", "6.5 percentage points after costs"),
-        ("Spot event freshness", "Critical feeds no older than 4 seconds"),
-        ("Closed candle age", "Under 120 seconds, with a contiguous 61-bar lookback"),
-        ("Contract rules", "Known template match; approved rules-hash registry not connected"),
-        ("Validated model", "Not connected"),
-        ("Fee verification", "Not connected"),
-        ("Settled-outcome grading", "Not connected"),
-        ("Signal status", "NO SIGNAL"),
-    ]
-    st.dataframe([{"Gate": name, "Current requirement/status": value} for name, value in gates], width="stretch", hide_index=True)
-    st.caption("These are the project's configured research gates, not evidence that the missing model or settlement checks have passed.")
+    elif page == "Data Quality":
+        st.subheader("Data quality")
+        st.write("Freshness is recalculated when this page reruns. Feed event time and request time are checked separately.")
+        if not available_assets:
+            st.info("Refresh public data to inspect feed and candle quality.")
+        else:
+            for asset_id in available_assets:
+                evidence = evidence_by_asset[asset_id]
+                check = assess(evidence, now)
+                with st.expander(f"{asset_id} · {'spot and candle checks pass' if check['spot']['eligible'] and check['candles_ok'] else 'review required'}", expanded=(len(available_assets) == 1)):
+                    st.write(f"**Spot:** {len(check['spot']['fresh_quotes'])}/3 currently fresh · cross-feed spread: {check['spot']['spread_pct']:.3f}%" if check["spot"]["spread_pct"] is not None else f"**Spot:** {len(check['spot']['fresh_quotes'])}/3 currently fresh · spread unavailable")
+                    st.write(f"**Candles:** {check['candles_note']}")
+                    st.write(f"**Rule template:** {check['mapping'] or 'unverified'} · {check['mapping_note']}")
+                    st.caption("Rule-template matching is not a stored approved-rules hash check. Kalshi public REST quote freshness is not verified.")
+                    if evidence.get("candle_error"):
+                        st.caption(evidence["candle_error"])
+                    render_feed_table(evidence, check, now)
 
-elif page == "Live Readiness":
-    st.subheader("Live trading readiness")
-    st.error("LIVE EXECUTION: DISABLED BY PROJECT POLICY")
-    st.write("This research app cannot submit or cancel orders. These gates document the evidence required before any live-trading designation; they do not enable execution.")
-    readiness = [
-        ("Venue adapter and contract mapping", "NOT VERIFIED"),
-        ("Exact exchange semantics", "NOT VERIFIED"),
-        ("Authentication and credential security", "NOT VERIFIED"),
-        ("Reconnect and recovery behavior", "NOT VERIFIED"),
-        ("Rate-limit handling", "NOT VERIFIED"),
-        ("Full order-book reconstruction and sequence continuity", "NOT VERIFIED"),
-        ("Settlement reconciliation", "NOT VERIFIED"),
-        ("Independent risk controls", "NOT VERIFIED"),
-        ("End-to-end paper-trading evidence", "NOT VERIFIED"),
-        ("Independent out-of-sample model evidence", "NOT VERIFIED"),
-    ]
-    st.dataframe(
-        [{"Readiness gate": name, "Status": status} for name, status in readiness],
-        width="stretch",
-        hide_index=True,
-    )
-    st.warning("RESEARCH EDGE: UNPROVEN")
-    st.caption("Statuses are copied from LIVE_READINESS_GATES.md. They are documentation, not live telemetry or evidence of a completed review.")
+    elif page == "Model & Signals":
+        st.subheader("Model and signal gates")
+        st.error("Signal calculation is disabled.")
+        st.write("The Python page does not have the repository's walk-forward validated model, verified Kalshi fees, or an official settlement grader connected.")
+        gates = [
+            ("Supported asset", "BTC, ETH, SOL, XRP, DOGE only"),
+            ("Action window", "3:00–5:30 remaining"),
+            ("Minimum net edge", "6.5 percentage points after costs"),
+            ("Spot event freshness", "Critical feeds no older than 4 seconds"),
+            ("Closed candle age", "Under 120 seconds, with a contiguous 61-bar lookback"),
+            ("Contract rules", "Known template match; approved rules-hash registry not connected"),
+            ("Validated model", "Not connected"),
+            ("Fee verification", "Not connected"),
+            ("Settled-outcome grading", "Not connected"),
+            ("Signal status", "NO SIGNAL"),
+        ]
+        st.dataframe([{"Gate": name, "Current requirement/status": value} for name, value in gates], width="stretch", hide_index=True)
+        st.caption("These are the project's configured research gates, not evidence that the missing model or settlement checks have passed.")
 
-elif page == "History":
-    st.subheader("Snapshot history")
-    log = st.session_state.get("refresh_log", [])
-    if not log:
-        st.info("No refreshes have been recorded in this browser session.")
-    else:
-        rows = [{
-            "Refresh time": time_label(item["time"]),
-            "Assets requested": item["assets"],
-        } for item in reversed(log)]
-        st.dataframe(rows, width="stretch", hide_index=True)
-    st.warning("This short refresh list is temporary browser-session state. It is not a prediction journal or permanent audit record.")
-    st.write("No forecast outcomes are recorded here, so no accuracy or profit figures are shown.")
+    elif page == "Live Readiness":
+        st.subheader("Live trading readiness")
+        st.error("LIVE EXECUTION: DISABLED BY PROJECT POLICY")
+        st.write("This research app cannot submit or cancel orders. These gates document the evidence required before any live-trading designation; they do not enable execution.")
+        readiness = [
+            ("Venue adapter and contract mapping", "NOT VERIFIED"),
+            ("Exact exchange semantics", "NOT VERIFIED"),
+            ("Authentication and credential security", "NOT VERIFIED"),
+            ("Reconnect and recovery behavior", "NOT VERIFIED"),
+            ("Rate-limit handling", "NOT VERIFIED"),
+            ("Full order-book reconstruction and sequence continuity", "NOT VERIFIED"),
+            ("Settlement reconciliation", "NOT VERIFIED"),
+            ("Independent risk controls", "NOT VERIFIED"),
+            ("End-to-end paper-trading evidence", "NOT VERIFIED"),
+            ("Independent out-of-sample model evidence", "NOT VERIFIED"),
+        ]
+        st.dataframe(
+            [{"Readiness gate": name, "Status": status} for name, status in readiness],
+            width="stretch",
+            hide_index=True,
+        )
+        st.warning("RESEARCH EDGE: UNPROVEN")
+        st.caption("Statuses are copied from LIVE_READINESS_GATES.md. They are documentation, not live telemetry or evidence of a completed review.")
 
-elif page == "Reliability":
-    st.subheader("Worker and service status")
-    st.warning("No independent worker is connected to this Streamlit page.")
-    st.write("Snapshots are collected only after you press **Refresh public data**. Closing the page stops this page's collection.")
-    st.write("The repository's existing managed worker, database health, checkpoint records, error logs, and settlement table are not wired into the Streamlit app.")
-    if available_assets:
-        st.write(f"Latest session refresh: {time_label(max(e['observed_at'] for e in evidence_by_asset.values() if e.get('observed_at')))}")
-    else:
-        st.write("Latest session refresh: none")
+    elif page == "History":
+        st.subheader("Snapshot history")
+        log = st.session_state.get("refresh_log", [])
+        if not log:
+            st.info("No refreshes have been recorded in this browser session.")
+        else:
+            rows = [{
+                "Refresh time": time_label(item["time"]),
+                "Assets requested": item["assets"],
+            } for item in reversed(log)]
+            st.dataframe(rows, width="stretch", hide_index=True)
+        st.warning("This short refresh list is temporary browser-session state. It is not a prediction journal or permanent audit record.")
+        st.write("No forecast outcomes are recorded here, so no accuracy or profit figures are shown.")
 
-elif page == "Safeguards":
-    st.subheader("Safety and scope")
-    st.success("Research-only page · no orders can be submitted from this app.")
-    items = [
-        ("Exchange credentials", "Not used"),
-        ("Portfolio and balance reads", "Not used"),
-        ("Order submission or cancellation", "Not implemented"),
-        ("Live execution", "Disabled"),
-        ("Paper-order simulation", "Not implemented"),
-        ("Database writes", "Not used"),
-        ("Market data", "Public GET snapshots only"),
-        ("Missing or stale evidence", "Shown as unavailable; signal remains NO SIGNAL"),
-        ("Commodities", "Disabled pending verified rules and reliable feeds"),
-    ]
-    st.dataframe([{"Control": name, "Status": status} for name, status in items], width="stretch", hide_index=True)
-    st.caption("No Kalshi API key or private signing key is read by this app.")
+    elif page == "Reliability":
+        st.subheader("Worker and service status")
+        st.warning("No independent worker is connected to this Streamlit page.")
+        st.write("Session updates stop when you close this page. Auto-refresh runs only on Overview, Research Desk and Data Quality.")
+        st.write("The repository's existing managed worker, database health, checkpoint records, error logs, and settlement table are not wired into the Streamlit app.")
+        if available_assets:
+            st.write(f"Latest session refresh: {time_label(max(e['observed_at'] for e in evidence_by_asset.values() if e.get('observed_at')))}")
+        else:
+            st.write("Latest session refresh: none")
 
-st.divider()
-st.caption("Streamlit migration is in progress. This is a functional, read-only research shell; the existing production app is unchanged.")
+    elif page == "Safeguards":
+        st.subheader("Safety and scope")
+        st.success("Research-only page · no orders can be submitted from this app.")
+        items = [
+            ("Exchange credentials", "Not used"),
+            ("Portfolio and balance reads", "Not used"),
+            ("Order submission or cancellation", "Not implemented"),
+            ("Live execution", "Disabled"),
+            ("Paper-order simulation", "Not implemented"),
+            ("Database writes", "Not used"),
+            ("Market data", "Public GET snapshots only"),
+            ("Missing or stale evidence", "Shown as unavailable; signal remains NO SIGNAL"),
+            ("Commodities", "Disabled pending verified rules and reliable feeds"),
+        ]
+        st.dataframe([{"Control": name, "Status": status} for name, status in items], width="stretch", hide_index=True)
+        st.caption("No Kalshi API key or private signing key is read by this app.")
+
+    st.divider()
+    st.caption("Streamlit migration is in progress. This is a functional, read-only research shell; the existing production app is unchanged.")
+
+
+render_page()
