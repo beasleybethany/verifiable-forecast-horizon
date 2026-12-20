@@ -42,6 +42,17 @@ describe("mobile research navigation", () => {
     expect(details.open).toBe(true);
 
     const mobileNav = screen.getByRole("navigation", { name: "Mobile research navigation" });
+    const forecast = within(mobileNav).getByRole("link", { name: "Forecast" });
+    expect(forecast.getAttribute("href")).toBe("/");
+    expect(forecast.getAttribute("aria-current")).toBe("page");
+    expect(within(mobileNav).getByRole("link", { name: "Practice" }).getAttribute("href")).toBe("/desk/paper-trading-ev");
+    expect(within(mobileNav).getByRole("link", { name: "Results" }).getAttribute("href")).toBe("/desk/track-record");
+    expect(within(mobileNav).getByRole("link", { name: "Forecast details" }).getAttribute("href")).toBe("/desk/prediction-engine");
+    const summary = details.querySelector("summary")!;
+    fireEvent.keyDown(summary, { key: "Escape" });
+    expect(details.open).toBe(false);
+    expect(document.activeElement).toBe(summary);
+    act(() => { details.open = true; });
     fireEvent.click(within(mobileNav).getByRole("link", { name: /^Minute Intelligence$/ }));
 
     await screen.findByText("Minute destination");
