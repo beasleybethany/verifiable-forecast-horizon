@@ -122,6 +122,11 @@ function assertPublicAvailable() {
   }
 }
 
+/** Expose just the remaining public-provider cooldown, never response headers or credentials. */
+export function kalshiPublicCooldownMs(now = Date.now()): number {
+  return publicBackoff?.status === 429 ? Math.max(0, publicBackoff.until - now) : 0;
+}
+
 function publicRetryDeadline(value: string | null, now: number): number {
   const raw = value?.trim() ?? "";
   const deadline = /^\d+$/.test(raw) ? now + Number(raw) * 1000 : raw ? Date.parse(raw) : NaN;
