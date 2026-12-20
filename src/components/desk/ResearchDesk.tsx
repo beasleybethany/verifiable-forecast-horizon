@@ -16,6 +16,7 @@ import { ValidationEvidencePanel } from "@/components/desk/ValidationEvidencePan
 import { HistoricalCoveragePanel } from "@/components/desk/HistoricalCoveragePanel";
 import { ExpandedCryptoCoverage } from "@/components/desk/ExpandedCryptoCoverage";
 import { LiveCalibrationPanel } from "@/components/desk/LiveCalibrationPanel";
+import { PracticeTrades } from "@/components/desk/PracticeTrades";
 import { OwnerResearchConsole } from "@/components/desk/OwnerResearchConsole";
 import { MinuteSignals } from "@/components/desk/MinuteSignals";
 import { DecisionBanner, IndicatorsCard, MarketSizingCard, TelemetryGrid } from "@/components/desk/Panels";
@@ -250,6 +251,7 @@ export function ResearchDesk({ section }: { section: Exclude<Workspace, "methodo
         </section><ValidationEvidencePanel asset={asset} /></>}
         {section === "paper-trading-ev" && <>
           <p className="desk-card text-sm">Hypothetical research inputs are separate from recorded positions. No orders, balances or funds are accessed.</p>
+          <PracticeTrades market={cfg.kind === "crypto" ? market : undefined} now={now} enabled={stream.status === "healthy" && !preview && manualYes === null} feeVerified={guards[asset]?.feeVerified === true} records={records.data ?? []} />
           {decision}{sizing}{history}
         </>}
         {section === "evidence-archive" && <section className="desk-card">
