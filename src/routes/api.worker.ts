@@ -10,7 +10,15 @@ export const Route = createFileRoute("/api/worker")({
 
         try {
           const { runDeskWorker } = await import("@/lib/desk/worker.server");
-          const result = await runDeskWorker("scheduled-http");
+          const mode = new URL(request.url).searchParams.get("mode");
+          if (mode !== null && mode !== "spot") {
+            return Response.json({ status: "invalid_mode" }, {
+              status: 400, headers: { "Cache-Control": "no-store" },
+            });
+          }
+          const result = mode === "spot"
+            ? await runDeskWorker("scheduled-http-spot", "spot")
+            : await runDeskWorker("scheduled-http");
           return Response.json(result, {
             status: result.status === "partial" ? 207 : 200,
             headers: { "Cache-Control": "no-store" },

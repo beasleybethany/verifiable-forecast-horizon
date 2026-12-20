@@ -17,3 +17,13 @@ Keep all trading paths disabled. Missing secrets, invalid origins, stale inputs,
 ## Rollback
 
 Remove the cron trigger and redeploy the Worker. Keep the application and original Lovable site unchanged. The D1 run log contains only timestamps, status codes, duration, and a short failure category.
+
+## Spot-only operation during Kalshi throttling
+
+Configure `COLLECTOR_MODE=spot` only after the authenticated
+`POST /api/worker?mode=spot` returns HTTP 200 with `scope: "spot"` and all
+five Coinbase assets have fresh stored candles. It collects exchange candles
+without calling Kalshi, grading settlements, training, running protection,
+or sending alerts. Spot receipts are not full-worker heartbeats. Do not
+clear any signal gates based on a spot receipt. An omitted mode retains the
+full worker. Unknown modes fail closed.

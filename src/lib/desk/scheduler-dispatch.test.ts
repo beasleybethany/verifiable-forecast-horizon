@@ -10,6 +10,22 @@ describe("independent scheduler dispatch", () => {
     expect(resolveWorkerUrl(env)).toBe(workerUrl);
   });
 
+  it("requires an explicit spot receipt and never falls back to the full route", async () => {
+    const spot = { ...env, COLLECTOR_MODE: "spot" };
+    const request = vi.fn<typeof fetch>().mockResolvedValueOnce(reply("ok")).mockResolvedValueOnce(
+      Response.json({ status: "ok", scope: "spot" }),
+    );
+    await expect(dispatchScheduledWorker(spot, request)).rejects.toThrow("did not confirm completion");
+    await expect(dispatchScheduledWorker(spot, request)).resolves.toBeUndefined();
+    expect(request.mock.calls.map(call=>call[0])).toEqual([workerUrl+"?mode=spot",workerUrl+"?mode=spot"]);
+  });
+
+  it("refuses a mistyped mode instead of calling the full worker", async () => {
+    const request=vi.fn<typeof fetch>();
+    await expect(dispatchScheduledWorker({...env,COLLECTOR_MODE:"spott"}, request)).rejects.toThrow("mode invalid");
+    expect(request).not.toHaveBeenCalled();
+  });
+
   it("requires an independent app origin", () => {
     expect(() => resolveWorkerUrl({ ...env, APP_ORIGIN: "" })).toThrow("Scheduler app origin unavailable");
   });
