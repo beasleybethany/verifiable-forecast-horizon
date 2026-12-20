@@ -23,7 +23,7 @@ const AUDIT_EVERY_MINUTES = 5;
 const TRAIN_EVERY_MINUTES = 5;
 
 /** Called only by the authenticated cron route; it may submit reducing-only exits for armed protection plans. */
-export async function runDeskWorker(trigger = "cron") {
+export async function runDeskWorker(trigger = "cron", scope: "full" | "spot" = "full") {
   const admin = await getAdmin();
   const startedAt = Date.now();
   const { data: ownerToken, error: leaseError } = await admin.rpc("acquire_worker_lease", {
@@ -43,6 +43,27 @@ export async function runDeskWorker(trigger = "cron") {
   };
 
   try {
+    if (scope === "spot") {
+      const task = await run("spot_ingest", async () => {
+        const { candles, health, checks } = await runIngest(admin, Date.now(), "spot");
+        await logChecks(admin, checks);
+        const evidence = { candles, health };
+        if (!health.healthy || hasFailedChecks(checks)) {
+          throw new WorkerStageFailure("Spot candle ingestion did not pass freshness and integrity checks", evidence);
+        }
+        return evidence;
+      });
+      return {
+        status: task.ok ? "ok" as const : "partial" as const,
+        scope: "spot" as const,
+        startedAt,
+        finishedAt: Date.now(),
+        tasks: results,
+        failedTasks: task.ok ? [] : [task.task],
+        alertsSkipped: true,
+        protectiveExitsSkipped: true,
+      };
+    }
     // Capture due marks first; slower backfill/audit work must never delay checkpoint writes.
     const context: { loaded: Awaited<ReturnType<typeof loadMarkets>> | null; guards: Awaited<ReturnType<typeof loadGuards>> } = { loaded: null, guards: {} };
     let marketLoadComplete = false;

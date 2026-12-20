@@ -18,7 +18,7 @@ const CRYPTO = ASSETS.filter((a) => a.kind === "crypto");
 
 type Bounds = { candles: Record<string, { min: string; max: string; n: number }>; windows: Record<string, { min: string; max: string; n: number }> };
 
-export async function runIngest(admin: Admin, now: number) {
+export async function runIngest(admin: Admin, now: number, scope: "full" | "spot" = "full") {
   const { data, error } = await admin.rpc("ingest_bounds").abortSignal(AbortSignal.timeout(8000));
   if (error) throw new Error(`ingest_bounds: ${error.message}`);
   const b = (data ?? { candles: {}, windows: {} }) as unknown as Bounds;
@@ -58,7 +58,7 @@ export async function runIngest(admin: Admin, now: number) {
       deferCoinbase = "Coinbase historical request deferred: cooldown state unavailable";
     }
   }
-  for (const a of CRYPTO) {
+  for (const a of scope === "full" ? CRYPTO : []) {
     const kw = b.windows[a.id];
     const wmax = kw ? Date.parse(kw.max) : null;
     const wmin = kw ? Date.parse(kw.min) : null;

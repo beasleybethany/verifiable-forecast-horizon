@@ -1,12 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { runIngest } from "./ingest.server";
-import { coinbaseRange } from "../spot.server";
+import { coinbaseRange, krakenBars } from "../spot.server";
 import { kalshiGet } from "../kalshi.server";
 import { logChecks, type Admin } from "./server/admin";
 import { ProviderHttpError, HISTORY_COOLDOWN_KEY } from "./history-cooldown";
 import { ASSETS } from "./assets";
 
-vi.mock("../spot.server", () => ({ coinbaseRange: vi.fn() }));
+vi.mock("../spot.server", () => ({ coinbaseRange: vi.fn(), krakenBars: vi.fn() }));
 vi.mock("../kalshi.server", () => ({ kalshiGet: vi.fn(), sha256Hex: vi.fn() }));
 vi.mock("./server/admin", () => ({ logChecks: vi.fn() }));
 const coins = ASSETS.filter(a => a.kind === "crypto");
@@ -70,6 +70,21 @@ describe("independent candle persistence",()=>{
     expect(result.candles).toBe(1);
     expect(result.health.healthy).toBe(false);
     expect(coinbaseRange).toHaveBeenCalledTimes(2);
+  });
+  it("collects all five spot assets without reading Kalshi or writing settlements",async()=>{
+    const now=Date.now();
+    const {admin,writes}=db(now);
+    vi.mocked(coinbaseRange).mockImplementation(async(_product,_start,end)=>candle(end));
+    vi.mocked(krakenBars).mockResolvedValue({bars:[],current:null,filled:0});
+    const result=await runIngest(admin,now,"spot");
+    expect(kalshiGet).not.toHaveBeenCalled();
+    expect(admin.from).not.toHaveBeenCalledWith("kalshi_windows");
+    expect(writes.mock.calls.length).toBeGreaterThanOrEqual(5);
+    expect(vi.mocked(coinbaseRange).mock.calls.map(([product])=>product)).toEqual(
+      expect.arrayContaining(coins.map(asset=>asset.coinbase)),
+    );
+    expect(result.health.healthy).toBe(true);
+    expect(result.health.data.map(row=>row.status)).toEqual(Array(5).fill("fresh"));
   });
   it("does not count a failed persistence as a successful candle job",async()=>{
     const now=Date.now();

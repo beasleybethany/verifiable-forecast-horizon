@@ -8,6 +8,7 @@ type D1Statement = {
 type D1RunDatabase = { prepare(sql: string): D1Statement };
 export type Env = {
   APP_ORIGIN?: string;
+  COLLECTOR_MODE?: string;
   FORECAST_CRON_SECRET?: string;
   RUNS?: D1RunDatabase;
 };
@@ -26,7 +27,11 @@ export function resolveWorkerUrl(env: Env): string {
     || parsed.pathname !== "/" || parsed.search || parsed.hash) {
     throw new Error("Scheduler app origin invalid");
   }
-  return new URL(WORKER_PATH, parsed).toString();
+  const mode = env.COLLECTOR_MODE?.trim() || "full";
+  if (mode !== "full" && mode !== "spot") throw new Error("Scheduler collector mode invalid");
+  const worker = new URL(WORKER_PATH, parsed);
+  if (mode === "spot") worker.searchParams.set("mode", "spot");
+  return worker.toString();
 }
 
 function requiredSecret(env: Env): string {
@@ -59,6 +64,10 @@ export async function dispatchScheduledWorker(env: Env, request: typeof fetch = 
   try {
     const body: unknown = await response.json();
     status = body && typeof body === "object" && "status" in body ? body.status : null;
+    if (env.COLLECTOR_MODE?.trim() === "spot" &&
+        (!body || typeof body !== "object" || !("scope" in body) || body.scope !== "spot")) {
+      status = null;
+    }
   } catch {
     throw new Error("Scheduled worker returned invalid JSON");
   }
@@ -70,7 +79,7 @@ function failureDetails(error: unknown): { httpStatus: number | null; code: stri
   const message = error instanceof Error ? error.message : "";
   const http = /returned HTTP (\d{3})$/.exec(message);
   if (http) return { httpStatus: Number(http[1]), code: `http_${http[1]}` };
-  if (message.includes("origin")) return { httpStatus: null, code: "configuration" };
+  if (message.includes("origin") || message.includes("collector mode")) return { httpStatus: null, code: "configuration" };
   if (message.includes("credential")) return { httpStatus: null, code: "configuration" };
   if (message.includes("lease busy")) return { httpStatus: null, code: "lease_busy" };
   if (message.includes("invalid JSON")) return { httpStatus: null, code: "invalid_response" };
@@ -114,7 +123,7 @@ async function healthResponse(env: Env): Promise<Response> {
       "SELECT finished_at, outcome, http_status, elapsed_ms, failure_code FROM worker_runs ORDER BY id DESC LIMIT 1",
     ).all();
     return Response.json(
-      { service: "horizon-observatory-scheduler", lastRun: result.results?.[0] ?? null },
+      { service: "horizon-observatory-scheduler", mode: env.COLLECTOR_MODE?.trim() || "full", lastRun: result.results?.[0] ?? null },
       { headers: { "cache-control": "no-store" } },
     );
   } catch {
