@@ -42,21 +42,34 @@ function requiredSecret(env: Env): string {
   return secret;
 }
 
-export async function dispatchScheduledWorker(env: Env, request: typeof fetch = fetch): Promise<void> {
+export async function dispatchScheduledWorker(env: Env, request: typeof fetch = globalThis.fetch.bind(globalThis)): Promise<void> {
   const url = resolveWorkerUrl(env);
   const secret = requiredSecret(env);
 
   // No redirects, automatic retries, query-string credentials or response-body logging.
   let response: Response;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 55_000);
   try {
     response = await request(url, {
       method: "POST",
       headers: { Authorization: `Bearer ${secret}`, Accept: "application/json" },
-      redirect: "error",
-      signal: AbortSignal.timeout(180_000),
+      // Inspect a redirect without ever following it or exposing its target.
+      redirect: "manual",
+      signal: controller.signal,
     });
-  } catch {
-    throw new Error("Scheduled worker request failed");
+  } catch (error) {
+    const name = error && typeof error === "object" && "name" in error ? error.name : "";
+    if (controller.signal.aborted || name === "AbortError" || name === "TimeoutError") {
+      throw new Error("Scheduled worker timed out");
+    }
+    throw new Error("Scheduled worker transport failed");
+  } finally {
+    clearTimeout(timer);
+  }
+  if (response.type === "opaqueredirect" || (response.status >= 300 && response.status < 400)) {
+    await response.body?.cancel().catch(() => {});
+    throw new Error("Scheduled worker redirect refused");
   }
   if (response.status !== 200) throw new Error(`Scheduled worker returned HTTP ${response.status}`);
 
@@ -83,7 +96,9 @@ function failureDetails(error: unknown): { httpStatus: number | null; code: stri
   if (message.includes("credential")) return { httpStatus: null, code: "configuration" };
   if (message.includes("lease busy")) return { httpStatus: null, code: "lease_busy" };
   if (message.includes("invalid JSON")) return { httpStatus: null, code: "invalid_response" };
-  if (message.includes("request failed")) return { httpStatus: null, code: "network" };
+  if (message.includes("timed out")) return { httpStatus: null, code: "timeout" };
+  if (message.includes("redirect refused")) return { httpStatus: null, code: "redirect_refused" };
+  if (message.includes("transport failed")) return { httpStatus: null, code: "network" };
   return { httpStatus: null, code: "worker_not_confirmed" };
 }
 
