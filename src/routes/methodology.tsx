@@ -4,9 +4,9 @@ import { DeskNavigation } from "@/components/desk/DeskNavigation";
 export const Route = createFileRoute("/methodology")({
   head: () => ({
     meta: [
-      { title: "Methodology & Risk Controls — Kalshi Edge Research Desk" },
+      { title: "Methodology & Risk Controls — Horizon Observatory" },
       { name: "description", content: "How the read-only Kalshi research desk handles market data, forecast gates, fees, validation, and uncertainty." },
-      { property: "og:title", content: "Methodology & Risk Controls — Kalshi Edge Research Desk" },
+      { property: "og:title", content: "Methodology & Risk Controls — Horizon Observatory" },
       { property: "og:description", content: "A plain-language explanation of data inputs, forecast controls, costs, validation, and limitations." },
       { property: "og:type", content: "article" },
       { name: "twitter:card", content: "summary_large_image" },
@@ -26,7 +26,7 @@ function MethodologyPage() {
         <p className="max-w-3xl text-base leading-7 text-muted-foreground">
           This desk is a read-only research tool for short-horizon Kalshi markets. It compares market-implied prices with a model estimate and displays a signal only when the current data and configured controls permit it.
         </p>
-        <p className="text-xs text-muted-foreground">PAPER / RESEARCH ONLY · No orders are submitted and no funds are accessed.</p>
+        <p className="text-xs text-muted-foreground">PAPER / RESEARCH ONLY · Horizon submits no orders and moves no money.</p>
       </header>
 
       <nav aria-label="Methodology topics" className="grid grid-cols-1 gap-2 rounded-lg border border-border p-3 text-sm sm:grid-cols-2">
@@ -73,7 +73,10 @@ function MethodologyPage() {
           Historical records should be interpreted only with their sample size, grading status, time period, and applicable model version. Paper results are not live trading results. A small sample, missing settlement, changed rules, or incomplete fee data can materially limit what a performance statistic means.
         </p>
         <p className="leading-7 text-muted-foreground">
-          Results keeps Horizon’s forecast record separate from the market-favorite simulation. Manual Practice entries stay in your browser and are not counted in either. A correct direction does not prove a profitable entry.
+          Results separates Horizon’s scored forecast checks, automatic model paper positions, and market-favorite simulations. Manual Practice stays in your browser and is not counted in those results. A correct direction does not prove a profitable entry.
+        </p>
+        <p className="leading-7 text-muted-foreground">
+          A scheduled check is not a forecast. A recorded check can produce no estimate, or it can produce an estimate but no paper entry. A paper entry is scored only after a matching official outcome. If Horizon misses a check or has no record for it, it does not fill in a prediction after the fact.
         </p>
       </section>
 
