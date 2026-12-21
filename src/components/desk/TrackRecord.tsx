@@ -1,5 +1,5 @@
-import { useMemo, type ReactNode } from "react";
-import { captureDelayMs, recordPUp, trackRecordCsv, type PublicRecord } from "@/lib/desk/public-research";
+import { useMemo, useState, type ReactNode } from "react";
+import { captureDelayMs, checkpointCorrect, hasRecordedPosition, recordedPaperPnl, recordPUp, trackRecordCsv, type PublicRecord } from "@/lib/desk/public-research";
 import { fmtEt } from "@/lib/desk/format";
 import { cn } from "@/lib/utils";
 import { PAPER_ENTRY_MINUTE } from "@/lib/desk/paper-schedule";
@@ -16,14 +16,12 @@ function isCheckpoint(row: RecordRow) {
 
 export function rowDecision(row: RecordRow): string {
   if (row.missed) return "Missed check";
-  if (row.side && row.signal === `ENTER ${row.side}` &&
-      row.entry_price != null && Number.isFinite(row.entry_price) &&
-      row.fees != null && Number.isFinite(row.fees)) {
-    if (row.net_pnl != null && Number.isFinite(row.net_pnl) &&
-        (row.official_result === "YES" || row.official_result === "NO")) {
-      return row.net_pnl > 0 ? "Won after costs" : row.net_pnl < 0 ? "Lost after costs" : "Break-even";
-    }
-    return "Simulated trade waiting for score";
+  if (hasRecordedPosition(row)) {
+    const pnl = recordedPaperPnl(row);
+    if (pnl !== null) return pnl > 0 ? "Won after costs" : pnl < 0 ? "Lost after costs" : "Break-even";
+    return row.official_result === "PENDING" ? "Simulated trade waiting for score"
+      : row.official_result === "YES" || row.official_result === "NO"
+        ? "Official result recorded; simulated score unavailable" : "Not scored: no final YES/NO outcome";
   }
   return isAutomaticPaper(row) ? "Checked; no entry" : row.direction ? "Forecast recorded" : "No forecast";
 }
@@ -31,14 +29,7 @@ export function rowDecision(row: RecordRow): string {
 export function summarize(rows: RecordRow[], asOf = Date.now()) {
   // The accuracy denominator is unique, resolved prediction checkpoints—not paper rows,
   // missed captures, pending settlements, or duplicate records for the same mark.
-  const settled = rows.filter((r) =>
-    r.kind === "prediction" &&
-    MARKS.includes(r.minute as (typeof MARKS)[number]) &&
-    !r.missed &&
-    (r.official_result === "YES" || r.official_result === "NO") &&
-    (r.direction === "UP" || r.direction === "DOWN") &&
-    (r.official_direction === "UP" || r.official_direction === "DOWN"),
-  );
+  const settled = rows.filter(r => checkpointCorrect(r) !== null);
   const windowKey = (row: RecordRow) => `${row.ticker}:${row.window_start}`;
   const checkpoints = new Map<string, RecordRow>();
   for (const row of settled) {
@@ -92,18 +83,19 @@ export function summarize(rows: RecordRow[], asOf = Date.now()) {
   // signal and a complete position (side, entry price and fees). The settlement
   // writer only computes net_pnl for that complete position; mirror that contract
   // here so legacy or malformed rows cannot inflate the trade denominator.
-  const completeEntries = rows.filter(r =>
-    (isCheckpoint(r) || isAutomaticPaper(r)) &&
-    !r.missed &&
-    ((r.signal === "ENTER YES" && r.side === "YES") || (r.signal === "ENTER NO" && r.side === "NO")) &&
-    r.entry_price != null && Number.isFinite(r.entry_price) &&
-    r.fees != null && Number.isFinite(r.fees)
-  );
-  const pendingPaper = new Set(completeEntries.filter(r => r.official_result === "PENDING")
-    .map(r => `${windowKey(r)}:${r.minute}`)).size;
-  const eligibleTradeRows = completeEntries.filter(r =>
-    r.net_pnl != null && Number.isFinite(r.net_pnl) &&
-    (r.official_result === "YES" || r.official_result === "NO"));
+  const completeEntries = rows.filter(r => (isCheckpoint(r) || isAutomaticPaper(r)) && hasRecordedPosition(r));
+  const entryKey = (r: RecordRow) => `${windowKey(r)}:${r.minute}`;
+  const resolvedEntries = new Set(completeEntries.filter(r => r.official_result !== "PENDING").map(entryKey));
+  const pendingPaper = new Set(completeEntries.filter(r => r.official_result === "PENDING" && !resolvedEntries.has(entryKey(r))).map(entryKey)).size;
+  const paperChecks = new Map<string, RecordRow>();
+  for (const r of rows.filter(isAutomaticPaper)) {
+    const key = entryKey(r);
+    const previous = paperChecks.get(key);
+    if (!previous || Date.parse(r.captured_at) > Date.parse(previous.captured_at)) paperChecks.set(key, r);
+  }
+  const paperMissed = [...paperChecks.values()].filter(r => r.missed).length;
+  const paperSkipped = [...paperChecks.values()].filter(r => !r.missed && !hasRecordedPosition(r)).length;
+  const eligibleTradeRows = completeEntries.filter(r => recordedPaperPnl(r) !== null);
   // Count one final settled paper position per contract/checkpoint. Retries or
   // duplicate captures must not inflate trade count, win rate, or aggregate PnL.
   const latestTrades = new Map<string, RecordRow>();
@@ -128,6 +120,9 @@ export function summarize(rows: RecordRow[], asOf = Date.now()) {
     trades,
     tradeWins,
     pendingPaper,
+    paperChecks: paperChecks.size,
+    paperMissed,
+    paperSkipped,
     tradeLosses: tradeRows.filter(r => r.net_pnl! < 0).length,
     tradeBreakEven: tradeRows.filter(r => r.net_pnl === 0).length,
     tradeWinRate: trades ? tradeWins / trades : null,
@@ -173,6 +168,8 @@ export function TrackRecord({ rows, asset, onlyAsset, onOnlyAsset, onClear, clea
     (!onlyAsset || r.asset === asset) &&
     (!clearedAt || Date.parse(r.captured_at) >= clearedAt),
   ), [rows, onlyAsset, asset, clearedAt]);
+  const [visibleLimit, setVisibleLimit] = useState(200);
+  const visibleRows = view.slice(0, visibleLimit);
   const s = summarize(view);
   const latestPaper = view.filter(isAutomaticPaper).reduce<RecordRow | null>((latest, row) =>
     !latest || Date.parse(row.captured_at) > Date.parse(latest.captured_at) ? row : latest, null);
@@ -212,8 +209,9 @@ export function TrackRecord({ rows, asset, onlyAsset, onOnlyAsset, onClear, clea
             </p>
           </div>
           <div className="rounded-lg border border-border bg-secondary/40 p-3">
-            <h4 className="font-semibold">Automatic paper trades</h4>
+            <h4 className="font-semibold">Horizon model paper results</h4>
             <p className="mt-1 text-sm">{latestPaperTime ? `Latest recorded check: ${latestPaperTime}` : "No paper check recorded in this view."}</p>
+            {s.paperChecks > 0 && <p className="mt-1 text-sm">{s.paperChecks} automatic checks · {s.paperSkipped} without entry · {s.paperMissed} missed.</p>}
             <p className="mt-1 text-sm">{s.pendingPaper} waiting for an official result. No Kalshi orders are sent.</p>
             {s.trades === 0 ? <p className="mt-1 text-sm">No qualifying paper trades have been scored in this view. Win rate and profit or loss are unavailable.</p>
               : <dl className="desk-num mt-2 space-y-2 text-sm">
@@ -245,7 +243,7 @@ export function TrackRecord({ rows, asset, onlyAsset, onOnlyAsset, onClear, clea
           <div>
             <div className="desk-label">Prediction log</div>
             <p className="mt-1 text-[10px] text-muted-foreground">
-              Prediction history is paginated from the server. Summary totals and CSV export reflect the loaded history.
+              Showing {visibleRows.length} of {view.length} records in this view. The summary and CSV include the full loaded view.
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -266,9 +264,10 @@ export function TrackRecord({ rows, asset, onlyAsset, onOnlyAsset, onClear, clea
               {view.length === 0 && (
                 <tr role="row"><td role="cell" colSpan={9} className="py-6 text-center text-muted-foreground">No checkpoints captured yet. A scheduled check is not evidence that a prediction was recorded.</td></tr>
               )}
-              {view.slice(0, 200).map((r) => {
+              {visibleRows.map((r) => {
                 const p = recordPUp(r);
-                const right = !r.missed && !isAutomaticPaper(r) && r.official_direction && r.direction ? r.direction === r.official_direction : null;
+                const right = checkpointCorrect(r);
+                const pnl = recordedPaperPnl(r);
                 const delay = captureDelayMs(r);
                 return (
                   <tr role="row" key={r.id} className={cn(r.missed && "opacity-50")}>
@@ -291,18 +290,21 @@ export function TrackRecord({ rows, asset, onlyAsset, onOnlyAsset, onClear, clea
                     <td role="cell"><span aria-hidden="true" className="desk-responsive-label">Direction bias</span><div className="desk-responsive-value">{r.direction ? <span className={r.direction === "UP" ? "text-up" : "text-dn"}>{r.direction}</span> : "—"}</div></td>
                     <td role="cell"><span aria-hidden="true" className="desk-responsive-label">Decision</span><div className="desk-responsive-value"><span className={r.signal.startsWith("ENTER") ? "text-up" : r.signal === "NO EDGE" ? "text-wa" : "text-muted-foreground"}>{rowDecision(r)}</span>
                       {!r.missed && (!r.side || !r.signal.startsWith("ENTER")) && r.skip_reason && <p className="text-xs text-muted-foreground">{r.skip_reason}</p>}
-                      {r.side && r.signal.startsWith("ENTER") && <p className="text-xs text-muted-foreground">Simulated {r.side}</p>}
+                      {hasRecordedPosition(r) && <p className="text-xs text-muted-foreground">Simulated {r.side}</p>}
                     </div></td>
                     <td role="cell"><span aria-hidden="true" className="desk-responsive-label">P(up)</span><div className="desk-responsive-value">{p == null ? "—" : `${(p * 100).toFixed(1)}%`}</div></td>
                     <td role="cell" className={r.official_result === "YES" ? "text-up" : r.official_result === "NO" ? "text-dn" : "text-muted-foreground"}><span aria-hidden="true" className="desk-responsive-label">Kalshi outcome</span><div className="desk-responsive-value">{r.official_result === "PENDING" ? "Not finalized" : r.official_result}</div></td>
                     <td role="cell"><span aria-hidden="true" className="desk-responsive-label">Right?</span><div className="desk-responsive-value">{right == null ? "—" : right ? <span className="text-up">✓</span> : <span className="text-dn">✗</span>}</div></td>
-                    <td role="cell" className={r.net_pnl == null ? "text-muted-foreground" : r.net_pnl >= 0 ? "text-up" : "text-dn"}><span aria-hidden="true" className="desk-responsive-label">Paper ¢</span><div className="desk-responsive-value">{r.net_pnl == null ? "—" : `${r.net_pnl >= 0 ? "+" : ""}${(r.net_pnl * 100).toFixed(1)}`}</div></td>
+                    <td role="cell" className={pnl == null ? "text-muted-foreground" : pnl >= 0 ? "text-up" : "text-dn"}><span aria-hidden="true" className="desk-responsive-label">Paper ¢</span><div className="desk-responsive-value">{pnl == null ? "—" : `${pnl >= 0 ? "+" : ""}${(pnl * 100).toFixed(1)}`}</div></td>
                   </tr>
                 );
               })}
             </tbody>
           </table>
         </div>
+        {visibleRows.length < view.length && <button type="button" onClick={() => setVisibleLimit(n => n + 200)} className="m-3 min-h-11 rounded-md border border-border px-3 text-sm hover:bg-secondary">
+          Show {Math.min(200, view.length - visibleRows.length)} older records
+        </button>}
       </div>
     </section>
   );

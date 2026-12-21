@@ -1,3 +1,4 @@
+import { MARKS } from "./forecast";
 import type { Tables } from "@/integrations/supabase/types";
 
 export const RECORD_COLUMNS = "id,asset,ticker,kind,minute,window_start,window_end,scheduled_at,captured_at,settled_at,missed,direction,signal,side,entry_price,fees,net_pnl,official_result,official_direction,probability,edge,yes_ask,no_ask,spot,reference,rules_sha256,model_version,inputs,gate" as const;
@@ -69,6 +70,27 @@ export function captureDelayMs(row: PublicRecord): number | null {
   return Number.isFinite(delay) && delay >= 0 ? delay : null;
 }
 
+export function hasRecordedPosition(row: PublicRecord) {
+  return !row.missed &&
+    (row.side === "YES" || row.side === "NO") && row.signal === `ENTER ${row.side}` &&
+    row.entry_price != null && Number.isFinite(row.entry_price) &&
+    row.fees != null && Number.isFinite(row.fees);
+}
+
+export function checkpointCorrect(row: PublicRecord): boolean | null {
+  if ((row.kind !== "prediction" || !MARKS.includes(row.minute as (typeof MARKS)[number])) || row.missed ||
+      (row.official_result !== "YES" && row.official_result !== "NO") ||
+      (row.direction !== "UP" && row.direction !== "DOWN") ||
+      (row.official_direction !== "UP" && row.official_direction !== "DOWN")) return null;
+  return row.direction === row.official_direction;
+}
+
+export function recordedPaperPnl(row: PublicRecord): number | null {
+  if (!hasRecordedPosition(row) || (row.official_result !== "YES" && row.official_result !== "NO") ||
+      row.net_pnl == null || !Number.isFinite(row.net_pnl)) return null;
+  return row.net_pnl;
+}
+
 export function trackRecordCsv(rows: PublicRecord[]): string {
   const head = [
     "window_end", "ticker", "minute", "asset", "missed", "called", "signal", "p_up", "p_yes",
@@ -76,8 +98,10 @@ export function trackRecordCsv(rows: PublicRecord[]): string {
     "rules_sha256", "model_version", "captured_at", "scheduled_at", "capture_delay_ms", "settled_at",
   ];
   const lines = rows.map((row) => {
-    const right = row.official_direction && row.direction ? (row.direction === row.official_direction ? "yes" : "no") : "";
-    const paperCents = row.net_pnl == null ? "" : (row.net_pnl * 100).toFixed(1);
+    const correct = checkpointCorrect(row);
+    const right = correct == null ? "" : correct ? "yes" : "no";
+    const pnl = recordedPaperPnl(row);
+    const paperCents = pnl == null ? "" : (pnl * 100).toFixed(1);
     return [
       row.window_end, row.ticker, row.minute, row.asset, row.missed, row.direction ?? "", row.signal,
       recordPUp(row) ?? "", row.probability ?? "", row.edge ?? "", row.yes_ask ?? "", row.no_ask ?? "",
