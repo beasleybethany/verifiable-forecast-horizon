@@ -21,7 +21,6 @@ import { PracticeTrades } from "@/components/desk/PracticeTrades";
 import { OwnerResearchConsole } from "@/components/desk/OwnerResearchConsole";
 import { CheckpointTimeline } from "@/components/desk/CheckpointTimeline";
 import { SettlementEvidence } from "@/components/desk/SettlementEvidence";
-import { MinuteSignals } from "@/components/desk/MinuteSignals";
 import { DecisionBanner, IndicatorsCard, MarketSizingCard, TelemetryGrid } from "@/components/desk/Panels";
 import { CandleChart } from "@/components/desk/CandleChart";
 import { ContractsTable } from "@/components/desk/ContractsTable";
@@ -144,7 +143,7 @@ export function ResearchDesk({ section }: { section: Exclude<Workspace, "methodo
 
   useSignalNotifier(markets, canonicalForecasts, alerts, sound, preferences.quiet);
 
-  const needsHistory = section === "home" || section === "track-record" || section === "paper-trading-ev" || section === "minute-intelligence";
+  const needsHistory = section === "home" || section === "track-record" || section === "paper-trading-ev";
   const records = useQuery({
     enabled: needsHistory,
     queryKey: ["records"],
@@ -271,8 +270,7 @@ export function ResearchDesk({ section }: { section: Exclude<Workspace, "methodo
         </>}
         {section === "minute-intelligence" && <>
           <PaperHealth />
-          <CheckpointTimeline asset={asset} market={market} now={now} rows={records.data ?? []} status={records.status} />
-          <MinuteSignals markets={markets} now={now} />
+          <CheckpointTimeline asset={asset} market={market} now={now} marketOnly={cfg.kind === "commodity"} />
         </>}
         {section === "track-record" && <>{history}<MarketFavoriteResults /></>}
         {section === "research-laboratory" && <><ValidationEvidencePanel asset={asset} /><section className="desk-card space-y-3 text-sm">

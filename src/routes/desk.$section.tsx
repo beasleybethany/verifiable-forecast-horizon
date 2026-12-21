@@ -10,7 +10,7 @@ export const Route = createFileRoute("/desk/$section")({
     const isMinute = params.section === "minute-intelligence";
     const title = isMinute ? "Minute Intelligence — Kalshi Crypto Checkpoints | Horizon Observatory" : baseTitle;
     const description = isMinute
-      ? "Minute-by-minute closing estimates and checkpoints for BTC, ETH, SOL, XRP and DOGE Kalshi markets. Read-only paper research, scored against settlement."
+      ? "Recorded forecast checkpoints, capture times, and official outcomes for BTC, ETH, SOL, XRP and DOGE Kalshi markets. Read-only paper research, scored against settlement."
       : "Explore " + label.toLowerCase() + " for Kalshi market research, evidence, and settlement-scored results.";
     return { meta: [
       { title },

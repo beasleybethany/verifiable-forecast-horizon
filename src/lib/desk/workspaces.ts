@@ -2,7 +2,7 @@ export const WORKSPACES = [
   { id: "home", label: "Command Center", description: "Live overview and market intelligence" },
   { id: "markets", label: "Live Markets", description: "Contracts, prices and market context" },
   { id: "prediction-engine", label: "Prediction Engine", description: "Forecasts and decision explanations" },
-  { id: "minute-intelligence", label: "Minute Intelligence", description: "Scheduled closing estimates and checkpoints" },
+  { id: "minute-intelligence", label: "Minute Intelligence", description: "Scheduled checks, capture times, and official outcomes" },
   { id: "track-record", label: "Track Record", description: "Recorded performance and coverage" },
   { id: "research-laboratory", label: "Research Laboratory", description: "Model evidence and validation" },
   { id: "paper-trading-ev", label: "Paper Trading & EV", description: "Hypothetical estimates and recorded paper research" },
