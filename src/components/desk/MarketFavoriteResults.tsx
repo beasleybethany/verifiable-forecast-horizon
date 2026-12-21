@@ -1,6 +1,7 @@
 import { benchmarkCashflow, benchmarkCsv, benchmarkReadout, benchmarkSkipLabel } from "@/lib/desk/benchmark-readout";
 import { useQuery } from "@tanstack/react-query";
 import { getPublicMarketFavorite } from "@/lib/desk-data.functions";
+import { BenchmarkVisuals } from "./BenchmarkVisuals";
 import { NetPaperResult, ResultReadout } from "./ResultReadout";
 import { fmtEt } from "@/lib/desk/format";
 
@@ -38,6 +39,7 @@ export function MarketFavoriteResults({ compact = false, asset = null }: { compa
       <NetPaperResult net={net} precision={4} />
       {flow && <p className="text-sm text-muted-foreground">Settled only: {dollars(flow.payout)} gross payout − {dollars(flow.cost)} in simulated prices and estimated fees.</p>}
       {settled > 0 && !flow && <p role="status" className="text-sm text-muted-foreground">Some settled rows could not be independently reconciled from saved prices and fees.</p>}
+      <BenchmarkVisuals key={asset ?? "all"} rows={rows} asset={asset} />
       <button type="button" className="min-h-11 rounded border border-border px-3 text-sm" onClick={exportBenchmark}>Export market-favorite CSV</button>
       {incomplete > 0 && <p className="text-sm text-muted-foreground">{incomplete} incomplete checks excluded from scores.</p>}
       {reasons.length > 0 && <details className="rounded-md border border-border px-3">
