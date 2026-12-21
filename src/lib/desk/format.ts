@@ -26,3 +26,12 @@ export function windowPhase(start: number, end: number, now: number): Phase {
   if (elapsed < 180) return "Warmup 0–3m";
   return "Active";
 }
+
+// UI only; timestamps for capture and grading stay in UTC.
+const centralWithDate = new Intl.DateTimeFormat("en-US", {
+  timeZone: "America/Chicago", month: "short", day: "numeric",
+  hour: "numeric", minute: "2-digit", second: "2-digit", timeZoneName: "short",
+});
+export function fmtCentralTimestamp(ms: number): string {
+  return Number.isFinite(new Date(ms).getTime()) ? centralWithDate.format(ms) : "Unavailable";
+}

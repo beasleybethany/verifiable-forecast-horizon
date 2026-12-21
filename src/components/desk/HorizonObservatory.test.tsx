@@ -76,3 +76,10 @@ describe("the forecast summary", () => {
     expect(screen.queryByText("37.0%")).not.toBeInTheDocument();
   });
 });
+
+it("keeps observational assets market-only even if supplied a qualifying crypto-shaped estimate", () => {
+  render(<HorizonObservatory {...baseProps} marketOnly />);
+  expect(screen.getByRole("heading", { name: "Market data only" })).toBeVisible();
+  expect(screen.getByText("$100.00")).toBeVisible();
+  expect(screen.queryByText("37.0%")).not.toBeInTheDocument();
+});
