@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { getDeskState } from "./desk.functions";
+import { loadMarkets } from "./desk/markets.server";
 import { loadGuards } from "./desk/guards.server";
 import { recordCheckpoints } from "./desk/checkpoint.server";
 import { settlePending } from "./desk/settle.server";
@@ -40,4 +41,34 @@ describe("public dashboard state", () => {
     expect(recordCheckpoints).not.toHaveBeenCalled();
     expect(settlePending).not.toHaveBeenCalled();
   });
+});
+
+it("public snapshot preserves gate presence and permitted parameters, not internal messages or extra fields", async () => {
+  const privateLabel = "private-operational-context";
+  const params = {
+    featureVersion: "fx-v1", featureNames: ["z"], mean: [0], std: [1], w: [2], b: 0,
+    iso: { x: [0, 1], y: [0, 1], privateLabel }, regime: {sigma:[0,1] as [number,number],vol30:[0,1] as [number,number]},
+    privateLabel,
+  };
+  const guard = { ...NO_GUARDS, blockingError: privateLabel, driftAlert: privateLabel, accuracyBreaker: privateLabel,
+    modelNote: privateLabel, model: { id:"id", version:"version", status:"current_production", validated:true, params, brier:.2, privateLabel }, privateLabel,
+  };
+  vi.mocked(loadGuards).mockResolvedValueOnce({BTC:guard, private_asset:guard});
+  vi.mocked(loadMarkets).mockImplementationOnce(async (_now, errors) => { errors.push(privateLabel); return {views:[],signed:false}; });
+  const state = await getDeskState();
+  expect(state.guards["BTC"]).toMatchObject({
+    model: { validated:true, params:{ w:[2], iso:{ x:[0,1], y:[0,1] } } },
+    blockingError:expect.any(String),driftAlert:expect.any(String),accuracyBreaker:expect.any(String),
+  });
+  expect(state.guards["private_asset"]).toBeUndefined();
+  expect(state.errors).toEqual(["One or more market reads were unavailable."]);
+  expect(JSON.stringify(state)).not.toContain(privateLabel);
+});
+
+it("does not expose a rejected market read exception", async () => {
+  vi.mocked(loadMarkets).mockRejectedValueOnce(new Error("private market exception"));
+  const state = await getDeskState();
+  expect(state.markets).toEqual([]);
+  expect(state.errors).toContain("One or more market reads were unavailable.");
+  expect(JSON.stringify(state)).not.toContain("private market exception");
 });
