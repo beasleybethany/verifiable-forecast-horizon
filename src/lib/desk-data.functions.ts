@@ -91,3 +91,20 @@ export const getPublicMarketFavorite = createServerFn({method:"GET"}).handler(as
     throw new Error("Market-favorite results unavailable");
   }
 });
+
+/** The Minute Intelligence panel uses the actual paper-worker checkpoint ledger. */
+export const getPublicAssetCheckpoints = createServerFn({method:"GET"})
+  .inputValidator((value)=>z.enum(["BTC","ETH","SOL","XRP","DOGE"]).parse(value))
+  .handler(async ({data:asset}): Promise<PublicRecord[]> => {
+    try {
+      const {getAdmin} = await import("./desk/server/admin");
+      const {data,error} = await (await getAdmin()).from("records").select(RECORD_COLUMNS)
+        .eq("asset",asset).eq("kind","prediction").in("minute",[3,6,9,12])
+        .order("window_end",{ascending:false}).order("captured_at",{ascending:false})
+        .limit(64).abortSignal(AbortSignal.timeout(8000));
+      if (error || !data) throw new Error("Checkpoint history unavailable");
+      return data.map(projectRecord);
+    } catch {
+      throw new Error("Checkpoint history unavailable");
+    }
+  });
