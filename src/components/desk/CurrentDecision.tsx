@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { ArrowRight, ChevronDown, Clock3 } from "lucide-react";
+import { KalshiMarketReview } from "./KalshiMarketReview";
 import { projectPaperDecision } from "./PaperDecisionSummary";
 import { quoteLabel, type QuoteStatus } from "./DataStatus";
 import { fmtCentralTimestamp, fmtClock, fmtEt, fmtUsd } from "@/lib/desk/format";
@@ -80,5 +81,6 @@ export function CurrentDecision({ asset, decimals, market, now, quoteStatus, has
       </details>
       <a href="/desk/track-record" className="decision-result-link">See Results <ArrowRight size={16} aria-hidden="true" /></a>
     </div>
+    {!marketOnly && !preview && <KalshiMarketReview contract={contract} now={now} />}
   </section>;
 }
