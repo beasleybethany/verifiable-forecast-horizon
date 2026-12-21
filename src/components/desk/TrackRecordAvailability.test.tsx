@@ -7,7 +7,7 @@ afterEach(cleanup);
 function history(status: "pending" | "error" | "success", onRetry = vi.fn(), retrying = false) {
   return (
     <TrackRecordAvailability status={status} retrying={retrying} onRetry={onRetry}>
-      <TrackRecord rows={[]} asset="BTC" onlyAsset={false} onOnlyAsset={() => {}} onClear={() => {}} clearedAt={null} />
+      <TrackRecord rows={[]} asset={null} onClear={() => {}} clearedAt={null} />
     </TrackRecordAvailability>
   );
 }

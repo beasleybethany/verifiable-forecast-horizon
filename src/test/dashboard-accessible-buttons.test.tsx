@@ -28,6 +28,7 @@ vi.mock("@/lib/desk.functions", () => ({ getCandles: vi.fn() }));
 vi.mock("@/lib/desk-data.functions", () => ({
   getPublicTrackRecords: vi.fn().mockResolvedValue([]),
   getPublicDiagnostics: vi.fn().mockResolvedValue({ incidents: [], audits: [] }),
+  getPublicMarketFavorite: vi.fn(),
 }));
 vi.mock("@/lib/worker-heartbeat.functions", () => ({ getWorkerHeartbeat: vi.fn() }));
 vi.mock("@/lib/minute-signals.functions", () => ({ getMinuteSignals: vi.fn() }));
@@ -49,9 +50,15 @@ vi.mock("@tanstack/react-start", () => ({
 vi.mock("@tanstack/react-query", () => ({
   useQueries: () => [],
   useQuery: ({ queryKey }: { queryKey: string[] }) => ({
-    data: queryKey[0] === "records" && mocks.status === "success" ? [] : undefined,
+    data: queryKey[0] === "records" && mocks.status === "success" ? [] : queryKey[0] === "market-favorite-paper" ? {
+      active:true,
+      rows:[
+        {asset:"BTC",series:"BTC",ticker:"BTC_TEST",window_end:"2026-12-21T17:30:00Z",quote_at:null,side:"YES",ask_units:5000,fee_units:200,official_result:"YES",pnl_units:4800,skip_reason:null},
+        {asset:"GOLD",series:"GOLD",ticker:"GOLD_TEST",window_end:"2026-12-21T17:30:00Z",quote_at:null,side:null,ask_units:null,fee_units:null,official_result:null,pnl_units:null,skip_reason:"Kalshi quote unavailable or cooling down"},
+      ],
+    } : undefined,
     status: queryKey[0] === "records" ? mocks.status : "pending",
-    isPending: queryKey[0] !== "records" || mocks.status === "pending",
+    isPending: queryKey[0] !== "market-favorite-paper" && (queryKey[0] !== "records" || mocks.status === "pending"),
     isError: queryKey[0] === "records" && mocks.status === "error",
     isFetching: false, refetch: vi.fn(),
   }),
@@ -121,8 +128,10 @@ describe("dashboard button accessible names", () => {
   it.each(["success", "pending", "error"] as const)("names every visible track record button with history %s", async status => {
     mocks.status = status;
     await dashboard("track-record");
-    expect(screen.getByRole("heading", { name: "Track Record" })).toBeInTheDocument();
-    checkAllButtons();
+    expect(screen.getByRole("heading", { name: "Results", level: 1 })).toBeInTheDocument();
+    expect(screen.getByRole("combobox",{name:"Filter paper results by asset"})).toHaveAccessibleName();
+    if (status === "pending") expect(screen.queryByRole("button",{name:"Export CSV"})).not.toBeInTheDocument();
+    else checkAllButtons();
   });
   it("names dashboard and expanded system diagnostics buttons", async () => {
     await dashboard();
@@ -142,8 +151,23 @@ describe("dashboard button accessible names", () => {
     const trackRecord = within(navigation).getByRole("link", { name: "Results" });
     expect(trackRecord).toHaveAttribute("href", "/desk/track-record");
     fireEvent.click(trackRecord);
-    await screen.findByRole("heading", { name: "Track Record" });
+    await screen.findByRole("heading", { name: "Results", level: 1 });
     expect(within(navigation).getByRole("link", { name: "Results" })).toHaveAttribute("aria-current", "page");
+  });
+  it("uses one Results filter across the model and the benchmark, including benchmark-only assets", async () => {
+    await dashboard("track-record");
+    const filter = screen.getByRole("combobox", { name:"Filter paper results by asset" });
+    expect(screen.getByText("BTC_TEST")).toBeInTheDocument();
+    expect(screen.getByText("GOLD_TEST")).toBeInTheDocument();
+    fireEvent.change(filter,{target:{value:"GOLD"}});
+    expect(screen.getByRole("heading",{name:"No Horizon model for GOLD"})).toBeVisible();
+    expect(screen.queryByText("BTC_TEST")).not.toBeInTheDocument();
+    expect(screen.getByText("GOLD_TEST")).toBeInTheDocument();
+    expect(screen.getByText("Why checks were skipped")).toBeVisible();
+    fireEvent.change(filter,{target:{value:"BTC"}});
+    expect(screen.getByRole("heading",{name:"Horizon’s forecast record"})).toBeVisible();
+    expect(screen.queryByText("GOLD_TEST")).not.toBeInTheDocument();
+    expect(screen.getByText("BTC_TEST")).toBeInTheDocument();
   });
   it("matches the sign-in button name to its visible text before, during and after a request", async () => {
     let finish!: (value: {error:null}) => void;

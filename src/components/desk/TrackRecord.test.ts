@@ -65,9 +65,7 @@ it("renders checkpoint timing details for captured and missed observations", () 
       row({ spot: 100, captured_at: "2026-11-26T12:03:01.250Z" }),
       row({ missed: true, official_result: "PENDING", official_direction: null, settled_at: null }),
     ],
-    asset: "BTC",
-    onlyAsset: false,
-    onOnlyAsset: () => {},
+    asset: null,
     onClear: () => {},
     clearedAt: null,
   }));
@@ -261,7 +259,7 @@ it("counts automatic paper wins, losses and pending entries separately from fore
 it("labels a missed paper check separately even when Kalshi settled NO", () => {
   const html = renderToStaticMarkup(createElement(TrackRecord, {
     rows: [row({ kind: "paper", minute: 11, missed: true, official_result: "NO" })],
-    asset: "BTC", onlyAsset: false, onOnlyAsset: () => {}, onClear: () => {}, clearedAt: null,
+    asset: null, onClear: () => {}, clearedAt: null,
   }));
   expect(html).toContain("Missed check");
   expect(html).toContain("Kalshi outcome");
@@ -272,7 +270,7 @@ it("labels a missed paper check separately even when Kalshi settled NO", () => {
 it("puts coverage next to scored counts without a perfect-accuracy headline", () => {
   const html = renderToStaticMarkup(createElement(TrackRecord, {
     rows: [row(), row({ minute: 6, missed: true }), row({ minute: 9, direction: null })],
-    asset: "BTC", onlyAsset: false, onOnlyAsset: () => {}, onClear: () => {}, clearedAt: null,
+    asset: null, onClear: () => {}, clearedAt: null,
   }));
   expect(html).toContain("correct out of");
   expect(html).toContain("marked missed");
@@ -320,7 +318,7 @@ it("keeps the export from scoring an abstention, missed checkpoint, or unresolve
 it("opens older records instead of silently cutting the log off at 200", () => {
   render(createElement(TrackRecord, {
     rows: Array.from({ length: 205 }, (_, i) => row({ ticker: "BTC-" + i })),
-    asset: "BTC", onlyAsset: false, onOnlyAsset: () => {}, onClear: () => {}, clearedAt: null,
+    asset: null, onClear: () => {}, clearedAt: null,
   }));
   expect(screen.getByText("Showing 200 of 205 records in this view.", { exact: false })).toBeTruthy();
   expect(screen.queryByTitle("BTC-204")).toBeNull();
