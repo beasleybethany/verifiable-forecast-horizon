@@ -1,4 +1,4 @@
-import { Volume2, VolumeX, KeyRound, Bell, BellOff, Send } from "lucide-react";
+import { Volume2, VolumeX, KeyRound, Bell, BellOff, Send, SlidersHorizontal } from "lucide-react";
 import { ASSETS, type AssetId } from "@/lib/desk/assets";
 import { AUTH_LABEL, type KalshiAuthStatus } from "@/lib/desk/auth-status";
 import type { StreamStatus } from "@/hooks/useBackendStream";
@@ -19,19 +19,24 @@ export function DeskHeader(props: {
 }) {
   const { asset, onAsset, status, auth, sound, onSound, notifications, notificationPermission, onNotifications } = props;
   return (
-    <header className="space-y-3 border-b border-border pb-3">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0">
-          <h1 className="text-lg font-semibold tracking-tight sm:text-xl">Kalshi Edge Research Desk</h1>
-          <p className="text-xs text-muted-foreground">Horizon Observatory · Live evidence when available · Public desk is read-only · Owner execution requires review</p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
+    <header className="desk-masthead">
+      <div className="desk-masthead-brand">
+        <h1 className="text-lg font-semibold tracking-tight sm:text-xl">Horizon Observatory</h1>
+        <p className="text-xs text-muted-foreground">Kalshi Edge Research Desk · Paper only</p>
+      </div>
+      <details className="desk-masthead-tools" onKeyDown={e => {
+        if (e.key !== "Escape" || !e.currentTarget.open) return;
+        e.currentTarget.open = false;
+        e.currentTarget.querySelector("summary")?.focus();
+      }}>
+        <summary><SlidersHorizontal size={15} aria-hidden="true" /><span>Connections &amp; alerts</span></summary>
+        <div className="desk-masthead-panel">
           <span
             className={cn(
               "inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs",
               auth === "authenticated" ? "border-up/40 text-up" : auth == null ? "border-border text-muted-foreground" : "border-dn/40 text-dn",
             )}
-            title="Public market reads are signed when configured; owner order controls require authentication and review"
+            title="Credential check only. A verified key does not guarantee a fresh contract quote."
           >
             <KeyRound className="size-3.5" aria-hidden />
             {auth ? AUTH_LABEL[auth] : "Checking key…"}
@@ -75,9 +80,10 @@ export function DeskHeader(props: {
             {notifications ? <Bell className="size-3.5" aria-hidden /> : <BellOff className="size-3.5" aria-hidden />}
             {notificationPermission === "unsupported" ? "Alerts Unavailable" : notificationPermission === "denied" ? "Alerts Blocked" : notifications ? "Alerts On" : "Enable Lock-Screen Alerts"}
           </button>
+          <p className="w-full text-xs text-muted-foreground">A verified key is separate from quote availability. Browser alerts need the site open.</p>
         </div>
-      </div>
-      <nav aria-label="Asset" className="-mx-1 flex gap-1 overflow-x-auto px-1 pb-1">
+      </details>
+      <nav aria-label="Asset" className="desk-masthead-assets -mx-1 flex gap-1 overflow-x-auto px-1 pb-1">
         {ASSETS.map((a) => (
           <button
             key={a.id}

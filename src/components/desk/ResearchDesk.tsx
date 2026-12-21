@@ -191,7 +191,7 @@ export function ResearchDesk({ section }: { section: Exclude<Workspace, "methodo
         <DeskHeader asset={asset} onAsset={chooseAsset} status={stream.status} auth={stream.state?.kalshiAuth ?? null} sound={sound}
           onSound={() => changePreferences({ ...preferences, sound: !sound })}
           notifications={alerts} notificationPermission={notificationPermission} onNotifications={() => void toggleNotifications()} />
-        <header className="workspace-page-heading"><h2>{title.label}</h2><p>{title.description}</p></header>
+        {section !== "home" && <header className="workspace-page-heading"><h2>{title.label}</h2><p>{title.description}</p></header>}
         {section === "home" && <>
           <div className="grid gap-3 lg:grid-cols-2">
             {forecastSummary}
