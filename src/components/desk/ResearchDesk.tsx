@@ -11,7 +11,7 @@ import { getPublicTrackRecords, getPublicDiagnostics } from "@/lib/desk-data.fun
 import { useBackendStream } from "@/hooks/useBackendStream";
 import { useSpotFeeds, type SpotView } from "@/hooks/useSpotFeeds";
 import { DeskHeader } from "@/components/desk/DeskHeader";
-import { WorkerHeartbeat } from "@/components/desk/WorkerHeartbeat";
+import { PaperHealth } from "@/components/desk/PaperHealth";
 import { ValidationEvidencePanel } from "@/components/desk/ValidationEvidencePanel";
 import { HistoricalCoveragePanel } from "@/components/desk/HistoricalCoveragePanel";
 import { ExpandedCryptoCoverage } from "@/components/desk/ExpandedCryptoCoverage";
@@ -195,7 +195,7 @@ export function ResearchDesk({ section }: { section: Exclude<Workspace, "methodo
         {section === "home" && <>
           <div className="grid gap-3 lg:grid-cols-2">
             {forecastSummary}
-            <div className="grid gap-3 content-start">{decision}{telemetry}<WorkerHeartbeat /><HistoricalCoveragePanel compact /></div>
+            <div className="grid gap-3 content-start">{decision}{telemetry}<PaperHealth /><HistoricalCoveragePanel compact /></div>
           </div>
           <ContractsTable markets={markets} forecasts={canonicalForecasts} now={now} onSelect={chooseAsset} selected={asset} />
           <ExpandedCryptoCoverage now={now} />
@@ -250,7 +250,7 @@ export function ResearchDesk({ section }: { section: Exclude<Workspace, "methodo
           </dl></section>
         </>}
         {section === "minute-intelligence" && <>
-          <WorkerHeartbeat /><MinuteSignals markets={markets} now={now} />
+          <PaperHealth /><MinuteSignals markets={markets} now={now} />
           <section className="desk-card"><h3 className="desk-label">Canonical checkpoint schedule</h3><div className="workspace-timeline">{[0,3,6,9,12,15].map(minute => <div key={minute}><strong>{minute}m</strong><span>{minute === 0 ? "Open" : minute === 15 ? "Close" : "Scheduled"}</span></div>)}</div><p className="text-xs text-muted-foreground">Schedule only, not evidence of capture. Closing estimates are separate from checkpoint accuracy.</p></section>
         </>}
         {section === "track-record" && history}
@@ -277,11 +277,11 @@ export function ResearchDesk({ section }: { section: Exclude<Workspace, "methodo
           <p className="mt-3 text-xs text-muted-foreground">Limited to the latest public audit records. Raw infrastructure and private data remain restricted.</p>
         </section>}
         {section === "system-health" && <>
-          <WorkerHeartbeat />
+          <PaperHealth />
           <section className="desk-card space-y-2 text-sm" aria-label="Pipeline health">
             <h3 className="desk-label">Pipeline health</h3>
             <p role="status" className="font-medium">{stream.status === "healthy" && !(stream.state?.errors.length) ? "Healthy backend snapshot" : "Pipeline unhealthy or unavailable"}</p>
-            <p className="text-xs text-muted-foreground">This is separate from the scheduled-worker run above. A recent worker heartbeat does not clear stale feeds, mapping errors, or backend failures.</p>
+            <p className="text-xs text-muted-foreground">This is the website’s data connection, not the automatic paper worker. A completed worker run doesn’t clear stale quotes, mapping errors, or feed problems.</p>
             {stream.state?.errors.length ? <p role="alert" className="text-xs text-wa">Backend reported {stream.state.errors.length} blocking issue(s); details are restricted to the health diagnostics.</p> : null}
           </section>
           <HistoricalCoveragePanel />
