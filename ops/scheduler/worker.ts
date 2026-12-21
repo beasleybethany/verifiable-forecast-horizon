@@ -9,6 +9,7 @@ type D1RunDatabase = { prepare(sql: string): D1Statement };
 export type Env = {
   APP_ORIGIN?: string;
   COLLECTOR_MODE?: string;
+  PAPER_PRECISE_CAPTURE?: string;
   FORECAST_CRON_SECRET?: string;
   RUNS?: D1RunDatabase;
 };
@@ -42,8 +43,21 @@ function requiredSecret(env: Env): string {
   return secret;
 }
 
-export async function dispatchScheduledWorker(env: Env, request: typeof fetch = globalThis.fetch.bind(globalThis)): Promise<void> {
-  const url = resolveWorkerUrl(env);
+export function nextPreciseTarget(now: number): number | null {
+  const next = (Math.floor(now / 60_000) + 1) * 60_000;
+  return [3, 6, 9, 12].includes(new Date(next).getUTCMinutes() % 15) ? next : null;
+}
+
+export async function dispatchScheduledWorker(env: Env, request: typeof fetch = globalThis.fetch.bind(globalThis), target?: number): Promise<void> {
+  const base = resolveWorkerUrl(env);
+  let url = base;
+  if (target !== undefined) {
+    if (env.COLLECTOR_MODE?.trim() !== "paper" || env.PAPER_PRECISE_CAPTURE !== "on") throw new Error("Precise paper mode is off");
+    const precise = new URL(base);
+    precise.searchParams.set("mode", "precise");
+    precise.searchParams.set("target", String(target));
+    url = precise.toString();
+  }
   const secret = requiredSecret(env);
 
   // No redirects, automatic retries, query-string credentials or response-body logging.
@@ -77,8 +91,8 @@ export async function dispatchScheduledWorker(env: Env, request: typeof fetch = 
   try {
     const body: unknown = await response.json();
     status = body && typeof body === "object" && "status" in body ? body.status : null;
-    const mode = env.COLLECTOR_MODE?.trim();
-    if ((mode === "spot" || mode === "paper") &&
+    const mode = target !== undefined ? "precise" : env.COLLECTOR_MODE?.trim();
+    if ((mode === "spot" || mode === "paper" || mode === "precise") &&
         (!body || typeof body !== "object" || !("scope" in body) || body.scope !== mode)) {
       status = null;
     }
@@ -155,6 +169,27 @@ export default {
   },
   async scheduled(_event: unknown, env: Env): Promise<void> {
     const startedAt = Date.now();
+    const target = env.COLLECTOR_MODE?.trim() === "paper" && env.PAPER_PRECISE_CAPTURE === "on"
+      ? nextPreciseTarget(startedAt) : null;
+    if (target !== null) {
+      // Cloudflare waits outside Vercel. Never wait or request again on a missed target.
+      const dispatchAt = async () => {
+        await new Promise(resolve => setTimeout(resolve, Math.max(0, target - Date.now())));
+        if (Date.now() > target + 5000) return;
+        await dispatchScheduledWorker(env, undefined, target);
+      };
+      // Keep ordinary spot/settlement telemetry independent of precision transport.
+      const normal = runScheduled(env, startedAt);
+      const [ordinary, exact] = await Promise.allSettled([normal, dispatchAt()]);
+      if (exact.status === "rejected") console.warn("Precise paper request did not complete; scheduled capture will account for missed marks");
+      if (ordinary.status === "rejected") throw ordinary.reason;
+      return;
+    }
+    await runScheduled(env, startedAt);
+  },
+};
+
+async function runScheduled(env: Env, startedAt: number): Promise<void> {
     try {
       await dispatchScheduledWorker(env);
       await recordRun(env, startedAt, "ok", 200, null);
@@ -163,5 +198,4 @@ export default {
       await recordRun(env, startedAt, "error", details.httpStatus, details.code);
       throw error;
     }
-  },
-};
+}

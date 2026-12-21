@@ -10,17 +10,25 @@ export const Route = createFileRoute("/api/worker")({
 
         try {
           const { runDeskWorker } = await import("@/lib/desk/worker.server");
-          const mode = new URL(request.url).searchParams.get("mode");
-          if (mode !== null && mode !== "spot" && mode !== "paper") {
+          const params = new URL(request.url).searchParams;
+          const mode = params.get("mode");
+          const target = params.get("target");
+          if (mode !== null && mode !== "spot" && mode !== "paper" && mode !== "precise") {
             return Response.json({ status: "invalid_mode" }, {
               status: 400, headers: { "Cache-Control": "no-store" },
             });
           }
-          const result = mode === "spot"
+          if ((mode === "precise" && (!target || !/^\d{13}$/.test(target))) ||
+              (mode !== "precise" && target !== null)) {
+            return Response.json({ status: "invalid_target" }, { status: 400, headers: { "Cache-Control": "no-store" } });
+          }
+          const result = mode === "precise"
+            ? await runDeskWorker("scheduled-http-paper", "precise", Number(target))
+            : mode === "spot"
             ? await runDeskWorker("scheduled-http-spot", "spot")
             : mode === "paper" ? await runDeskWorker("scheduled-http-paper", "paper") : await runDeskWorker("scheduled-http");
           return Response.json(result, {
-            status: result.status === "partial" ? 207 : 200,
+            status: result.status === "partial" ? 207 : result.status === "missed" ? 409 : 200,
             headers: { "Cache-Control": "no-store" },
           });
         } catch (error) {

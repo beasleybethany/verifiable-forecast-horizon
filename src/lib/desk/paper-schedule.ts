@@ -16,3 +16,11 @@ export function paperSchedule(at: number) {
     settle: minute % 5 === 0,
   };
 }
+
+
+// Only permit a real checkpoint boundary, within its original five-second grace.
+export function isPreciseCheckpointRequest(target: number, now: number) {
+  return Number.isSafeInteger(target) && target >= 0 && target % 60_000 === 0 &&
+    MARKS.some(mark => mark === new Date(target).getUTCMinutes() % 15) &&
+    now >= target && now - target <= captureGraceMs(false);
+}
