@@ -1,3 +1,4 @@
+import { EXPANDED_SERIES } from "@/lib/desk/expanded-coverage";
 import { CurrentDecision, currentContract } from "@/components/desk/CurrentDecision";
 import { PaperResultsPreview } from "@/components/desk/PaperResultsPreview";
 import { PreviewNotice } from "@/components/desk/PreviewNotice";
@@ -62,7 +63,7 @@ export function ResearchDesk({ section }: { section: Exclude<Workspace, "methodo
   const [preview, setPreview] = useState(false);
   const [manual, setManual] = useState("");
   const [bankroll, setBankroll] = useState("100");
-  const [onlyAsset, setOnlyAsset] = useState(false);
+  const [resultAsset, setResultAsset] = useState<string | null>(null);
   const [clearedAt, setClearedAt] = useState<number | null>(null);
 
   useEffect(() => {
@@ -206,8 +207,13 @@ export function ResearchDesk({ section }: { section: Exclude<Workspace, "methodo
   const telemetry = <TelemetryGrid asset={cfg} spot={spots[asset]} market={market} now={now} />;
   const decision = <DecisionBanner f={f} market={market} preview={preview} onPreview={setPreview} />;
   const sizing = <MarketSizingCard market={market} f={f} manual={manual} onManual={setManual} bankroll={bankroll} onBankroll={setBankroll} />;
-  const history = <TrackRecordAvailability status={records.status} retrying={records.isFetching} onRetry={() => void records.refetch()}>
-    <TrackRecord rows={records.data ?? []} asset={asset} onlyAsset={onlyAsset} onOnlyAsset={setOnlyAsset} clearedAt={clearedAt}
+  const resultModelSupported = resultAsset === null || CRYPTO.some(a=>a.id===resultAsset);
+  const history = !resultModelSupported ? <section className="desk-card space-y-1" aria-label="Horizon model coverage">
+    <h3 className="font-semibold">No Horizon model for {resultAsset}</h3>
+    <p className="text-sm text-muted-foreground">This asset is benchmark-only. Its simulated results are shown separately below.</p>
+  </section> : <TrackRecordAvailability status={records.status} retrying={records.isFetching} onRetry={() => void records.refetch()}>
+    <TrackRecord rows={records.data ?? []} asset={resultAsset} clearedAt={clearedAt}
+      onRestore={() => { setClearedAt(null); try { localStorage.removeItem("desk.clearedAt"); } catch { /* Session only. */ } }}
       onClear={() => { const t = Date.now(); setClearedAt(t); try { localStorage.setItem("desk.clearedAt", String(t)); } catch { /* session only */ } }} />
   </TrackRecordAvailability>;
   const model = guards[asset]?.model;
@@ -215,9 +221,9 @@ export function ResearchDesk({ section }: { section: Exclude<Workspace, "methodo
     <div className="horizon-workspace" data-density={preferences.density} data-reduced-motion={preferences.reducedMotion ? "true" : "false"}>
       <DeskNavigation active={section} />
       <main id="workspace-main" className={`horizon-desk workspace-content${section === "home" ? " decision-workspace" : ""}`}>
-        <DeskHeader compact={section === "home"} asset={asset} onAsset={chooseAsset} status={stream.status} auth={stream.state?.kalshiAuth ?? null} sound={sound}
+        {section !== "track-record" && <DeskHeader compact={section === "home"} asset={asset} onAsset={chooseAsset} status={stream.status} auth={stream.state?.kalshiAuth ?? null} sound={sound}
           onSound={() => changePreferences({ ...preferences, sound: !sound })}
-          notifications={alerts} notificationPermission={notificationPermission} onNotifications={() => void toggleNotifications()} />
+          notifications={alerts} notificationPermission={notificationPermission} onNotifications={() => void toggleNotifications()} />}
         <PreviewNotice />
         {section !== "home" && <header className="workspace-page-heading"><h2>{section === "paper-trading-ev" ? "Manual Practice" : title.label}</h2><p>{section === "paper-trading-ev" ? "Optional pretend trades saved on this device" : title.description}</p></header>}
         {section === "home" && <>
@@ -275,7 +281,20 @@ export function ResearchDesk({ section }: { section: Exclude<Workspace, "methodo
           <PaperHealth />
           <CheckpointTimeline asset={asset} market={market} now={now} marketOnly={cfg.kind === "commodity"} />
         </>}
-        {section === "track-record" && <>{history}<MarketFavoriteResults /></>}
+        {section === "track-record" && <>
+          <section className="desk-card flex flex-wrap items-center justify-between gap-3" aria-label="Filter paper results">
+            <div><h3 className="font-semibold">Results by asset</h3><p className="text-sm text-muted-foreground">One filter for the forecast record and market-favorite benchmark. Nothing is deleted.</p></div>
+            <label className="decision-asset-select">
+              <span className="sr-only">Filter paper results by asset</span>
+              <select value={resultAsset??""} onChange={e=>setResultAsset(e.target.value||null)}>
+                <option value="">All assets</option>
+                <optgroup label="Horizon model and benchmark">{CRYPTO.map(a=><option key={a.id} value={a.id}>{a.label}</option>)}</optgroup>
+                <optgroup label="Benchmark only">{[...ASSETS.filter(a=>a.kind==="commodity").map(a=>a.id),...EXPANDED_SERIES.map(a=>a.asset)].map(id=><option key={id} value={id}>{id}</option>)}</optgroup>
+              </select>
+            </label>
+          </section>
+          {history}<MarketFavoriteResults asset={resultAsset} />
+        </>}
         {section === "research-laboratory" && <><ValidationEvidencePanel asset={asset} /><section className="desk-card space-y-3 text-sm">
           <h3 className="desk-label">Current model evidence · {cfg.label}</h3>
           <dl className="grid gap-3 sm:grid-cols-2">

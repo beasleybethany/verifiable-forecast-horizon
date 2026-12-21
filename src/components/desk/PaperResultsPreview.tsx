@@ -6,7 +6,7 @@ export function PaperResultsPreview({rows,status}:{rows:RecordRow[];status:"pend
   const summary = status === "success" ? summarize(rows) : null;
   return <section className="desk-card decision-results" aria-label="Paper results overview">
     <div className="decision-results-title">
-      <div><h2>Paper results</h2><p>Simulated money. Scored against official Kalshi outcomes.</p></div>
+      <div><h2>Paper results</h2><p>All assets · Simulated money. Scored against official Kalshi outcomes.</p></div>
       <a href="/desk/track-record" className="decision-result-link">Full Results</a>
     </div>
     <div className="decision-results-grid">

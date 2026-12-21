@@ -154,20 +154,19 @@ export function TrackRecordAvailability({ status, retrying, onRetry, children }:
   );
 }
 
-export function TrackRecord({ rows, asset, onlyAsset, onOnlyAsset, onClear, clearedAt }: {
+export function TrackRecord({ rows, asset, onClear, onRestore, clearedAt }: {
   rows: RecordRow[];
-  asset: string;
-  onlyAsset: boolean;
-  onOnlyAsset: (v: boolean) => void;
+  asset: string | null;
+  onRestore?: () => void;
   onClear: () => void;
   clearedAt: number | null;
 }) {
   // Include automatic practice decisions separately from canonical accuracy marks.
   const view = useMemo(() => rows.filter((r) =>
     (isCheckpoint(r) || isAutomaticPaper(r)) &&
-    (!onlyAsset || r.asset === asset) &&
+    (asset === null || r.asset === asset) &&
     (!clearedAt || Date.parse(r.captured_at) >= clearedAt),
-  ), [rows, onlyAsset, asset, clearedAt]);
+  ), [rows, asset, clearedAt]);
   const [visibleLimit, setVisibleLimit] = useState(200);
   const visibleRows = view.slice(0, visibleLimit);
   const s = summarize(view);
@@ -180,7 +179,7 @@ export function TrackRecord({ rows, asset, onlyAsset, onOnlyAsset, onClear, clea
     const blob = new Blob([trackRecordCsv(view)], { type: "text/csv" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
-    a.download = `kalshi-edge-predictions-${new Date().toISOString().slice(0, 16)}.csv`;
+    a.download = `horizon-forecasts-${asset ?? "all"}-${new Date().toISOString().slice(0, 16)}.csv`;
     a.click();
     URL.revokeObjectURL(a.href);
   };
@@ -189,6 +188,7 @@ export function TrackRecord({ rows, asset, onlyAsset, onOnlyAsset, onClear, clea
     <section className="grid grid-cols-1 gap-3 lg:grid-cols-3">
       <div className="desk-card">
         <h3 className="text-lg font-semibold">Horizon’s forecast record</h3>
+        <p className="mt-1 text-sm font-medium">{asset ?? "All assets"}</p>
         <p className="mt-1 text-sm text-muted-foreground">Scored against official Kalshi outcomes. This includes baseline forecasts, but not market-favorite simulations or your own practice trades.</p>
         <div className="mt-3 space-y-3">
           <div className="rounded-lg border border-border bg-secondary/40 p-3">
@@ -243,16 +243,13 @@ export function TrackRecord({ rows, asset, onlyAsset, onOnlyAsset, onClear, clea
           <div>
             <div className="desk-label">Prediction log</div>
             <p className="mt-1 text-[10px] text-muted-foreground">
-              Showing {visibleRows.length} of {view.length} records in this view. The summary and CSV include the full loaded view.
+              Showing {visibleRows.length} of {view.length} records in this view. {clearedAt ? "Earlier forecasts are hidden on this device. " : ""} The summary and CSV include the full loaded view.
             </p>
           </div>
-          <div className="flex items-center gap-2">
-            <label className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
-              <input type="checkbox" className="accent-wa" checked={onlyAsset} onChange={(e) => onOnlyAsset(e.target.checked)} />
-              {asset} only
-            </label>
-            <button type="button" onClick={exportCsv} className="rounded-md border border-border px-2 py-1 text-[11px] hover:bg-secondary">Export CSV</button>
-            <button type="button" onClick={onClear} className="rounded-md border border-border px-2 py-1 text-[11px] hover:bg-secondary" title="Hides earlier rows on this device; the server log is never deleted">Clear</button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button type="button" onClick={exportCsv} className="min-h-11 rounded-md border border-border px-2 text-xs hover:bg-secondary">Export CSV</button>
+            {clearedAt && onRestore ? <button type="button" onClick={onRestore} className="min-h-11 rounded-md border border-border px-2 text-xs hover:bg-secondary">Show earlier forecasts</button>
+              : <button type="button" onClick={onClear} className="min-h-11 rounded-md border border-border px-2 text-xs hover:bg-secondary" title="Only hides dates in this browser. Nothing is deleted.">Hide earlier forecasts</button>}
           </div>
         </div>
         <div className="mt-2 max-h-96 overflow-auto">
