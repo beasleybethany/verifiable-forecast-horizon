@@ -1,7 +1,7 @@
-import { benchmarkReadout, benchmarkSkipLabel } from "@/lib/desk/benchmark-readout";
+import { benchmarkCashflow, benchmarkCsv, benchmarkReadout, benchmarkSkipLabel } from "@/lib/desk/benchmark-readout";
 import { useQuery } from "@tanstack/react-query";
 import { getPublicMarketFavorite } from "@/lib/desk-data.functions";
-import { ResultReadout } from "./ResultReadout";
+import { NetPaperResult, ResultReadout } from "./ResultReadout";
 import { fmtEt } from "@/lib/desk/format";
 
 function dollars(units: number | null) {
@@ -12,19 +12,33 @@ export function MarketFavoriteResults({ compact = false, asset = null }: { compa
   const q = useQuery({ queryKey:["market-favorite-paper"],queryFn:() => getPublicMarketFavorite(),refetchInterval:60_000,retry:1 });
   if (q.data?.active === false && !compact && !q.isError) return null;
   const {rows,pending,skipped,settled,wins,losses,netUnits,incomplete,reasons} = benchmarkReadout(q.data?.rows ?? [],asset);
+  const net = settled ? netUnits/10_000 : null;
+  const flow = !compact ? benchmarkCashflow(rows,settled) : null;
+  const exportBenchmark = () => {
+    const url = URL.createObjectURL(new Blob([benchmarkCsv(rows)],{type:"text/csv;charset=utf-8"}));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `horizon-market-favorite-${asset ?? "all"}.csv`;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
   if (compact) return <section aria-label="Market-favorite results">
     <h3>Market favorite</h3>
     <p className="decision-muted">A separate baseline based on Kalshi prices. Up to 500 checks.</p>
     {q.isPending ? <p role="status">Loading benchmark…</p> : q.isError ? <p role="alert">Benchmark unavailable.</p>
       : q.data?.active === false ? <p>Benchmark isn’t active.</p>
-      : <ResultReadout settled={settled} waiting={pending} skipped={skipped} net={settled ? netUnits/10_000 : null} />}
+      : <ResultReadout settled={settled} waiting={pending} skipped={skipped} net={net} precision={4} />}
   </section>;
   return <section className="terminal-panel p-4 space-y-3" aria-label="Market-favorite paper benchmark">
     <h3 className="text-lg font-semibold">Market-favorite paper benchmark</h3>
     <p className="text-sm font-medium">{asset ?? "All assets"}</p>
     <p>One simulated contract per eligible window, picked by the higher midpoint between the bid and ask. Entry uses the observed asking price and estimated fees, never more than $1 total. This is separate from Horizon’s model, and does not prove a real order would have filled.</p>
     {q.isPending ? <p>Loading benchmark results…</p> : q.isError ? <p>Benchmark unavailable. <button type="button" onClick={()=>void q.refetch()}>Retry</button></p> : rows.length === 0 ? <p>No benchmark checks for {asset ?? "any asset"} in the loaded history.</p> : <>
-      <p>{rows.length} latest recorded checks · {wins} won · {losses} lost · {settled-wins-losses} break-even · {pending} waiting · {skipped} skipped. Net after estimated fees: {settled?dollars(netUnits):"not scored yet"}.</p>
+      <p>{rows.length} latest recorded checks · {wins} won · {losses} lost · {settled-wins-losses} break-even · {pending} waiting · {skipped} skipped.</p>
+      <NetPaperResult net={net} precision={4} />
+      {flow && <p className="text-sm text-muted-foreground">Settled only: {dollars(flow.payout)} gross payout − {dollars(flow.cost)} in simulated prices and estimated fees.</p>}
+      {settled > 0 && !flow && <p role="status" className="text-sm text-muted-foreground">Some settled rows could not be independently reconciled from saved prices and fees.</p>}
+      <button type="button" className="min-h-11 rounded border border-border px-3 text-sm" onClick={exportBenchmark}>Export market-favorite CSV</button>
       {incomplete > 0 && <p className="text-sm text-muted-foreground">{incomplete} incomplete checks excluded from scores.</p>}
       {reasons.length > 0 && <details className="rounded-md border border-border px-3">
         <summary className="min-h-11 cursor-pointer py-3 text-sm font-medium">Why checks were skipped</summary>
