@@ -164,8 +164,8 @@ export function OwnerResearchConsole({ markets }: { markets: MarketView[] }) {
   }
 
   return <section className="desk-card space-y-2" aria-label="Owner access">
-    {!auth?.userId ? <details>
-      <summary className="cursor-pointer text-sm">Owner sign-in</summary>
+    {!auth?.userId ? <details open>
+      <summary id="owner-sign-in" className="cursor-pointer text-sm">Owner sign-in</summary>
       <form onSubmit={signIn} className="mt-2 flex flex-wrap items-end gap-2">
         <label className="grid gap-1 text-xs">Email<input type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} className="rounded border border-border bg-background px-2 py-1 text-sm" /></label>
         <button type="submit" disabled={busy} className="rounded border border-border px-3 py-1 text-sm">{busy ? "Sending…" : "Send sign-in link"}</button>
@@ -177,7 +177,7 @@ export function OwnerResearchConsole({ markets }: { markets: MarketView[] }) {
     </div>}
     {message && <p role="status" className="text-xs text-muted-foreground">{message}</p>}
     {owner && expanded && <div className="space-y-3 border-t border-border pt-3">
-      <div><h2 className="text-sm font-semibold">Private trading research console</h2><p className="text-xs text-muted-foreground">Research and paper mode remain available. Orders require this owner session, server-side keys, a current quote preflight, and an immediate-or-cancel review.</p></div>
+      <div><h2 className="text-sm font-semibold">Private trading research console</h2><p className="text-xs text-muted-foreground">Research and paper simulation only. Live and demo order submission are disabled.</p></div>
       <dl className="grid grid-cols-2 gap-2 text-xs sm:grid-cols-4"><dt>Demo</dt><dd>{trading?.demo.orderPathEnabled ? "Ready" : trading?.demo.status ?? "Checking…"}</dd><dt>Live</dt><dd>{trading?.live.orderPathEnabled ? "Armed" : trading?.live.armed ? trading.live.status : "Locked"}</dd></dl>
       {trading?.notes.map((note) => <p key={note} className="text-xs text-muted-foreground">{note}</p>)}
       <form onSubmit={submitOrder} className="space-y-3">

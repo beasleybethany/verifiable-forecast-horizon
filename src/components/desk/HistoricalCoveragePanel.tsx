@@ -34,7 +34,7 @@ export function HistoricalCoveragePanel({ compact = false }: { compact?: boolean
       <p className="text-xs text-muted-foreground">Coinbase history used for training. A running worker or a live quote does not mean this history is current.</p>
       {data && <p className="text-xs text-muted-foreground">Checked <time dateTime={data.checkedAt}>{time.format(new Date(data.checkedAt))}</time> · fresh means a closed 1-minute candle no more than two minutes old.</p>}
       {data && data.assets.some((row) => row.status !== "fresh") && (
-        <p role="alert" className="text-xs text-wa">One or more stored candles are older than two minutes; signal evaluation and order entry remain blocked.</p>
+        <p role="alert" className="text-xs text-wa">Some assets have stale or missing stored price history. Affected signals and simulated entries stay paused when required evidence is missing.</p>
       )}
       {compact ? (
         <Link className="inline-flex min-h-11 items-center underline" to="/desk/$section" params={{ section: "system-health" }}>See per-asset status</Link>
