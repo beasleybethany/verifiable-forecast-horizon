@@ -47,6 +47,7 @@ function MethodologyPage() {
         <p className="leading-7 text-muted-foreground">
           A displayed model probability is an estimate, not a statement of certainty. Preview or manual-input modes are exploratory and should not be confused with a validated production forecast.
         </p>
+        <p><strong>Example:</strong> If the last Bitcoin price is recent but the Kalshi quote for the exact contract is stale, Horizon can still show the exchange price. It does not turn the old quote into a forecast or log a simulated trade from it.</p>
       </section>
 
       <section className="space-y-3">

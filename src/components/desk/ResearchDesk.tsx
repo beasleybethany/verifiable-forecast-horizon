@@ -18,6 +18,8 @@ import { ExpandedCryptoCoverage } from "@/components/desk/ExpandedCryptoCoverage
 import { LiveCalibrationPanel } from "@/components/desk/LiveCalibrationPanel";
 import { PracticeTrades } from "@/components/desk/PracticeTrades";
 import { OwnerResearchConsole } from "@/components/desk/OwnerResearchConsole";
+import { CheckpointTimeline } from "@/components/desk/CheckpointTimeline";
+import { SettlementEvidence } from "@/components/desk/SettlementEvidence";
 import { MinuteSignals } from "@/components/desk/MinuteSignals";
 import { DecisionBanner, IndicatorsCard, MarketSizingCard, TelemetryGrid } from "@/components/desk/Panels";
 import { CandleChart } from "@/components/desk/CandleChart";
@@ -141,7 +143,7 @@ export function ResearchDesk({ section }: { section: Exclude<Workspace, "methodo
 
   useSignalNotifier(markets, canonicalForecasts, alerts, sound, preferences.quiet);
 
-  const needsHistory = section === "home" || section === "track-record" || section === "paper-trading-ev";
+  const needsHistory = section === "home" || section === "track-record" || section === "paper-trading-ev" || section === "minute-intelligence";
   const records = useQuery({
     enabled: needsHistory,
     queryKey: ["records"],
@@ -267,11 +269,12 @@ export function ResearchDesk({ section }: { section: Exclude<Workspace, "methodo
           </dl></section>
         </>}
         {section === "minute-intelligence" && <>
-          <PaperHealth /><MinuteSignals markets={markets} now={now} />
-          <section className="desk-card"><h3 className="desk-label">Canonical checkpoint schedule</h3><div className="workspace-timeline">{[0,3,6,9,12,15].map(minute => <div key={minute}><strong>{minute}m</strong><span>{minute === 0 ? "Open" : minute === 15 ? "Close" : "Scheduled"}</span></div>)}</div><p className="text-xs text-muted-foreground">Schedule only, not evidence of capture. Closing estimates are separate from checkpoint accuracy.</p></section>
+          <PaperHealth />
+          <CheckpointTimeline asset={asset} market={market} now={now} rows={records.data ?? []} status={records.status} />
+          <MinuteSignals markets={markets} now={now} />
         </>}
         {section === "track-record" && history}
-        {section === "research-laboratory" && <><section className="desk-card space-y-3 text-sm">
+        {section === "research-laboratory" && <><ValidationEvidencePanel asset={asset} /><section className="desk-card space-y-3 text-sm">
           <h3 className="desk-label">Current model evidence · {cfg.label}</h3>
           <dl className="grid gap-3 sm:grid-cols-2">
             <div><dt>Production model reported</dt><dd>{model?.version ?? "Unavailable"}</dd></div>
@@ -280,19 +283,13 @@ export function ResearchDesk({ section }: { section: Exclude<Workspace, "methodo
             <div><dt>Baseline</dt><dd>Gaussian reference estimate</dd></div>
           </dl><p className="text-muted-foreground">{guards[asset]?.modelNote ?? "Model status unavailable."}</p>
           <p className="text-muted-foreground">Measured forecast intervals and comparisons across multiple challengers are not available.</p>
-        </section><ValidationEvidencePanel asset={asset} /></>}
+        </section></>}
         {section === "paper-trading-ev" && <>
           <PracticeTrades market={cfg.kind === "crypto" ? market : undefined} now={now} enabled={stream.status === "healthy" && !preview && manualYes === null} feeVerified={guards[asset]?.feeVerified === true} records={records.data ?? []} recordsStatus={records.status} {...(practicePauseReason ? { blockedReason: practicePauseReason } : {})} />
           <details className="desk-card"><summary className="cursor-pointer py-2 font-medium">Forecast and cost details</summary><div className="mt-2 grid gap-3">{decision}{sizing}</div></details>
           <p className="text-sm text-muted-foreground">The <a className="underline" href="/desk/track-record">Results page</a> shows Horizon’s model record, not your practice entries.</p>
         </>}
-        {section === "evidence-archive" && <section className="desk-card">
-          <h3 className="desk-label">Recent public settlement evidence</h3>
-          {diagnostics.status !== "success" ? <p role="status" className="mt-2 text-sm">{diagnostics.isError ? "Settlement evidence unavailable." : "Loading settlement evidence…"}</p> :
-          diagnostics.data.audits.length === 0 ? <p className="mt-2 text-sm">No public settlement evidence returned.</p> :
-          <div className="overflow-x-auto"><table className="desk-table w-full"><thead><tr><th>Contract</th><th>Received (UTC)</th><th>Result</th><th>Rules hash</th><th>Source</th></tr></thead><tbody>{diagnostics.data.audits.map(a => <tr key={a.id}><td>{a.ticker}</td><td>{a.received_at}</td><td>{a.result ?? "—"}</td><td>{a.rules_sha256 ?? "—"}</td><td>{a.source_url ? <a className="underline" href={a.source_url} rel="noreferrer" target="_blank">Official source</a> : "—"}</td></tr>)}</tbody></table></div>}
-          <p className="mt-3 text-xs text-muted-foreground">Limited to the latest public audit records. Raw infrastructure and private data remain restricted.</p>
-        </section>}
+        {section === "evidence-archive" && <SettlementEvidence rows={diagnostics.data?.audits ?? []} status={diagnostics.status} />}
         {section === "system-health" && <>
           <PaperHealth />
           <section className="desk-card space-y-2 text-sm" aria-label="Pipeline health">
@@ -309,12 +306,12 @@ export function ResearchDesk({ section }: { section: Exclude<Workspace, "methodo
         {section === "ai-research-assistant" && <AssistantPanel />}
         {section === "alerts-notifications" && <>
           <section className="desk-card space-y-3 text-sm"><h3 className="desk-label">Delivery preferences</h3>
-            <p>Browser permission: {notificationPermission}. Browser alerts require an open desk. Telegram delivery has not been verified by this page.</p>
+            <p>Browser permission: {notificationPermission}. These alerts require Horizon to stay open.</p>
             <button type="button" className="min-h-11 rounded border border-border px-3" disabled={notificationPermission === "unsupported" || notificationPermission === "denied"} onClick={() => void toggleNotifications()}>{alerts ? "Disable browser alerts" : "Enable browser alerts"}</button>
-            <a className="ml-3 inline-block underline" href="https://t.me/kalshisignalllbot" target="_blank" rel="noreferrer">Open Telegram bot</a>
+            <div className="border-t pt-2"><p>Telegram is separate. Automatic delivery is not verified here.</p><a className="inline-flex min-h-11 items-center underline" href="https://t.me/kalshisignalllbot" target="_blank" rel="noreferrer">Open Telegram bot</a></div>
           </section>{experience}
         </>}
-        {section === "settings" && experience}
+        {section === "settings" && <>{experience}<section className="desk-card text-sm"><h3 className="desk-label">Owner tools</h3><a className="inline-flex min-h-11 items-center underline" href="/desk/owner-administration#owner-sign-in">Owner Administration</a></section></>}
         {section === "owner-administration" && <OwnerResearchConsole markets={markets} />}
       </main>
     </div>

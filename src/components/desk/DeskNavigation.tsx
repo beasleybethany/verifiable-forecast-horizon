@@ -12,7 +12,7 @@ const primary = [
 const researchGroups = [
   { label: "Markets & evidence", ids: ["prediction-engine", "minute-intelligence", "evidence-archive", "methodology"] },
   { label: "Research tools", ids: ["paper-trading-ev", "research-laboratory", "ai-research-assistant"] },
-  { label: "Site & settings", ids: ["system-health", "alerts-notifications", "settings", "owner-administration"] },
+  { label: "Site & settings", ids: ["system-health", "alerts-notifications", "settings"] },
 ] as const satisfies readonly { label: string; ids: readonly Workspace[] }[];
 const workspace = (id: Workspace) => WORKSPACES.find(item => item.id === id)!;
 
@@ -34,7 +34,7 @@ export function DeskNavigation({ active }: { active: Workspace }) {
   return <aside className="workspace-sidebar">
     <div className="workspace-brand"><Orbit size={27} aria-hidden="true"/><div><strong>HORIZON</strong><span>OBSERVATORY</span></div></div>
     <nav className="workspace-desktop-nav" aria-label="Research workspaces">
-      {WORKSPACES.map(item => itemLink(item))}
+      {WORKSPACES.filter(item => item.id !== "owner-administration").map(item => itemLink(item))}
     </nav>
     <nav className="workspace-mobile-nav" aria-label="Mobile research navigation">
       {primary.map(item => itemLink(workspace(item.id), item.label))}

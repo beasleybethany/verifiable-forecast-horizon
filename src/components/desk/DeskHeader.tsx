@@ -78,7 +78,7 @@ export function DeskHeader(props: {
             className="inline-flex items-center gap-1.5 rounded-lg border border-border px-3 py-2 text-xs text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-50"
           >
             {notifications ? <Bell className="size-3.5" aria-hidden /> : <BellOff className="size-3.5" aria-hidden />}
-            {notificationPermission === "unsupported" ? "Alerts Unavailable" : notificationPermission === "denied" ? "Alerts Blocked" : notifications ? "Alerts On" : "Enable Lock-Screen Alerts"}
+            {notificationPermission === "unsupported" ? "Alerts Unavailable" : notificationPermission === "denied" ? "Alerts Blocked" : notifications ? "Alerts On" : "Enable alerts while Horizon is open"}
           </button>
           <p className="w-full text-xs text-muted-foreground">A verified key is separate from quote availability. Browser alerts need the site open.</p>
         </div>

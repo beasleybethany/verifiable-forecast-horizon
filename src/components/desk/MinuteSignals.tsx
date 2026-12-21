@@ -17,7 +17,7 @@ export function MinuteSignals({ markets, now }: { markets: MarketView[]; now: nu
           {q.isError && <button type="button" disabled={q.isFetching} onClick={() => void q.refetch()} className="min-h-11 rounded-md border border-border px-3 text-xs hover:bg-secondary disabled:opacity-50">{q.isFetching ? "Retrying…" : "Retry snapshot"}</button>}
         </div>
       </div>
-      <p className="mt-1 text-[11px] text-muted-foreground">Estimated direction at settlement of the current contract. Research probabilities may be unvalidated; 99% is a model estimate, not a measured accuracy rate; direction alone is not evidence of positive net edge. Entry gates and the original checkpoint accuracy benchmark are unchanged.</p>
+      <p className="mt-1 text-[11px] text-muted-foreground">This is the model’s closing estimate, not its track record. If fresh evidence is missing, Horizon shows no estimate or signal.</p>
       {q.isError && <p role="alert" className="mt-2 text-xs text-wa">Closing-prediction snapshot unavailable. Rows show NO SIGNAL until a verified snapshot loads.</p>}
       <div className="mt-2 overflow-x-auto">
         <table className="desk-table w-full">
