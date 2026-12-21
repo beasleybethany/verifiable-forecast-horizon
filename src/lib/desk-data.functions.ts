@@ -108,3 +108,18 @@ export const getPublicAssetCheckpoints = createServerFn({method:"GET"})
       throw new Error("Checkpoint history unavailable");
     }
   });
+
+/** Archive reads are independent of incident diagnostics. */
+export const getPublicSettlementEvidence = createServerFn({method:"GET"}).handler(async (): Promise<PublicAudit[]> => {
+  try {
+    const {getAdmin} = await import("./desk/server/admin");
+    const {data,error} = await (await getAdmin()).from("oracle_audit")
+      .select("id,ticker,received_at,result,rules_sha256,source_url")
+      .order("received_at",{ascending:false}).order("id",{ascending:false}).limit(40)
+      .abortSignal(AbortSignal.timeout(8000));
+    if (error || !data) throw new Error("Archive unavailable");
+    return data.map(projectAudit);
+  } catch {
+    throw new Error("Settlement evidence unavailable");
+  }
+});

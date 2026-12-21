@@ -1,12 +1,15 @@
 import { useQuery } from "@tanstack/react-query";
 import { getPublicValidationEvidence } from "@/lib/desk-data.functions";
+import { fmtCentralTimestamp } from "@/lib/desk/format";
 import type { AssetId } from "@/lib/desk/assets";
 
 const score = (n: number | null) => n == null ? "—" : n.toFixed(4);
 const percent = (n: number | null) => n == null ? "—" : (n * 100).toFixed(1) + "%";
 
 export function ValidationEvidencePanel({ asset }: { asset: AssetId }) {
+  const supported = asset !== "GOLD" && asset !== "SILVER" && asset !== "OIL";
   const query = useQuery({
+    enabled: supported,
     queryKey: ["stored-validation-evidence", asset],
     queryFn: () => getPublicValidationEvidence({ data: { asset } }),
     staleTime: 60_000,
@@ -16,9 +19,10 @@ export function ValidationEvidencePanel({ asset }: { asset: AssetId }) {
   return (
     <section className="desk-card space-y-3 text-sm" aria-label="Recorded walk-forward validation">
       <h3 className="desk-label">Recorded walk-forward validation · {asset}</h3>
-      {!data ? <><p role={query.isError ? "alert" : "status"}>{query.isPending ? "Checking validation history…" : query.isError ? "Validation evidence unavailable." : "No validation run recorded for this asset."}</p>{query.isError && <button type="button" disabled={query.isFetching} onClick={() => void query.refetch()} className="min-h-11 rounded-md border border-border px-3 text-xs hover:bg-secondary disabled:opacity-50">{query.isFetching ? "Retrying…" : "Retry validation evidence"}</button>}</> : <>
+      {!supported ? <p>Market data only. Horizon doesn’t validate a forecast model for this asset.</p> : !data ? <><p role={query.isError ? "alert" : "status"}>{query.isPending ? "Checking validation history…" : query.isError ? "Validation evidence unavailable." : "No validation run recorded for this asset."}</p>{query.isError && <button type="button" disabled={query.isFetching} onClick={() => void query.refetch()} className="min-h-11 rounded-md border border-border px-3 text-xs hover:bg-secondary disabled:opacity-50">{query.isFetching ? "Retrying…" : "Retry validation evidence"}</button>}</> : <>
         <p className="font-semibold">{data.passed ? "Recorded run passed its validation gates" : "Recorded run failed its validation gates"}</p>
-        <p className="text-xs text-muted-foreground"><time dateTime={data.ranAt}>{data.ranAt}</time> · {data.samples ?? "—"} samples, {data.excluded ?? "—"} excluded. This is a historical run, not proof of a currently validated model, a trading result, or a measured forecast interval.</p>
+        <p className="text-xs text-muted-foreground"><time dateTime={data.ranAt}>{fmtCentralTimestamp(Date.parse(data.ranAt))}</time> · {data.samples ?? "—"} samples, {data.excluded ?? "—"} excluded. This is a historical run, not proof of a currently validated model, a trading result, or a measured forecast interval.</p>
+        <p className="text-xs text-muted-foreground">Walk-forward testing checks forecasts on later windows after training on earlier ones. The baseline is the comparison forecast, not your paper balance.</p>
         <dl className="grid gap-2 sm:grid-cols-2">
           <div><dt>Brier score (lower is better)</dt><dd>Model {score(data.modelBrier)} · baseline {score(data.baselineBrier)}</dd></div>
           <div><dt>Brier improvement (positive is better)</dt><dd>{score(data.improvement)}</dd></div>

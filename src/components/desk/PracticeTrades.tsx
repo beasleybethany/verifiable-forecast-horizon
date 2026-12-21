@@ -15,8 +15,16 @@ export function PracticeTrades({ market, now, enabled, feeVerified, records, rec
   const [storage, setStorage] = useState<"loading" | "ready" | "unavailable">("loading");
   const [message, setMessage] = useState("");
   useEffect(() => {
-    try { setTrades(parsePracticeTrades(localStorage.getItem(STORAGE))); setStorage("ready"); }
-    catch { setStorage("unavailable"); }
+    function refresh() {
+      try { setTrades(parsePracticeTrades(localStorage.getItem(STORAGE))); setStorage("ready"); }
+      catch { setStorage("unavailable"); }
+    }
+    function onStorage(event: StorageEvent) {
+      if (event.key === STORAGE || event.key === null) refresh();
+    }
+    refresh();
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
   }, []);
   const yes = enabled ? capturePracticeTrade(market, "YES", now, feeVerified) : null;
   const no = enabled ? capturePracticeTrade(market, "NO", now, feeVerified) : null;
@@ -48,7 +56,7 @@ export function PracticeTrades({ market, now, enabled, feeVerified, records, rec
       <h3 className="text-lg font-semibold">Your practice trades</h3>
       <span className="forecast-research-badge">Pretend money only</span>
     </div>
-    <p className="text-sm text-muted-foreground">Try one contract at the current asking price, including estimated costs. No order is sent. These entries stay in this browser and don’t count toward Horizon’s results.</p>
+    <p className="text-sm text-muted-foreground">Try one contract at the current asking price, including estimated costs. No order is sent. These entries stay in this browser. They don’t count toward Horizon’s model or market-favorite results.</p>
     <div className="rounded-lg border border-border bg-secondary/40 p-3">
       <h4 className="font-semibold">{storage === "loading" ? "Opening your practice log…"
         : storage === "unavailable" ? "Practice log unavailable"
@@ -59,7 +67,7 @@ export function PracticeTrades({ market, now, enabled, feeVerified, records, rec
         : storage === "ready" && !already && !logFull && !yes && !no && <p className="mt-1 text-sm">{pauseReason}</p>}
       {storage === "ready" && logFull && <p className="mt-1 text-sm">This browser keeps up to 50 entries. Existing entries are unchanged.</p>}
       {market && <p className="mt-1 break-all text-xs text-muted-foreground">{market.ticker}</p>}
-      <div className="mt-3 grid grid-cols-2 gap-2">
+      <div className="mt-3 grid gap-2 sm:grid-cols-2">
         <button type="button" disabled={storage !== "ready" || !yes || already || logFull} onClick={() => add("YES")} className="min-h-11 rounded-md border border-border px-2 py-2 text-sm disabled:opacity-50">Practice YES{yes ? ` · ${practiceCost(yes)}¢ estimated cost` : ""}</button>
         <button type="button" disabled={storage !== "ready" || !no || already || logFull} onClick={() => add("NO")} className="min-h-11 rounded-md border border-border px-2 py-2 text-sm disabled:opacity-50">Practice NO{no ? ` · ${practiceCost(no)}¢ estimated cost` : ""}</button>
       </div>
@@ -82,7 +90,7 @@ export function PracticeTrades({ market, now, enabled, feeVerified, records, rec
               <p className="font-medium">{t.asset} · Practice {t.side}</p>
               <p>{label}</p>
               <details className="mt-2 text-xs text-muted-foreground">
-                <summary className="cursor-pointer py-2">Entry details</summary>
+                <summary className="min-h-11 cursor-pointer py-3 underline">Entry details</summary>
                 <p className="break-all">{t.ticker}</p>
                 <p>{central.format(t.captured)} · Ask {t.price}¢ + estimated fee {t.fee}¢ + allowance {t.allowance}¢</p>
               </details>

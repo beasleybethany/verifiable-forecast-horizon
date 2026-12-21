@@ -20,7 +20,7 @@ export function PaperHealth() {
   });
   return <section className="desk-card text-sm" aria-label="Automatic paper worker">
     <h3 className="desk-label">Automatic paper worker</h3>
-    <p className="mt-2 text-muted-foreground">A completed run doesn’t mean a forecast was captured or a simulated trade qualified.</p>
+    <p className="mt-2 text-muted-foreground">These cards show the last run for each job. A completed job may still record no forecast or skip a simulation.</p>
     {query.isPending ? <p role="status" className="mt-2">Checking worker status…</p> : query.isError ? <>
       <p role="alert" className="mt-2">Worker status unavailable.</p>
       <button type="button" className="min-h-11 underline" disabled={query.isFetching} onClick={() => void query.refetch()}>Retry worker status</button>

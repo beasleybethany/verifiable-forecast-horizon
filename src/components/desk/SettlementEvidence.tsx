@@ -2,7 +2,7 @@ import { useState } from "react";
 import { fmtCentralTimestamp } from "@/lib/desk/format";
 import type { PublicAudit } from "@/lib/desk/public-research";
 
-export function SettlementEvidence({ status, rows }: { status: "pending" | "error" | "success"; rows: PublicAudit[] }) {
+export function SettlementEvidence({ status, rows, retrying, onRetry }: { status: "pending" | "error" | "success"; rows: PublicAudit[]; retrying?: boolean; onRetry?: () => void }) {
   const [filter, setFilter] = useState("");
   const visible = rows.filter(row => row.ticker.toLowerCase().includes(filter.trim().toLowerCase()));
   return <section className="desk-card">
@@ -26,6 +26,7 @@ export function SettlementEvidence({ status, rows }: { status: "pending" | "erro
             </tr>)}</tbody>
           </table></div>}
       </>}
+    {status === "error" && onRetry && <button type="button" className="min-h-11 underline" disabled={retrying} onClick={onRetry}>{retrying ? "Retrying…" : "Retry evidence"}</button>}
     <p className="mt-3 text-xs text-muted-foreground">Search covers the latest public records loaded here, not the full archive. Private data stays restricted.</p>
   </section>;
 }

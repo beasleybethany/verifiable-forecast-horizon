@@ -15,3 +15,9 @@ it("distinguishes failed, running and absent runs without exposing extra fields"
   expect(paperHealth("paper_checkpoint", { ...row, ok: null, finished_at: null }, now).status).toBe("running");
   expect(paperHealth("spot_ingest", null, now).status).toBe("never-recorded");
 });
+
+it("does not mark the once-per-window benchmark stale after six minutes",()=>{
+  expect(paperHealth("paper_favorite_capture",row,now).status).toBe("healthy");
+  expect(paperHealth("paper_favorite_capture",row,now+13*60_000).status).toBe("stale");
+  expect(paperHealth("paper_favorite_settle",row,NaN).status).toBe("unavailable");
+});
