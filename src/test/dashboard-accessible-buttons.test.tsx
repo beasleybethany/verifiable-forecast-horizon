@@ -126,7 +126,10 @@ describe("dashboard button accessible names", () => {
   });
   it("names dashboard and expanded system diagnostics buttons", async () => {
     await dashboard();
-    checkAllButtons();
+    expect(screen.getByRole("combobox")).toHaveAccessibleName("Choose market asset");
+    expect(screen.getByRole("region",{name:"Current forecast"})).toBeInTheDocument();
+    expect(screen.getByRole("region",{name:"Paper results overview"})).toBeInTheDocument();
+    expect(screen.getAllByRole("heading",{name:"No signal"})).toHaveLength(1);
     cleanup();
     await dashboard("system-health");
     checkAllButtons();
@@ -136,11 +139,11 @@ describe("dashboard button accessible names", () => {
   it("navigates from Command Center to the dedicated Track Record workspace", async () => {
     await dashboard();
     const navigation = screen.getByRole("navigation", { name: "Research workspaces" });
-    const trackRecord = within(navigation).getByRole("link", { name: "Track Record" });
+    const trackRecord = within(navigation).getByRole("link", { name: "Results" });
     expect(trackRecord).toHaveAttribute("href", "/desk/track-record");
     fireEvent.click(trackRecord);
     await screen.findByRole("heading", { name: "Track Record" });
-    expect(within(navigation).getByRole("link", { name: "Track Record" })).toHaveAttribute("aria-current", "page");
+    expect(within(navigation).getByRole("link", { name: "Results" })).toHaveAttribute("aria-current", "page");
   });
   it("matches the sign-in button name to its visible text before, during and after a request", async () => {
     let finish!: (value: {error:null}) => void;

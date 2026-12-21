@@ -12,7 +12,7 @@ type Props = {
 const currency = new Intl.NumberFormat("en-US", { style:"currency", currency:"USD", maximumFractionDigits:4 });
 const isAmount = (value:number|null):value is number => value !== null && Number.isFinite(value) && value >= 0;
 
-function decision({forecast,market,now,live,blocker}:Props) {
+export function projectPaperDecision({forecast,market,now,live,blocker}:Props) {
   const wait = (why:string) => ({why, entry:null});
   if (!live) return wait(blocker || "Current market evidence is unavailable or preview is on.");
   if (!market || (market.status !== "open" && market.status !== "active") ||
@@ -46,7 +46,7 @@ function decision({forecast,market,now,live,blocker}:Props) {
 }
 
 export function PaperDecisionSummary(props:Props) {
-  const d = decision(props);
+  const d = projectPaperDecision(props);
   return <section className="desk-card min-w-0 space-y-3" aria-label="Paper decision">
     <h3 className="desk-label">Horizon model · paper only</h3>
     <p className="text-xl font-semibold">{d.entry ? `${d.entry.direction === "UP" ? "Up" : "Down"} · simulate ${d.entry.side}` : "No simulated entry"}</p>

@@ -1,0 +1,50 @@
+import { cleanup, render, screen } from "@testing-library/react";
+import type { ComponentProps } from "react";
+import { afterEach, expect, it } from "vitest";
+import { DEFAULT_CONFIG, forecast, NO_GUARDS } from "@/lib/desk/forecast";
+import type { MarketView } from "@/lib/desk/types";
+import { CurrentDecision, currentContract } from "./CurrentDecision";
+
+afterEach(cleanup);
+const now = Date.parse("2026-12-21T17:25:00Z");
+const market = {
+  asset:"BTC", ticker:"TEST-CONTRACT", reference:100, yesDirection:"DOWN", settlementIndex:"Index", mappingVerified:true, status:"active",
+  windowStart:now-600_000, windowEnd:now+300_000, fetchedAt:now-500, yesAsk:.68, noAsk:.38,
+} as MarketView;
+const idle=forecast({ market:null, now, config:DEFAULT_CONFIG, guards:NO_GUARDS,
+  live:{healthy:false,median:null,feedsLive:0,spreadPct:null,bars:[]} });
+const props={asset:"BTC",decimals:2,market,now,quoteStatus:"Fresh",hasQuote:true,forecast:{...idle,gate:null,pYes:.31,side:"NO",signal:"ENTER NO",modelValidated:true,netEdge:.12,noCost:.38,noFee:.02,extraCost:.01,inTargetWindow:true},
+  live:true,preview:false,blocker:"Kalshi quote is out of date.",marketOnly:false,evidence:<p>Underlying feeds</p>} satisfies ComponentProps<typeof CurrentDecision>;
+it("unifies an eligible call, Central close, probability, estimated cost and results link",()=>{
+  render(<CurrentDecision {...props}/>);
+  expect(screen.getByRole("heading",{name:"Up · simulate NO"})).toBeVisible();
+  expect(screen.getByText("11:30 AM")).toBeVisible();
+  expect(screen.getByText("YES 31.0%")).toBeVisible();
+  expect(screen.getByText("1 simulated contract · $0.41 estimated total")).toBeVisible();
+  expect(screen.getByRole("link",{name:"See Results"})).toHaveAttribute("href","/desk/track-record");
+});
+it.each(["Stale","Cooling down"] as const)("keeps old quote timestamps but suppresses the target, call and estimate during %s",status=>{
+  render(<CurrentDecision {...props} quoteStatus={status} live={false}/>);
+  expect(screen.getByRole("heading",{name:"No signal"})).toBeVisible();
+  expect(screen.getByText(props.blocker)).toBeVisible();
+  expect(screen.getByText("No estimate doesn’t mean 50/50.")).toBeVisible();
+  expect(screen.queryByText("$100.00")).not.toBeInTheDocument();
+  expect(screen.queryByText(/estimated total/)).not.toBeInTheDocument();
+  expect(currentContract(market,now,status)).toBe(false);
+});
+it("shows no recommendation if the cost gate or model validation fails",()=>{
+  const {rerender}=render(<CurrentDecision {...props} forecast={{...props.forecast,noFee:.7}}/>);
+  expect(screen.getByRole("heading",{name:"No signal"})).toBeVisible();
+  expect(screen.getByText(/would exceed/)).toBeVisible();
+  rerender(<CurrentDecision {...props} forecast={{...props.forecast,gate:"validation",modelValidated:false}}/>);
+  expect(screen.getByText("Unvalidated estimate, not a signal.")).toBeVisible();
+  expect(screen.queryByText(/estimated total/)).not.toBeInTheDocument();
+});
+it("does not label a commodity or preview estimate as an eligible signal",()=>{
+  const {rerender}=render(<CurrentDecision {...props} marketOnly/>);
+  expect(screen.getByRole("heading",{name:"Market data only"})).toBeVisible();
+  expect(screen.queryByText("YES 31.0%")).not.toBeInTheDocument();
+  rerender(<CurrentDecision {...props} preview/>);
+  expect(screen.getByRole("heading",{name:"No signal"})).toBeVisible();
+  expect(screen.queryByText("YES 31.0%")).not.toBeInTheDocument();
+});

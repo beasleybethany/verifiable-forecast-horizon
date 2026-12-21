@@ -38,7 +38,7 @@ describe("mobile research navigation", () => {
     fireEvent.click(screen.getByRole("link", {name: "Skip to main content"}));
     expect(screen.getByRole("main")).toHaveFocus();
     expect(screen.getByRole("main")).toHaveAttribute("tabindex", "-1");
-    const details = container.querySelector("details.workspace-more") as HTMLDetailsElement;
+    const details = container.querySelector("details.workspace-more--mobile") as HTMLDetailsElement;
     act(() => {
       details.open = true;
     });
