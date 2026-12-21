@@ -1,3 +1,4 @@
+import { PairedCheckpointChart } from "./PairedCheckpointChart";
 import { useQuery } from "@tanstack/react-query";
 import { getPublicAssetCheckpoints } from "@/lib/desk-data.functions";
 import { MARKS } from "@/lib/desk/forecast";
@@ -47,7 +48,7 @@ function DeskTime({ms}:{ms:number}) {
   return <time dateTime={new Date(ms).toISOString()}>{fmtCentralTimestamp(ms)}</time>;
 }
 
-function WindowMarks({window,rows,now,closed,source}:{window:Window;rows:PublicRecord[];now:number;closed:boolean;source?:string|null}) {
+function WindowMarks({asset,window,rows,now,closed,source}:{asset:AssetId;window:Window;rows:PublicRecord[];now:number;closed:boolean;source?:string|null}) {
   const marks = MARKS.map(minute => {
     const scheduled = window.start + minute * MS;
     const row = rows.filter(item => item.ticker === window.ticker && item.minute === minute &&
@@ -92,6 +93,7 @@ function WindowMarks({window,rows,now,closed,source}:{window:Window;rows:PublicR
         </li>;
       })}
     </ol>
+    {closed && <PairedCheckpointChart key={windowKey(window)} rows={rows} asset={asset} window={window} now={now} />}
   </section>;
 }
 
@@ -131,9 +133,9 @@ export function CheckpointTimeline({asset,market,now,marketOnly}:{asset:AssetId;
           <p>History last loaded <DeskTime ms={q.dataUpdatedAt}/>. This is not the capture time.</p>
           <button type="button" className="min-h-11 underline" disabled={q.isFetching} onClick={()=>void q.refetch()}>{q.isFetching ? "Refreshing…" : "Refresh history"}</button>
         </div>
-        {current ? <WindowMarks window={current} rows={relevant} now={now} closed={false} source={source}/>
+        {current ? <WindowMarks asset={asset} window={current} rows={relevant} now={now} closed={false} source={source}/>
           : <p className="text-sm">{ambiguous ? "Stored records disagree about the current window. Waiting for verified contract metadata." : "No current contract verified or recorded yet."}</p>}
-        {recent && <WindowMarks window={recent} rows={relevant} now={now} closed/>}
+        {recent && <WindowMarks asset={asset} window={recent} rows={relevant} now={now} closed/>}
         {!recent && <p className="text-sm">No closed window in the loaded history.</p>}
         <Scorecard rows={relevant} now={now}/>
       </>}
