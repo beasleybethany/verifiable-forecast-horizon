@@ -67,6 +67,12 @@ export async function runDeskWorker(trigger = "cron", scope: "full" | "spot" | "
         if (hasBlockingFailedChecks(settled.checks)) throw new Error("Official settlement did not pass integrity checks");
         return settled;
       });
+      if (scope === "paper" && (plan.favorite || plan.settle) && process.env["PAPER_MARKET_FAVORITE"] === "on") {
+        const { captureMarketFavorites, settleMarketFavorites } = await import("./market-favorite.server");
+        // Separate receipts and independent persistence; never send to an execution path.
+        if (plan.favorite) await run("paper_favorite_capture", () => captureMarketFavorites(admin, startedAt));
+        if (plan.settle) await run("paper_favorite_settle", () => settleMarketFavorites(admin, Date.now()));
+      }
     }
     if (precise) {
       const failedTasks = results.filter(r => !r.ok).map(r => r.task);
