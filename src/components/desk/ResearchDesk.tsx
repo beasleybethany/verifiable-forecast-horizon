@@ -1,4 +1,5 @@
-import { PaperDecisionSummary } from "@/components/desk/PaperDecisionSummary";
+import { CurrentDecision, currentContract } from "@/components/desk/CurrentDecision";
+import { PaperResultsPreview } from "@/components/desk/PaperResultsPreview";
 import { PreviewNotice } from "@/components/desk/PreviewNotice";
 import { backendSnapshotLabel } from "@/lib/desk/connection-copy";
 import { DeskNavigation } from "@/components/desk/DeskNavigation";
@@ -28,14 +29,13 @@ import { DecisionBanner, IndicatorsCard, MarketSizingCard, TelemetryGrid } from 
 import { CandleChart } from "@/components/desk/CandleChart";
 import { ContractsTable } from "@/components/desk/ContractsTable";
 import { AssistantPanel } from "@/components/desk/AssistantPanel";
-import { summarize, TrackRecord, TrackRecordAvailability } from "@/components/desk/TrackRecord";
+import { TrackRecord, TrackRecordAvailability } from "@/components/desk/TrackRecord";
 import { FooterPanels } from "@/components/desk/FooterPanels";
 import { useSignalNotifier } from "@/hooks/useSignalNotifier";
 import { evaluateForecastPair } from "@/lib/desk/forecast-pair";
 import { estimateBlocker } from "@/lib/desk/observatory-display";
 import { DataTimes, quoteLabel, type QuoteStatus } from "@/components/desk/DataStatus";
 import { fmtCentralTimestamp } from "@/lib/desk/format";
-import { HorizonObservatory } from "@/components/desk/HorizonObservatory";
 import { ExperiencePanel } from "@/components/desk/ExperiencePanel";
 import { DEFAULT_PREFERENCES, parsePreferences, researchSummary, type ExperiencePreferences } from "@/lib/desk/experience-preferences";
 
@@ -174,7 +174,6 @@ export function ResearchDesk({ section }: { section: Exclude<Workspace, "methodo
 
   const chartCandles = asset in candlesByAsset ? candlesByAsset[asset] ?? [] : [];
   const chartQuery = candleQs[CRYPTO.findIndex((item) => item.id === asset)];
-  const chartNote = cfg.kind === "commodity" ? `No spot price feed connected for ${cfg.label}. Kalshi quotes stay live; settlement uses ${cfg.settlementIndex}.` : null;
 
   const title = WORKSPACES.find(item => item.id === section)!;
   const quoteFresh = market != null && hasFreshMarketQuote(market.fetchedAt, now);
@@ -193,58 +192,52 @@ export function ResearchDesk({ section }: { section: Exclude<Workspace, "methodo
   const hasQuote = market?.yesAsk != null || market?.noAsk != null;
   const dataStatus = <DataTimes asset={asset} now={now} quote={quoteLabel(quoteStatus, hasQuote)} quoteAt={market?.fetchedAt}
     spot={spots[asset]} spotAt={spots[asset]?.lastTickAt} marketOnly={cfg.kind === "commodity"} />;
-  const forecastSummary = <HorizonObservatory asset={cfg.label} decimals={cfg.decimals} market={market} now={now}
-    spot={spots[asset]} quoteStatus={quoteStatus} hasQuotedPrice={hasQuote} marketOnly={cfg.kind === "commodity"} dataStatus={dataStatus} forecast={f} preview={preview || manualYes !== null}
-    current={current} blocker={blocker} />;
+  const forecastSummary = <CurrentDecision asset={cfg.label} decimals={cfg.decimals} market={market} now={now}
+    quoteStatus={quoteStatus} hasQuote={hasQuote} marketOnly={cfg.kind === "commodity"} evidence={dataStatus} forecast={f}
+    preview={preview || manualYes !== null} live={current && !quoteCooldown} blocker={blocker} />;
+  const verifiedTarget = currentContract(market, now, quoteStatus) && market.reference != null &&
+    Number.isFinite(market.reference) && market.reference > 0 ? market.reference : null;
+  const exchangeChart = <CandleChart candles={chartCandles} reference={verifiedTarget} decimals={cfg.decimals}
+    compact={section === "home"} note={cfg.kind === "commodity" ? "No exchange price chart is connected for this asset." : null}
+    now={now} status={cfg.kind === "commodity" ? "success" : chartQuery?.status ?? "pending"}
+    error={chartQuery?.data?.error ?? (chartQuery?.isError ? "1-minute candle request failed." : null)}
+    retrying={chartQuery?.isFetching ?? false} onRetry={() => { if (chartQuery) void chartQuery.refetch(); }} />;
   const experience = <ExperiencePanel preferences={preferences} onChange={changePreferences} summary={researchSummary(asset, current ? f.pYes : null, f.modelValidated)} />;
   const telemetry = <TelemetryGrid asset={cfg} spot={spots[asset]} market={market} now={now} />;
-  const paperDecision = <PaperDecisionSummary forecast={f} market={market} now={now}
-    live={current && !quoteCooldown && cfg.kind === "crypto"}
-    blocker={cfg.kind === "commodity" ? "No Horizon model for this asset. See Results for the separate market-favorite benchmark." : blocker} />;
   const decision = <DecisionBanner f={f} market={market} preview={preview} onPreview={setPreview} />;
   const sizing = <MarketSizingCard market={market} f={f} manual={manual} onManual={setManual} bankroll={bankroll} onBankroll={setBankroll} />;
   const history = <TrackRecordAvailability status={records.status} retrying={records.isFetching} onRetry={() => void records.refetch()}>
     <TrackRecord rows={records.data ?? []} asset={asset} onlyAsset={onlyAsset} onOnlyAsset={setOnlyAsset} clearedAt={clearedAt}
       onClear={() => { const t = Date.now(); setClearedAt(t); try { localStorage.setItem("desk.clearedAt", String(t)); } catch { /* session only */ } }} />
   </TrackRecordAvailability>;
-  const summary = section === "home" && records.status === "success" ? summarize(records.data ?? [], now) : null;
   const model = guards[asset]?.model;
   return (
     <div className="horizon-workspace" data-density={preferences.density} data-reduced-motion={preferences.reducedMotion ? "true" : "false"}>
       <DeskNavigation active={section} />
-      <main id="workspace-main" className="horizon-desk workspace-content">
-        <DeskHeader asset={asset} onAsset={chooseAsset} status={stream.status} auth={stream.state?.kalshiAuth ?? null} sound={sound}
+      <main id="workspace-main" className={`horizon-desk workspace-content${section === "home" ? " decision-workspace" : ""}`}>
+        <DeskHeader compact={section === "home"} asset={asset} onAsset={chooseAsset} status={stream.status} auth={stream.state?.kalshiAuth ?? null} sound={sound}
           onSound={() => changePreferences({ ...preferences, sound: !sound })}
           notifications={alerts} notificationPermission={notificationPermission} onNotifications={() => void toggleNotifications()} />
         <PreviewNotice />
         {section !== "home" && <header className="workspace-page-heading"><h2>{section === "paper-trading-ev" ? "Manual Practice" : title.label}</h2><p>{section === "paper-trading-ev" ? "Optional pretend trades saved on this device" : title.description}</p></header>}
         {section === "home" && <>
-          {paperDecision}
-          <div className="grid gap-3 lg:grid-cols-2">
-            {forecastSummary}
-            <div className="grid gap-3 content-start">
-              <section className="desk-card text-sm">
-                <h3 className="font-semibold">Automatic paper results</h3>
-                <p className="mt-1 text-muted-foreground">Horizon records qualifying simulated entries and waits for Kalshi’s official result. No orders are placed.</p>
-                <a className="mt-1 inline-flex min-h-11 items-center underline" href="/desk/track-record">See automatic Results</a>
-              </section>
-              <details className="desk-card">
-                <summary className="min-h-11 cursor-pointer py-2 font-medium">Forecast checks and evidence</summary>
-                <div className="mt-2 grid gap-3">{decision}{telemetry}<PaperHealth /><HistoricalCoveragePanel compact /></div>
-              </details>
+          <div className="decision-hero">{forecastSummary}{exchangeChart}</div>
+          <PaperResultsPreview rows={records.data ?? []} status={records.status} />
+          <details className="desk-card decision-research">
+            <summary>Forecast evidence and comparison</summary>
+            <div className="mt-3 grid gap-3">
+              <p className="text-sm text-muted-foreground">Check how captures are timed, compare forecast probabilities with Kalshi, or inspect the data sources.</p>
+              <div className="flex flex-wrap gap-3">
+                <a className="decision-result-link" href="/desk/prediction-engine">Forecast details</a>
+                <a className="decision-result-link" href="/desk/minute-intelligence">Minute Intelligence</a>
+                <a className="decision-result-link" href="/desk/system-health">System Health</a>
+              </div>
+              {records.status === "success" ? <LiveCalibrationPanel rows={records.data ?? []} asset={asset} />
+                : <p role="status">{records.status === "error" ? "Comparison history unavailable." : "Loading comparison history…"}</p>}
+              <ExpandedCryptoCoverage now={now} />
             </div>
-          </div>
-          <ContractsTable markets={markets} forecasts={canonicalForecasts} now={now} onSelect={chooseAsset} selected={asset} />
-          <ExpandedCryptoCoverage now={now} />
-          {records.status === "success" && <LiveCalibrationPanel rows={records.data ?? []} asset={asset} />}
-          <section className="desk-card" aria-label="Research history overview">
-            <h3 className="desk-label">Recorded history · all loaded assets</h3>
-            {summary ? <dl className="mt-3 grid gap-3 sm:grid-cols-3 text-sm">
-              <div><dt>Scored forecasts</dt><dd className="text-xl desk-num">{summary.scored === 0 ? "None yet" : `${summary.right} of ${summary.scored} correct`}</dd><p className="text-xs text-muted-foreground">{summary.baselineOnly ? "Simple baseline only, not a validated model" : "Scored checks only, not a trading win rate"}</p></div>
-              <div><dt>Evaluated windows</dt><dd className="text-xl desk-num">{summary.windows}</dd></div>
-              <div><dt>Recorded missed checkpoints</dt><dd className="text-xl desk-num">{summary.coverage.missed}</dd></div>
-            </dl> : <p role="status" className="mt-2 text-sm text-muted-foreground">{records.isError ? "History unavailable." : "Loading recorded history…"}</p>}
-          </section>
+          </details>
+          <p className="decision-footer">Market research only. No live or demo orders. <a href="/methodology" className="underline">How Horizon works</a></p>
         </>}
         {section === "markets" && <>
           <section className="desk-card text-sm" role="status" aria-label="Market feed status">
@@ -262,22 +255,12 @@ export function ResearchDesk({ section }: { section: Exclude<Workspace, "methodo
           </section>
           <section className="desk-card"><h3 className="desk-label">{cfg.label} · data sources</h3>{dataStatus}</section>
           {telemetry}
-          <CandleChart
-            candles={chartCandles}
-            reference={market?.reference ?? null}
-            decimals={cfg.decimals}
-            note={chartNote}
-            status={cfg.kind === "commodity" ? "success" : chartQuery?.status ?? "pending"}
-            error={chartQuery?.data?.error ?? (chartQuery?.isError ? "1-minute candle request failed." : null)}
-            retrying={chartQuery?.isFetching ?? false}
-            onRetry={() => { if (chartQuery) void chartQuery.refetch(); }}
-          />
+          {exchangeChart}
           <IndicatorsCard asset={cfg} spot={spots[asset]} market={market} f={f} />
           <ContractsTable markets={markets} forecasts={canonicalForecasts} now={now} onSelect={chooseAsset} selected={asset} />
           <p className="text-xs text-muted-foreground">Gold, silver and WTI have no Horizon model forecast. Where quotes qualify, their market-favorite simulations are tracked separately in Results. These snapshots aren’t a continuous order book.</p>
         </>}
         {section === "prediction-engine" && <>
-          {paperDecision}
           {forecastSummary}
           {decision}
           <IndicatorsCard asset={cfg} spot={spots[asset]} market={market} f={f} />

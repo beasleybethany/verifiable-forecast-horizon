@@ -4,9 +4,12 @@ import { AUTH_LABEL, type KalshiAuthStatus } from "@/lib/desk/auth-status";
 import type { StreamStatus } from "@/hooks/useBackendStream";
 import { cn } from "@/lib/utils";
 
+const ASSET_NAMES: Record<AssetId,string> = { BTC:"Bitcoin",ETH:"Ethereum",SOL:"Solana",XRP:"XRP",DOGE:"Dogecoin",GOLD:"Gold",SILVER:"Silver",OIL:"Oil" };
+
 const STATUS_TEXT: Record<StreamStatus, string> = { connecting: "Backend connecting…", healthy: "Backend live", stale: "Backend stale" };
 
 export function DeskHeader(props: {
+  compact?: boolean;
   asset: AssetId;
   onAsset: (a: AssetId) => void;
   status: StreamStatus;
@@ -18,6 +21,19 @@ export function DeskHeader(props: {
   onNotifications: () => void;
 }) {
   const { asset, onAsset, status, auth, sound, onSound, notifications, notificationPermission, onNotifications } = props;
+  if (props.compact) return <header className="decision-masthead">
+    <div><h1>Horizon Observatory</h1><p>Forecast desk</p></div>
+    <label className="decision-asset-select">
+      <span className="sr-only">Choose market asset</span>
+      <select value={asset} onChange={e => {
+        const selected = ASSETS.find(item => item.id === e.target.value);
+        if (selected) onAsset(selected.id);
+      }}>
+        <optgroup label="Crypto forecasts">{ASSETS.filter(a => a.kind === "crypto").map(a => <option key={a.id} value={a.id}>{ASSET_NAMES[a.id]}</option>)}</optgroup>
+        <optgroup label="Market data only">{ASSETS.filter(a => a.kind === "commodity").map(a => <option key={a.id} value={a.id}>{ASSET_NAMES[a.id]}</option>)}</optgroup>
+      </select>
+    </label>
+  </header>;
   return (
     <header className="desk-masthead">
       <div className="desk-masthead-brand">

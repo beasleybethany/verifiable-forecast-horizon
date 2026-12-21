@@ -24,3 +24,14 @@ it("keeps the asset visible and collapses connection and alert controls by defau
   expect(disclosure.open).toBe(false);
   expect(document.activeElement).toBe(disclosure.querySelector("summary"));
 });
+
+it("uses one labeled native asset picker in the compact masthead",()=>{
+  const choose=vi.fn();
+  render(<DeskHeader compact asset="BTC" onAsset={choose} status="healthy" auth="authenticated"
+    sound={false} onSound={()=>{}} notifications={false} notificationPermission="default" onNotifications={()=>{}} />);
+  const selector=screen.getByRole("combobox",{name:"Choose market asset"});
+  expect(selector).toHaveValue("BTC");
+  expect(screen.queryByText("Connections & alerts")).not.toBeInTheDocument();
+  fireEvent.change(selector,{target:{value:"GOLD"}});
+  expect(choose).toHaveBeenCalledWith("GOLD");
+});

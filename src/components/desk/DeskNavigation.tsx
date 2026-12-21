@@ -36,21 +36,8 @@ export function DeskNavigation({ active }: { active: Workspace }) {
     if (item.id === "methodology") return <Link key={item.id} to="/methodology" {...props}>{children}</Link>;
     return <Link key={item.id} to="/desk/$section" params={{ section: item.id }} {...props}>{children}</Link>;
   };
-  return <aside className="workspace-sidebar">
-    <a href="#workspace-main" className="sr-only focus:not-sr-only focus:fixed focus:left-2 focus:top-2 focus:z-50 focus:rounded focus:bg-background focus:p-3 focus:text-foreground focus:outline-2" onClick={() => {
-      const main = document.getElementById("workspace-main");
-      if (main) {
-        main.tabIndex = -1;
-        main.focus({preventScroll: true});
-      }
-    }}>Skip to main content</a>
-    <div className="workspace-brand"><Orbit size={27} aria-hidden="true"/><div><strong>HORIZON</strong><span>OBSERVATORY</span></div></div>
-    <nav className="workspace-desktop-nav" aria-label="Research workspaces">
-      {WORKSPACES.filter(item => item.id !== "owner-administration").map(item => itemLink(item))}
-    </nav>
-    <nav className="workspace-mobile-nav" aria-label="Mobile research navigation">
-      {primary.map(item => itemLink(workspace(item.id), item.label))}
-      <details className="workspace-more" onKeyDown={event => {
+  const menu = (style: "desktop" | "mobile") => (
+      <details className={`workspace-more workspace-more--${style}`} data-current={researchGroups.some(group => group.ids.some(id => id === active))} onKeyDown={event => {
         if (event.key !== "Escape" || !event.currentTarget.open) return;
         event.currentTarget.open = false;
         event.currentTarget.querySelector("summary")?.focus();
@@ -63,6 +50,23 @@ export function DeskNavigation({ active }: { active: Workspace }) {
           </div>)}
         </div>
       </details>
+  );
+  return <aside className="workspace-sidebar">
+    <a href="#workspace-main" className="sr-only focus:not-sr-only focus:fixed focus:left-2 focus:top-2 focus:z-50 focus:rounded focus:bg-background focus:p-3 focus:text-foreground focus:outline-2" onClick={() => {
+      const main = document.getElementById("workspace-main");
+      if (main) {
+        main.tabIndex = -1;
+        main.focus({preventScroll: true});
+      }
+    }}>Skip to main content</a>
+    <div className="workspace-brand"><Orbit size={27} aria-hidden="true"/><div><strong>HORIZON</strong><span>OBSERVATORY</span></div></div>
+    <nav className="workspace-desktop-nav" aria-label="Research workspaces">
+      {primary.map(item => itemLink(workspace(item.id), item.label))}
+      {menu("desktop")}
+    </nav>
+    <nav className="workspace-mobile-nav" aria-label="Mobile research navigation">
+      {primary.map(item => itemLink(workspace(item.id), item.label))}
+      {menu("mobile")}
     </nav>
     <p className="workspace-disclosure">Read-only research · no real orders</p>
   </aside>;

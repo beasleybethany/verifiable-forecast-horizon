@@ -5,7 +5,7 @@ import { fmtEt, fmtUsd } from "@/lib/desk/format";
 
 const PAD = { l: 4, r: 78, t: 10, b: 22 };
 
-export function CandleChart({ candles, reference, decimals, note, status = "success", error = null, retrying = false, onRetry }: {
+export function CandleChart({ candles, reference, decimals, note, status = "success", error = null, retrying = false, onRetry, compact = false, now }: {
   candles: Candle[];
   reference: number | null;
   decimals: number;
@@ -14,11 +14,14 @@ export function CandleChart({ candles, reference, decimals, note, status = "succ
   error?: string | null;
   retrying?: boolean;
   onRetry?: () => void;
+  compact?: boolean;
+  now?: number;
 }) {
   const [el, setEl] = useState<HTMLDivElement | null>(null);
   const [W, setW] = useState(720);
   useEffect(() => {
     if (!el) return;
+    if (typeof ResizeObserver === "undefined") return;
     const ro = new ResizeObserver(([e]) => { if (e) setW(Math.max(280, Math.round(e.contentRect.width))); });
     ro.observe(el);
     return () => ro.disconnect();
@@ -59,7 +62,7 @@ export function CandleChart({ candles, reference, decimals, note, status = "succ
         : "No fresh verified 1-minute candles returned.");
     return (
       <section className="desk-card" aria-label="Price chart availability">
-        <div className="desk-label">Price &amp; indicator chart</div>
+        <div className="desk-label">{compact ? "Exchange price" : "Price & indicator chart"}</div>
         <div ref={setEl} className="flex min-h-40 flex-col items-center justify-center gap-3 text-center text-xs text-muted-foreground">
           <p role={unavailable ? "alert" : "status"}>{message}</p>
           {unavailable && onRetry && <button type="button" disabled={retrying} onClick={onRetry} className="min-h-11 rounded-md border border-border px-3 hover:bg-secondary disabled:opacity-50">{retrying ? "Retrying…" : "Retry candles"}</button>}
@@ -69,6 +72,8 @@ export function CandleChart({ candles, reference, decimals, note, status = "succ
   }
 
   const { bars, e9s, e21s } = data;
+  const last = bars.at(-1)!;
+  const chartIsStale = typeof now === "number" && (now - last.t > 120_000 || now < last.t);
   const vals = bars.flatMap((b) => [b.h, b.l]).concat(reference != null ? [reference] : []);
   const lo = Math.min(...vals);
   const hi = Math.max(...vals);
@@ -84,15 +89,18 @@ export function CandleChart({ candles, reference, decimals, note, status = "succ
   return (
     <section className="desk-card">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="desk-label">Price &amp; indicator chart · 1m</div>
-        <div className="flex gap-3 text-[11px] text-muted-foreground">
-          <span className="flex items-center gap-1"><span className="h-0.5 w-3 bg-wa" />EMA 9</span>
-          <span className="flex items-center gap-1"><span className="h-0.5 w-3 bg-chart-2" />EMA 21</span>
-          <span className="flex items-center gap-1"><span className="h-0 w-3 border-t border-dashed border-foreground" />Window reference</span>
+        <div className={compact ? "decision-chart-heading" : "desk-label"}>{compact ? "Exchange price" : "Price & indicator chart · 1m"}</div>
+        <div className="flex flex-wrap gap-3 text-[11px] text-muted-foreground">
+          {!compact && <>
+            <span className="flex items-center gap-1"><span className="h-0.5 w-3 bg-wa" />EMA 9</span>
+            <span className="flex items-center gap-1"><span className="h-0.5 w-3 bg-chart-2" />EMA 21</span>
+          </>}
+          {reference !== null && <span className="flex items-center gap-1"><span className="h-0 w-3 border-t border-dashed border-foreground" />Verified contract target</span>}
         </div>
       </div>
+      {compact && <p className="decision-muted">1-minute exchange candles · {chartIsStale || status === "error" || error ? "Historical; not current" : "Last candle"} {fmtEt(last.t)} Central. Not the settlement price.</p>}
       <div ref={setEl} className="mt-2 w-full">
-      <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} className="block" role="img" aria-label="1-minute candlestick chart with EMA 9, EMA 21 and window reference">
+      <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} className="block h-auto max-w-full" role="img" aria-label={compact ? `1-minute exchange price candles${reference === null ? "" : " with verified contract target"}` : "1-minute candlestick chart with EMA 9, EMA 21 and window reference"}>
         {ticks.map((t) => (
           <g key={t}>
             <line x1={PAD.l} x2={W - PAD.r} y1={y(t)} y2={y(t)} className="stroke-border" strokeWidth={1} />
@@ -112,12 +120,12 @@ export function CandleChart({ candles, reference, decimals, note, status = "succ
             </g>
           );
         })}
-        <path d={path(e9s)} className="stroke-wa" fill="none" strokeWidth={1.5} />
-        <path d={path(e21s)} className="stroke-chart-2" fill="none" strokeWidth={1.5} />
+        {!compact && <><path d={path(e9s)} className="stroke-wa" fill="none" strokeWidth={1.5} />
+        <path d={path(e21s)} className="stroke-chart-2" fill="none" strokeWidth={1.5} /></>}
         {reference != null && (
           <g>
             <line x1={PAD.l} x2={W - PAD.r} y1={y(reference)} y2={y(reference)} className="stroke-foreground" strokeDasharray="5 4" strokeWidth={1} />
-            <text x={PAD.l + 4} y={y(reference) - 4} className="desk-num fill-foreground" fontSize={10}>REF {fmtUsd(reference, decimals)}</text>
+            <text x={PAD.l + 4} y={y(reference) - 4} className="desk-num fill-foreground" fontSize={10}>TARGET {fmtUsd(reference, decimals)}</text>
           </g>
         )}
         {[...new Set([0, Math.floor(bars.length / 2), bars.length - 1])].map((i, k) => (
