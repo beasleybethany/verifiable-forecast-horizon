@@ -279,3 +279,16 @@ it("puts coverage next to scored counts without a perfect-accuracy headline", ()
   expect(html).not.toContain("100.0%");
   expect(html).toContain("doesn’t establish reliability");
 });
+
+it("attributes only deduplicated, officially scored forecasts to their recorded version",()=>{
+  const rows = [
+    row({ticker:"KXBTC15M-OLDER-AND-NEWER",model_version:"unexpected-old"}),
+    row({ticker:"KXBTC15M-OLDER-AND-NEWER",captured_at:"2026-11-26T12:03:01.000Z"}),
+    row({ticker:"KXBTC15M-PENDING",model_version:"not-scored",official_result:"PENDING",official_direction:null}),
+    row({ticker:"KXBTC15M-MISSED",model_version:"none",missed:true}),
+    row({ticker:"KXBTC15M-PAPER",kind:"paper",minute:11,model_version:"paper-not-forecast"}),
+  ];
+  expect(summarize(rows)).toMatchObject({baselineOnly:true,scoredByVersion:[{version:"baseline-gauss",correct:1,scored:1}]});
+  expect(summarize([...rows,row({ticker:"KXBTC15M-CANDIDATE",model_version:"candidate",official_result:"NO",official_direction:"DOWN"})]))
+    .toMatchObject({baselineOnly:false,scoredByVersion:[{version:"baseline-gauss",correct:1,scored:1},{version:"candidate",correct:0,scored:1}]});
+});

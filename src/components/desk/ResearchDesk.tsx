@@ -240,7 +240,7 @@ export function ResearchDesk({ section }: { section: Exclude<Workspace, "methodo
           <section className="desk-card" aria-label="Research history overview">
             <h3 className="desk-label">Recorded history · all loaded assets</h3>
             {summary ? <dl className="mt-3 grid gap-3 sm:grid-cols-3 text-sm">
-              <div><dt>Scored forecasts</dt><dd className="text-xl desk-num">{summary.scored === 0 ? "None yet" : `${summary.right} of ${summary.scored} correct`}</dd><p className="text-xs text-muted-foreground">Scored checks only, not a trading win rate</p></div>
+              <div><dt>Scored forecasts</dt><dd className="text-xl desk-num">{summary.scored === 0 ? "None yet" : `${summary.right} of ${summary.scored} correct`}</dd><p className="text-xs text-muted-foreground">{summary.baselineOnly ? "Simple baseline only, not a validated model" : "Scored checks only, not a trading win rate"}</p></div>
               <div><dt>Evaluated windows</dt><dd className="text-xl desk-num">{summary.windows}</dd></div>
               <div><dt>Recorded missed checkpoints</dt><dd className="text-xl desk-num">{summary.coverage.missed}</dd></div>
             </dl> : <p role="status" className="mt-2 text-sm text-muted-foreground">{records.isError ? "History unavailable." : "Loading recorded history…"}</p>}

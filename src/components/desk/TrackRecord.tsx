@@ -77,6 +77,16 @@ export function summarize(rows: RecordRow[], asOf = Date.now()) {
     duplicateRows: canonical.length - recorded.size,
   };
   const right = scored.filter((r) => r.direction === r.official_direction).length;
+  const byVersion = new Map<string, {version:string; scored:number; correct:number}>();
+  for (const row of scored) {
+    const version = row.model_version.trim() || "none";
+    const count = byVersion.get(version) ?? {version,scored:0,correct:0};
+    count.scored++;
+    if (row.direction === row.official_direction) count.correct++;
+    byVersion.set(version,count);
+  }
+  const scoredByVersion = [...byVersion.values()].sort((a,b) => b.scored - a.scored || a.version.localeCompare(b.version));
+  const baselineOnly = scoredByVersion.length === 1 && scoredByVersion[0]?.version === "baseline-gauss";
   const windows = new Set(scored.map(windowKey)).size;
   // A paper trade exists only when the checkpoint actually recorded an ENTER
   // signal and a complete position (side, entry price and fees). The settlement
@@ -108,6 +118,8 @@ export function summarize(rows: RecordRow[], asOf = Date.now()) {
   const paper = tradeRows.reduce((sum, r) => sum + r.net_pnl!, 0);
   return {
     coverage,
+    scoredByVersion,
+    baselineOnly,
     scored: scored.length,
     right,
     checkpointAccuracy: scored.length ? right / scored.length : null,
@@ -179,13 +191,20 @@ export function TrackRecord({ rows, asset, onlyAsset, onOnlyAsset, onClear, clea
   return (
     <section className="grid grid-cols-1 gap-3 lg:grid-cols-3">
       <div className="desk-card">
-        <h3 className="text-lg font-semibold">Horizon’s model results</h3>
-        <p className="mt-1 text-sm text-muted-foreground">Scored against official Kalshi outcomes. Your own practice trades aren’t included.</p>
+        <h3 className="text-lg font-semibold">Horizon’s forecast record</h3>
+        <p className="mt-1 text-sm text-muted-foreground">Scored against official Kalshi outcomes. This includes baseline forecasts, but not market-favorite simulations or your own practice trades.</p>
         <div className="mt-3 space-y-3">
           <div className="rounded-lg border border-border bg-secondary/40 p-3">
             <h4 className="font-semibold">Scored forecasts</h4>
             {s.scored === 0 ? <p className="mt-1 text-sm">No scored predictions in this view yet.</p> :
               <p className="desk-num mt-1 text-lg">{s.right} correct out of {s.scored} scored checks</p>}
+            {s.baselineOnly && <p className="mt-1 text-sm">All scored forecasts in this view came from the simple baseline, not a validated production model.</p>}
+            {s.scoredByVersion.length > 0 && !s.baselineOnly && <details className="mt-1">
+              <summary className="min-h-11 cursor-pointer py-2">Show scored checks by forecast version</summary>
+              <ul className="space-y-1 text-xs">{s.scoredByVersion.map(row => <li key={row.version} className="break-all">
+                {row.version === "baseline-gauss" ? "Simple baseline" : row.version === "none" ? "Version unavailable" : row.version}: {row.correct} correct out of {row.scored}
+              </li>)}</ul>
+            </details>}
             <p className="mt-1 text-sm">{s.coverage.recorded} recorded · {s.coverage.missed} marked missed · {s.coverage.otherUnscored} other unscored.</p>
             <p className="mt-1 text-xs text-muted-foreground">
               {s.windows > 0 && <>Scored results cover {s.windows} market {s.windows === 1 ? "window" : "windows"}. </>}
