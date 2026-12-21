@@ -155,31 +155,42 @@ export function TrackRecord({ rows, asset, onlyAsset, onOnlyAsset, onClear, clea
   return (
     <section className="grid grid-cols-1 gap-3 lg:grid-cols-3">
       <div className="desk-card">
-        <div className="desk-label">Track record</div>
-        <dl className="desk-num mt-2 space-y-2 text-sm">
-          <div className="flex justify-between"><dt className="text-muted-foreground">Checkpoint accuracy</dt><dd>{s.checkpointAccuracy == null ? "—" : `${(s.checkpointAccuracy * 100).toFixed(1)}%`} <span className="text-xs text-muted-foreground">({s.right}/{s.scored} checkpoints)</span></dd></div>
-          <div className="flex justify-between"><dt className="text-muted-foreground">Windows evaluated</dt><dd>{s.windows}</dd></div>
-          <div className="flex justify-between"><dt className="text-muted-foreground">Recorded checkpoints</dt><dd>{s.coverage.recorded}</dd></div>
-          <div className="flex justify-between"><dt className="text-muted-foreground">Recorded missed checkpoints</dt><dd>{s.coverage.missed}</dd></div>
-          <div className="flex justify-between"><dt className="text-muted-foreground">Other unscored checkpoints</dt><dd>{s.coverage.otherUnscored}</dd></div>
-          {!clearedAt && <div className="flex justify-between"><dt className="text-muted-foreground">Complete closed windows</dt><dd>{s.coverage.completeClosedWindows}/{s.coverage.closedWindows}</dd></div>}
-          {!clearedAt && <div className="flex justify-between"><dt className="text-muted-foreground">Absent slots in recorded closed windows</dt><dd>{s.coverage.absentClosedSlots}</dd></div>}
-          <div className="flex justify-between"><dt className="text-muted-foreground">Paper trade win rate</dt><dd>{s.tradeWinRate == null ? "—" : `${(s.tradeWinRate * 100).toFixed(1)}%`} <span className="text-xs text-muted-foreground">({s.tradeWins}/{s.trades})</span></dd></div>
-          <div className="flex justify-between"><dt className="text-muted-foreground">Settled paper trades</dt><dd>{s.trades}</dd></div>
-          {s.trades > 0 && <div className="flex justify-between"><dt className="text-muted-foreground">Wins / losses / even</dt><dd>{s.tradeWins} / {s.tradeLosses} / {s.tradeBreakEven}</dd></div>}
-          <div className="flex justify-between">
-            <dt className="text-muted-foreground">Paper PnL</dt>
-            <dd className={s.paper > 0 ? "text-up" : s.paper < 0 ? "text-dn" : ""}>{s.trades === 0 ? "—" : `${s.paper >= 0 ? "+" : "−"}${Math.abs(s.paper * 100).toFixed(1)}¢ · ${s.paper >= 0 ? "+" : "−"}${Math.abs(s.paper).toFixed(2)}`}</dd>
+        <h3 className="text-lg font-semibold">Horizon’s model results</h3>
+        <p className="mt-1 text-sm text-muted-foreground">Scored against official Kalshi outcomes. Your own practice trades aren’t included.</p>
+        <div className="mt-3 space-y-3">
+          <div className="rounded-lg border border-border bg-secondary/40 p-3">
+            <h4 className="font-semibold">Prediction accuracy</h4>
+            {s.checkpointAccuracy === null ? <p className="mt-1 text-sm">No scored predictions in this view yet.</p> : <>
+              <p className="desk-num mt-1 text-2xl">{(s.checkpointAccuracy * 100).toFixed(1)}%</p>
+              <p className="text-sm">{s.right} correct out of {s.scored} scored checkpoints across {s.windows} market {s.windows === 1 ? "window" : "windows"}.</p>
+            </>}
           </div>
-        </dl>
-        <p className="mt-3 text-[11px] leading-relaxed text-muted-foreground">
-          Checkpoint accuracy is the share of unique, settled prediction checkpoints with the correct direction; it is not a trading win rate. Evaluated windows have at least one scored mark. Recorded missed marks are distinct from absent rows. Coverage is limited to windows present in the loaded, filtered history; windows with no records cannot be counted here. Paper-trade win rate counts only officially settled rows with recorded paper PnL. Paper PnL counts BUY signals, 1 contract at the ask plus fees and any recorded slippage allowance.
-        </p>
-        {s.trades === 0 && (
-          <p className="mt-2 rounded border border-border bg-secondary/40 px-2 py-1.5 text-[11px] leading-relaxed text-muted-foreground">
-            No eligible paper positions have been recorded and settled yet. This is not a zero-profit result; paper PnL and win rate are unavailable until a complete position is recorded and officially settled.
-          </p>
-        )}
+          <div className="rounded-lg border border-border bg-secondary/40 p-3">
+            <h4 className="font-semibold">Horizon’s paper trades</h4>
+            {s.trades === 0 ? <p className="mt-1 text-sm">No qualifying paper trades have been scored in this view. Win rate and profit or loss are unavailable.</p>
+              : <dl className="desk-num mt-2 space-y-2 text-sm">
+                <div className="flex justify-between gap-2"><dt>Settled paper trades</dt><dd>{s.trades}</dd></div>
+                <div className="flex justify-between gap-2"><dt>Wins / losses / break-even</dt><dd>{s.tradeWins} / {s.tradeLosses} / {s.tradeBreakEven}</dd></div>
+                <div className="flex justify-between gap-2"><dt>Win rate</dt><dd>{((s.tradeWinRate ?? 0) * 100).toFixed(1)}%</dd></div>
+                <div className="flex justify-between gap-2"><dt>Simulated profit or loss</dt>
+                  <dd className={s.paper > 0 ? "text-up" : s.paper < 0 ? "text-dn" : ""}>{s.paper > 0 ? "+" : s.paper < 0 ? "−" : ""}${Math.abs(s.paper).toFixed(2)}</dd>
+                </div>
+              </dl>}
+          </div>
+        </div>
+        <details className="mt-3">
+          <summary className="cursor-pointer py-2 text-sm font-medium">Coverage and how results are counted</summary>
+          <dl className="desk-num mt-2 space-y-2 text-sm">
+            <div className="flex justify-between gap-2"><dt className="text-muted-foreground">Windows evaluated</dt><dd>{s.windows}</dd></div>
+            <div className="flex justify-between gap-2"><dt className="text-muted-foreground">Recorded checkpoints</dt><dd>{s.coverage.recorded}</dd></div>
+            <div className="flex justify-between gap-2"><dt className="text-muted-foreground">Recorded missed checkpoints</dt><dd>{s.coverage.missed}</dd></div>
+            <div className="flex justify-between gap-2"><dt className="text-muted-foreground">Other unscored checkpoints</dt><dd>{s.coverage.otherUnscored}</dd></div>
+            {!clearedAt && <div className="flex justify-between gap-2"><dt className="text-muted-foreground">Complete closed windows</dt><dd>{s.coverage.completeClosedWindows}/{s.coverage.closedWindows}</dd></div>}
+            {!clearedAt && <div className="flex justify-between gap-2"><dt className="text-muted-foreground">Absent slots in recorded closed windows</dt><dd>{s.coverage.absentClosedSlots}</dd></div>}
+          </dl>
+          <p className="mt-3 text-xs leading-relaxed text-muted-foreground">Prediction accuracy counts unique, settled checkpoints with a correct direction. It is not a trading win rate. Paper results count only complete, officially settled positions, one contract at the asking price plus recorded fees and any slippage allowance. Missing rows are not recorded misses, and windows with no records aren’t counted here.</p>
+        </details>
+        <a className="mt-3 inline-flex min-h-11 items-center text-sm underline" href="/desk/paper-trading-ev">Open your practice log</a>
       </div>
       <div className="desk-card overflow-hidden p-0 lg:col-span-2">
         <div className="flex flex-wrap items-center justify-between gap-2 px-4 pt-3">
@@ -205,7 +216,7 @@ export function TrackRecord({ rows, asset, onlyAsset, onOnlyAsset, onClear, clea
             </thead>
             <tbody>
               {view.length === 0 && (
-                <tr><td colSpan={9} className="py-6 text-center text-muted-foreground">No checkpoints captured yet. The independent worker records due checkpoints automatically.</td></tr>
+                <tr><td colSpan={9} className="py-6 text-center text-muted-foreground">No checkpoints captured yet. A scheduled check is not evidence that a prediction was recorded.</td></tr>
               )}
               {view.slice(0, 200).map((r) => {
                 const p = recordPUp(r);

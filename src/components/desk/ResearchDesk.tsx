@@ -167,6 +167,10 @@ export function ResearchDesk({ section }: { section: Exclude<Workspace, "methodo
   const quoteStatus = quoteCooldown ? "Cooling down" : stream.status === "connecting" ? "Connecting"
     : stream.status === "stale" ? "Stale" : !market ? "Unavailable" : !quoteFresh ? "Stale"
     : !market.mappingVerified ? "Rules unverified" : "Fresh";
+  const practicePauseReason = preview || manualYes !== null ? "Preview is on. Turn it off to save a practice entry."
+    : cfg.kind !== "crypto" ? "Practice is only available on supported crypto contracts."
+    : quoteCooldown ? blocker : stream.status === "connecting" ? "Waiting to connect to Kalshi market data."
+    : stream.status === "stale" ? "The market feed is out of date. Wait for a fresh Kalshi quote." : undefined;
   const forecastSummary = <HorizonObservatory asset={cfg.label} decimals={cfg.decimals} market={market} now={now}
     spot={spots[asset]} quoteStatus={quoteStatus} hasQuotedPrice={market?.yesAsk != null || market?.noAsk != null} forecast={f} preview={preview || manualYes !== null}
     current={current} blocker={blocker} />;
@@ -261,9 +265,9 @@ export function ResearchDesk({ section }: { section: Exclude<Workspace, "methodo
           <p className="text-muted-foreground">Measured forecast intervals and comparisons across multiple challengers are not available.</p>
         </section><ValidationEvidencePanel asset={asset} /></>}
         {section === "paper-trading-ev" && <>
-          <p className="desk-card text-sm">Hypothetical research inputs are separate from recorded positions. No orders, balances or funds are accessed.</p>
-          <PracticeTrades market={cfg.kind === "crypto" ? market : undefined} now={now} enabled={stream.status === "healthy" && !preview && manualYes === null} feeVerified={guards[asset]?.feeVerified === true} records={records.data ?? []} />
-          {decision}{sizing}{history}
+          <PracticeTrades market={cfg.kind === "crypto" ? market : undefined} now={now} enabled={stream.status === "healthy" && !preview && manualYes === null} feeVerified={guards[asset]?.feeVerified === true} records={records.data ?? []} recordsStatus={records.status} {...(practicePauseReason ? { blockedReason: practicePauseReason } : {})} />
+          <details className="desk-card"><summary className="cursor-pointer py-2 font-medium">Forecast and cost details</summary><div className="mt-2 grid gap-3">{decision}{sizing}</div></details>
+          <p className="text-sm text-muted-foreground">The <a className="underline" href="/desk/track-record">Results page</a> shows Horizon’s model record, not your practice entries.</p>
         </>}
         {section === "evidence-archive" && <section className="desk-card">
           <h3 className="desk-label">Recent public settlement evidence</h3>
