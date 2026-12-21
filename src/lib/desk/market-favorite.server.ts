@@ -6,6 +6,7 @@ import { verifyRules } from "./forecast";
 import { selectCurrentMarket } from "./market-identity";
 import { readMarkets, type RawMarket } from "./markets.server";
 import { FAVORITE_MINUTE_MS, FAVORITE_POLICY, FAVORITE_WINDOW_MS, planMarketFavorite } from "./market-favorite";
+import { rotateFavoriteSeries } from "./market-favorite-coverage";
 import { pool } from "./pool";
 import { iso, type Admin } from "./server/admin";
 
@@ -26,7 +27,7 @@ export async function captureMarketFavorites(admin: Admin, startedAt: number) {
   const end = start + FAVORITE_WINDOW_MS;
   if (startedAt < start + FAVORITE_MINUTE_MS || startedAt >= start + FAVORITE_MINUTE_MS + 55_000) return { entries: 0, skipped: 0 };
   const rows: Table["Insert"][] = [];
-  await pool(SERIES, 4, async ({id, series}) => {
+  await pool(rotateFavoriteSeries(SERIES,start), 4, async ({id, series}) => {
     const base = { series, asset: id, window_start: iso(start), window_end: iso(end), policy: FAVORITE_POLICY };
     const skip = (reason: string) => {
       const at = Date.now();
