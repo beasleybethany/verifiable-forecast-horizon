@@ -164,6 +164,12 @@ export function ResearchDesk({ section }: { section: Exclude<Workspace, "methodo
   const quoteCooldown = stream.state && (stream.state.marketCooldownMs ?? 0) > 0;
   const blocker = quoteCooldown ? "Kalshi is limiting quote requests. Horizon will retry after the cooldown." : estimateBlocker({ preview: preview || manualYes !== null, stream: stream.status,
     hasMarket: market != null, mappingVerified: market?.mappingVerified === true, quoteFresh, current, reason: f.reason });
+  const quoteStatus = quoteCooldown ? "Cooling down" : stream.status === "connecting" ? "Connecting"
+    : stream.status === "stale" ? "Stale" : !market ? "Unavailable" : !quoteFresh ? "Stale"
+    : !market.mappingVerified ? "Rules unverified" : "Fresh";
+  const forecastSummary = <HorizonObservatory asset={cfg.label} decimals={cfg.decimals} market={market} now={now}
+    spot={spots[asset]} quoteStatus={quoteStatus} hasQuotedPrice={market?.yesAsk != null || market?.noAsk != null} forecast={f} preview={preview || manualYes !== null}
+    current={current} blocker={blocker} />;
   const experience = <ExperiencePanel preferences={preferences} onChange={changePreferences} summary={researchSummary(asset, current ? f.pYes : null, f.modelValidated)} />;
   const telemetry = <TelemetryGrid asset={cfg} spot={spots[asset]} market={market} now={now} />;
   const decision = <DecisionBanner f={f} market={market} preview={preview} onPreview={setPreview} />;
@@ -184,7 +190,7 @@ export function ResearchDesk({ section }: { section: Exclude<Workspace, "methodo
         <header className="workspace-page-heading"><h2>{title.label}</h2><p>{title.description}</p></header>
         {section === "home" && <>
           <div className="grid gap-3 lg:grid-cols-2">
-            <HorizonObservatory asset={cfg.label} ticker={market?.ticker} forecast={f} preview={preview || manualYes !== null} current={current} blocker={blocker} />
+            {forecastSummary}
             <div className="grid gap-3 content-start">{decision}{telemetry}<WorkerHeartbeat /><HistoricalCoveragePanel compact /></div>
           </div>
           <ContractsTable markets={markets} forecasts={canonicalForecasts} now={now} onSelect={chooseAsset} selected={asset} />
@@ -229,7 +235,7 @@ export function ResearchDesk({ section }: { section: Exclude<Workspace, "methodo
           <p className="text-xs text-muted-foreground">Gold, silver and WTI are observational only. Continuous order-book depth is not available from this view.</p>
         </>}
         {section === "prediction-engine" && <>
-          <HorizonObservatory asset={cfg.label} ticker={market?.ticker} forecast={f} preview={preview || manualYes !== null} current={current} blocker={blocker} />
+          {forecastSummary}
           {decision}
           <IndicatorsCard asset={cfg} spot={spots[asset]} market={market} f={f} />
           <section className="desk-card text-sm"><h3 className="desk-label">Decision evidence</h3><dl className="mt-3 grid gap-2 sm:grid-cols-2">
