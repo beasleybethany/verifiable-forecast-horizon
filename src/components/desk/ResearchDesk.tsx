@@ -1,3 +1,4 @@
+import { PaperDecisionSummary } from "@/components/desk/PaperDecisionSummary";
 import { PreviewNotice } from "@/components/desk/PreviewNotice";
 import { backendSnapshotLabel } from "@/lib/desk/connection-copy";
 import { DeskNavigation } from "@/components/desk/DeskNavigation";
@@ -197,6 +198,9 @@ export function ResearchDesk({ section }: { section: Exclude<Workspace, "methodo
     current={current} blocker={blocker} />;
   const experience = <ExperiencePanel preferences={preferences} onChange={changePreferences} summary={researchSummary(asset, current ? f.pYes : null, f.modelValidated)} />;
   const telemetry = <TelemetryGrid asset={cfg} spot={spots[asset]} market={market} now={now} />;
+  const paperDecision = <PaperDecisionSummary forecast={f} market={market} now={now}
+    live={current && !quoteCooldown && cfg.kind === "crypto"}
+    blocker={cfg.kind === "commodity" ? "No Horizon model for this asset. See Results for the separate market-favorite benchmark." : blocker} />;
   const decision = <DecisionBanner f={f} market={market} preview={preview} onPreview={setPreview} />;
   const sizing = <MarketSizingCard market={market} f={f} manual={manual} onManual={setManual} bankroll={bankroll} onBankroll={setBankroll} />;
   const history = <TrackRecordAvailability status={records.status} retrying={records.isFetching} onRetry={() => void records.refetch()}>
@@ -215,6 +219,7 @@ export function ResearchDesk({ section }: { section: Exclude<Workspace, "methodo
         <PreviewNotice />
         {section !== "home" && <header className="workspace-page-heading"><h2>{section === "paper-trading-ev" ? "Manual Practice" : title.label}</h2><p>{section === "paper-trading-ev" ? "Optional pretend trades saved on this device" : title.description}</p></header>}
         {section === "home" && <>
+          {paperDecision}
           <div className="grid gap-3 lg:grid-cols-2">
             {forecastSummary}
             <div className="grid gap-3 content-start">
@@ -272,6 +277,7 @@ export function ResearchDesk({ section }: { section: Exclude<Workspace, "methodo
           <p className="text-xs text-muted-foreground">Gold, silver and WTI have no Horizon model forecast. Where quotes qualify, their market-favorite simulations are tracked separately in Results. These snapshots aren’t a continuous order book.</p>
         </>}
         {section === "prediction-engine" && <>
+          {paperDecision}
           {forecastSummary}
           {decision}
           <IndicatorsCard asset={cfg} spot={spots[asset]} market={market} f={f} />
