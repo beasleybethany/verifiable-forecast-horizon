@@ -1,6 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { getAsset } from "./desk/assets";
+import { ASSET_IDS, getAsset } from "./desk/assets";
 import type { Candle, DeskState } from "./desk/types";
 import { NO_GUARDS, type Guards } from "./desk/forecast";
 import { checkKalshiAuth, kalshiPublicCooldownMs } from "./kalshi.server";
@@ -8,19 +8,56 @@ import { krakenBars } from "./spot.server";
 import { closedCandles, hasFreshLookback } from "./desk/candle-integrity";
 import { loadMarkets } from "./desk/markets.server";
 
+// Keep rich operational reasons on the worker. Presence still controls the same gates.
+function publicGuard(input: Guards): Guards {
+  const m = input.model;
+  return {
+    model: m ? {
+      id: m.id, version: m.version, status: m.status, validated: m.validated, brier: m.brier,
+      params: {
+        featureVersion: m.params.featureVersion, featureNames: m.params.featureNames,
+        mean: m.params.mean, std: m.params.std, w: m.params.w, b: m.params.b,
+        iso: { x: m.params.iso.x, y: m.params.iso.y },
+        regime: { sigma: m.params.regime.sigma, vol30: m.params.regime.vol30 },
+      },
+    } : null,
+    ...(input.modelRejected === undefined ? {} : { modelRejected: input.modelRejected }),
+    modelNote: input.modelRejected ? "Stored model validation data is invalid."
+      : m?.validated && m.status === "current_production" ? "Current model passed its recorded validation."
+      : m ? "No current validated model is available."
+      : input.modelNote === NO_GUARDS.modelNote ? NO_GUARDS.modelNote : "Collecting history for a validated model.",
+    blockingError: input.blockingError ? "A data-integrity safeguard blocked the signal." : null,
+    driftAlert: input.driftAlert ? "A model-drift safeguard blocked the signal." : null,
+    accuracyBreaker: input.accuracyBreaker ? "A recent-accuracy safeguard blocked the signal." : null,
+    feeVerified: input.feeVerified,
+  };
+}
+
 // Public dashboard reads must not invoke checkpoint or settlement writers.
 // The authenticated scheduled worker owns those operations and their lease.
 export const getDeskState = createServerFn({ method: "GET" }).handler(async (): Promise<DeskState> => {
   const t0 = Date.now();
   const errors: string[] = [];
-  const [kalshiAuth, loaded] = await Promise.all([checkKalshiAuth(), loadMarkets(t0, errors)]);
+  const marketErrors: string[] = [];
+  const [kalshiAuth, loaded] = await Promise.all([
+    checkKalshiAuth().catch(() => "unavailable" as const),
+    loadMarkets(t0, marketErrors).catch(() => {
+      marketErrors.push("Market snapshot unavailable");
+      return { views: [], signed: false };
+    }),
+  ]);
+  if (marketErrors.length) errors.push("One or more market reads were unavailable.");
   let guards: Record<string, Guards> = {};
   try {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { loadGuards } = await import("./desk/guards.server");
-    guards = await loadGuards(supabaseAdmin).catch(() => { errors.push("Safety guard data unavailable"); return {}; });
+    const loadedGuards = await loadGuards(supabaseAdmin);
+    for (const asset of ASSET_IDS) {
+      const guard = loadedGuards[asset];
+      if (guard) guards[asset] = publicGuard(guard);
+    }
   } catch {
-    errors.push("Research storage unavailable");
+    errors.push("Safety guard data unavailable");
   }
   for (const m of loaded.views) guards[m.asset] ??= NO_GUARDS;
   return { type: "state", serverNow: Date.now(), kalshiAuth, signedRequests: loaded.signed, markets: loaded.views, guards, errors, marketCooldownMs: kalshiPublicCooldownMs(), latencyMs: Date.now() - t0, checkpointsWritten: 0, settlementsWritten: 0 };
