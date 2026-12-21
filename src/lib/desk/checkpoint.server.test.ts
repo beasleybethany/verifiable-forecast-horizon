@@ -99,7 +99,7 @@ describe("checkpoint quality persistence", () => {
 
 
 it("keeps a late automatic paper check separate and never invents an entry", async () => {
-  const now = start + 11 * 60000 + 6000;
+  const now = start + 11 * 60000 + 56_000;
   const { admin, upsert } = mockAdmin({ data: [], error: null });
   upsert.mockResolvedValue({ error: null });
   const clock = vi.spyOn(Date, "now").mockReturnValue(now);
@@ -110,6 +110,26 @@ it("keeps a late automatic paper check separate and never invents an entry", asy
       expect.objectContaining({ minute: 11, missed: true, signal: "NO SIGNAL", model_validated: false }),
     ]);
     expect(rows.every((r: { entry_price?: number }) => r.entry_price == null)).toBe(true);
+  } finally {
+    clock.mockRestore();
+  }
+});
+
+
+it("attempts the paper check at second 33 without treating older canonical marks as on time", async () => {
+  const due = start + 11 * 60_000;
+  const now = due + 33_000;
+  const { admin, upsert } = mockAdmin({ data: [], error: null });
+  upsert.mockResolvedValue({ error: null });
+  const clock = vi.spyOn(Date, "now").mockReturnValue(now);
+  const calls = vi.mocked(serverEvidence).mock.calls.length;
+  vi.mocked(serverEvidence).mockRejectedValueOnce(new Error("Synthetic data unavailable"));
+  try {
+    await recordCheckpoints(admin, [{...market,ticker:"TEST-PAPER-SECOND-33"}], now, {}, undefined, true);
+    expect(vi.mocked(serverEvidence).mock.calls).toHaveLength(calls + 1);
+    const rows = upsert.mock.calls[0]?.[0];
+    expect(rows.some((r: { kind: string; minute: number; signal: string }) => r.kind === "paper" && r.minute === 11 && r.signal === "NO SIGNAL")).toBe(true);
+    expect(rows.filter((r: { kind: string }) => r.kind === "prediction").every((r: { missed: boolean }) => r.missed)).toBe(true);
   } finally {
     clock.mockRestore();
   }
