@@ -313,3 +313,21 @@
 .forecast-summary-health dd { text-align: end; }
 .forecast-summary-evidence summary { cursor: pointer; min-height: 44px; padding-top: .65rem; font-size: .875rem; font-weight: 600; }
 .forecast-summary-evidence summary:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+
+/* Keep the phone's first screen focused on the asset and the forecast. */
+.desk-masthead { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: .6rem; min-width: 0; border-bottom: 1px solid var(--border); padding-bottom: .55rem; }
+.desk-masthead-brand { min-width: 0; }
+.desk-masthead-tools { justify-self: end; }
+.desk-masthead-tools summary { display: flex; gap: .35rem; align-items: center; min-height: 44px; padding: .35rem .5rem; border: 1px solid var(--border); border-radius: .55rem; cursor: pointer; font-size: .75rem; color: var(--foreground); }
+.desk-masthead-tools summary::-webkit-details-marker { display: none; }
+.desk-masthead-tools summary:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.desk-masthead-tools[open] summary { background: var(--secondary); }
+.desk-masthead-panel { position: absolute; z-index: 10; top: calc(100% + .35rem); right: 0; display: flex; flex-wrap: wrap; align-items: center; gap: .45rem; width: min(100%, 34rem); max-height: 55dvh; overflow-y: auto; border: 1px solid var(--border); border-radius: .75rem; background: var(--card); padding: .65rem; box-shadow: 0 8px 24px oklch(0 0 0 / .25); }
+.desk-masthead-assets { grid-column: 1 / -1; min-width: 0; }
+.desk-masthead-assets button { padding-inline: .8rem; }
+@media (max-width: 430px) {
+  .desk-masthead .desk-masthead-brand h1 { font-size: 1.12rem; }
+  .desk-masthead-brand p { font-size: .7rem; }
+  .desk-masthead-tools summary { max-width: 8rem; line-height: 1.15; }
+  .desk-masthead-tools summary svg { flex: none; }
+}
