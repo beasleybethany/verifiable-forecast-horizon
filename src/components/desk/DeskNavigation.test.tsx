@@ -45,7 +45,7 @@ describe("mobile research navigation", () => {
     const forecast = within(mobileNav).getByRole("link", { name: "Forecast" });
     expect(forecast.getAttribute("href")).toBe("/");
     expect(forecast.getAttribute("aria-current")).toBe("page");
-    expect(within(mobileNav).getByRole("link", { name: "Practice" }).getAttribute("href")).toBe("/desk/paper-trading-ev");
+    expect(within(mobileNav).getByRole("link", { name: "Manual Practice" }).getAttribute("href")).toBe("/desk/paper-trading-ev");
     expect(within(mobileNav).getByRole("link", { name: "Results" }).getAttribute("href")).toBe("/desk/track-record");
     expect(within(mobileNav).getByRole("link", { name: "Forecast details" }).getAttribute("href")).toBe("/desk/prediction-engine");
     const summary = details.querySelector("summary")!;

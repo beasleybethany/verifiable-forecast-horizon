@@ -191,11 +191,21 @@ export function ResearchDesk({ section }: { section: Exclude<Workspace, "methodo
         <DeskHeader asset={asset} onAsset={chooseAsset} status={stream.status} auth={stream.state?.kalshiAuth ?? null} sound={sound}
           onSound={() => changePreferences({ ...preferences, sound: !sound })}
           notifications={alerts} notificationPermission={notificationPermission} onNotifications={() => void toggleNotifications()} />
-        {section !== "home" && <header className="workspace-page-heading"><h2>{title.label}</h2><p>{title.description}</p></header>}
+        {section !== "home" && <header className="workspace-page-heading"><h2>{section === "paper-trading-ev" ? "Manual Practice" : title.label}</h2><p>{section === "paper-trading-ev" ? "Optional pretend trades saved on this device" : title.description}</p></header>}
         {section === "home" && <>
           <div className="grid gap-3 lg:grid-cols-2">
             {forecastSummary}
-            <div className="grid gap-3 content-start">{decision}{telemetry}<PaperHealth /><HistoricalCoveragePanel compact /></div>
+            <div className="grid gap-3 content-start">
+              <section className="desk-card text-sm">
+                <h3 className="font-semibold">Automatic paper results</h3>
+                <p className="mt-1 text-muted-foreground">Horizon records qualifying simulated entries and waits for Kalshi’s official result. No orders are placed.</p>
+                <a className="mt-1 inline-flex min-h-11 items-center underline" href="/desk/track-record">See automatic Results</a>
+              </section>
+              <details className="desk-card">
+                <summary className="min-h-11 cursor-pointer py-2 font-medium">Forecast checks and evidence</summary>
+                <div className="mt-2 grid gap-3">{decision}{telemetry}<PaperHealth /><HistoricalCoveragePanel compact /></div>
+              </details>
+            </div>
           </div>
           <ContractsTable markets={markets} forecasts={canonicalForecasts} now={now} onSelect={chooseAsset} selected={asset} />
           <ExpandedCryptoCoverage now={now} />
