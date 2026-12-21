@@ -77,7 +77,7 @@ function MethodologyPage() {
         </p>
       </section>
 
-      <p className="text-sm"><Link to="/desk/track-record" className="underline">View Results and the market-favorite benchmark</Link> · <Link to="/desk/research-laboratory" className="underline">Review model validation evidence</Link></p>
+      <p className="text-sm"><Link to="/desk/$section" params={{section:"track-record"}} className="underline">View Results and the market-favorite benchmark</Link> · <Link to="/desk/$section" params={{section:"research-laboratory"}} className="underline">Review model validation evidence</Link></p>
 
       <section id="limitations" className="scroll-mt-4 space-y-3">
         <h2 className="text-xl font-semibold">5. Auditability and limitations</h2>
