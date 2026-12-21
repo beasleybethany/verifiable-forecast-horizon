@@ -1,6 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { trackRecordCsv } from "@/lib/desk/public-research";
 import { summarize, TrackRecord, type RecordRow } from "./TrackRecord";
 
@@ -291,4 +292,39 @@ it("attributes only deduplicated, officially scored forecasts to their recorded 
   expect(summarize(rows)).toMatchObject({baselineOnly:true,scoredByVersion:[{version:"baseline-gauss",correct:1,scored:1}]});
   expect(summarize([...rows,row({ticker:"KXBTC15M-CANDIDATE",model_version:"candidate",official_result:"NO",official_direction:"DOWN"})]))
     .toMatchObject({baselineOnly:false,scoredByVersion:[{version:"baseline-gauss",correct:1,scored:1},{version:"candidate",correct:0,scored:1}]});
+});
+
+it("does not count a settled position as waiting because of a duplicate pending row", () => {
+  const entry = row({ kind: "paper", minute: 11, signal: "ENTER YES", side: "YES", entry_price: .50, fees: .02 });
+  expect(summarize([
+    { ...entry, official_result: "PENDING" },
+    { ...entry, net_pnl: .48 },
+    row({ kind: "paper", minute: 11, ticker: "SKIPPED" }),
+    row({ kind: "paper", minute: 11, ticker: "MISSED", missed: true }),
+  ])).toMatchObject({ trades: 1, pendingPaper: 0, paperChecks: 3, paperSkipped: 1, paperMissed: 1 });
+});
+
+it("keeps the export from scoring an abstention, missed checkpoint, or unresolved position", () => {
+  const [, forecast, paper, missed, noOutcome, malformed, settled] = trackRecordCsv([
+    row(), row({ kind: "paper", minute: 11 }),
+    row({ missed: true }), row({ official_result: "PENDING" }),
+    row({ kind: "paper", minute: 11, net_pnl: .99 }),
+    row({ kind: "paper", minute: 11, signal: "ENTER YES", side: "YES", entry_price: .50, fees: .02, net_pnl: .48 }),
+  ]).split("\n").map(line => line.split(","));
+  expect(forecast?.[15]).toBe('"yes"');
+  for (const record of [paper, missed, noOutcome, malformed, settled]) expect(record?.[15]).toBe('""');
+  expect(malformed?.[16]).toBe('""');
+  expect(settled?.[16]).toBe('"48.0"');
+});
+
+it("opens older records instead of silently cutting the log off at 200", () => {
+  render(createElement(TrackRecord, {
+    rows: Array.from({ length: 205 }, (_, i) => row({ ticker: "BTC-" + i })),
+    asset: "BTC", onlyAsset: false, onOnlyAsset: () => {}, onClear: () => {}, clearedAt: null,
+  }));
+  expect(screen.getByText("Showing 200 of 205 records in this view.", { exact: false })).toBeTruthy();
+  expect(screen.queryByTitle("BTC-204")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Show 5 older records" }));
+  expect(screen.getByTitle("BTC-204")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: /older records/ })).toBeNull();
 });
