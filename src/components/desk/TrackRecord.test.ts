@@ -267,3 +267,15 @@ it("labels a missed paper check separately even when Kalshi settled NO", () => {
   expect(html).toContain("Latest recorded check:");
   expect(html).not.toContain("Simulated trade waiting for score");
 });
+
+it("puts coverage next to scored counts without a perfect-accuracy headline", () => {
+  const html = renderToStaticMarkup(createElement(TrackRecord, {
+    rows: [row(), row({ minute: 6, missed: true }), row({ minute: 9, direction: null })],
+    asset: "BTC", onlyAsset: false, onOnlyAsset: () => {}, onClear: () => {}, clearedAt: null,
+  }));
+  expect(html).toContain("correct out of");
+  expect(html).toContain("marked missed");
+  expect(html).toContain("other unscored");
+  expect(html).not.toContain("100.0%");
+  expect(html).toContain("doesn’t establish reliability");
+});

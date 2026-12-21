@@ -183,11 +183,14 @@ export function TrackRecord({ rows, asset, onlyAsset, onOnlyAsset, onClear, clea
         <p className="mt-1 text-sm text-muted-foreground">Scored against official Kalshi outcomes. Your own practice trades aren’t included.</p>
         <div className="mt-3 space-y-3">
           <div className="rounded-lg border border-border bg-secondary/40 p-3">
-            <h4 className="font-semibold">Prediction accuracy</h4>
-            {s.checkpointAccuracy === null ? <p className="mt-1 text-sm">No scored predictions in this view yet.</p> : <>
-              <p className="desk-num mt-1 text-2xl">{(s.checkpointAccuracy * 100).toFixed(1)}%</p>
-              <p className="text-sm">{s.right} correct out of {s.scored} scored checkpoints across {s.windows} market {s.windows === 1 ? "window" : "windows"}.</p>
-            </>}
+            <h4 className="font-semibold">Scored forecasts</h4>
+            {s.scored === 0 ? <p className="mt-1 text-sm">No scored predictions in this view yet.</p> :
+              <p className="desk-num mt-1 text-lg">{s.right} correct out of {s.scored} scored checks</p>}
+            <p className="mt-1 text-sm">{s.coverage.recorded} recorded · {s.coverage.missed} marked missed · {s.coverage.otherUnscored} other unscored.</p>
+            <p className="mt-1 text-xs text-muted-foreground">
+              {s.windows > 0 && <>Scored results cover {s.windows} market {s.windows === 1 ? "window" : "windows"}. </>}
+              This count alone doesn’t establish reliability or a trading win rate.
+            </p>
           </div>
           <div className="rounded-lg border border-border bg-secondary/40 p-3">
             <h4 className="font-semibold">Automatic paper trades</h4>
