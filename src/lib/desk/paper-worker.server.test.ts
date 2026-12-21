@@ -48,3 +48,22 @@ it.each([["11", true, false], ["10", false, true], ["02", false, false]])(
     expect(maybeDispatchTelegramAlerts).not.toHaveBeenCalled();
   },
 );
+
+it("runs only the requested timely checkpoint and never ingests, settles or sends orders in precision scope", async () => {
+  const target = Date.parse("2026-12-21T02:03:00Z");
+  vi.spyOn(Date, "now").mockReturnValue(target + 1000);
+  expect(await runDeskWorker("test", "precise", target)).toMatchObject({ status: "ok", scope: "precise" });
+  expect(vi.mocked(recordCheckpoints).mock.calls[0]?.[6]).toBe(target);
+  expect(runIngest).not.toHaveBeenCalled();
+  expect(settlePending).not.toHaveBeenCalled();
+  expect(monitorProtectionPlans).not.toHaveBeenCalled();
+  expect(maybeDispatchTelegramAlerts).not.toHaveBeenCalled();
+});
+
+it("rejects a 33-second late precision request before fetching any markets", async () => {
+  const target = Date.parse("2026-12-21T02:03:00Z");
+  vi.spyOn(Date, "now").mockReturnValue(target + 33000);
+  expect(await runDeskWorker("test", "precise", target)).toMatchObject({ status: "missed", scope: "precise" });
+  expect(loadMarkets).not.toHaveBeenCalled();
+  expect(recordCheckpoints).not.toHaveBeenCalled();
+});

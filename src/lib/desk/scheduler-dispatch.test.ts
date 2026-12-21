@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { dispatchScheduledWorker, resolveWorkerUrl, WORKER_PATH } from "../../../ops/scheduler/worker";
+import { dispatchScheduledWorker, nextPreciseTarget, resolveWorkerUrl, WORKER_PATH } from "../../../ops/scheduler/worker";
 
 const env = { APP_ORIGIN: "https://independent.example", FORECAST_CRON_SECRET: "synthetic-test-secret" };
 const workerUrl = `https://independent.example${WORKER_PATH}`;
@@ -113,4 +113,24 @@ it("paper mode targets the explicit paper path and refuses a full or spot receip
   await expect(dispatchScheduledWorker(paper, request)).rejects.toThrow("did not confirm completion");
   await expect(dispatchScheduledWorker(paper, request)).resolves.toBeUndefined();
   expect(request.mock.calls.map(call => call[0])).toEqual([workerUrl + "?mode=paper", workerUrl + "?mode=paper"]);
+});
+
+it("aims the previous cron at upcoming canonical boundaries, not the paper decision", () => {
+  const first = Date.parse("2026-12-21T03:00:00Z");
+  for (let minute = 0; minute < 60; minute++) {
+    const t = first + minute * 60_000;
+    expect(nextPreciseTarget(t + 33_000)).toBe([2, 5, 8, 11].includes(minute % 15) ? t + 60_000 : null);
+  }
+});
+
+it("sends an explicit target only while precision mode is enabled and accepts only its receipt", async () => {
+  const target = Date.parse("2026-12-21T03:03:00Z");
+  const req = vi.fn<typeof fetch>().mockResolvedValueOnce(Response.json({ status: "ok", scope: "paper" }))
+    .mockResolvedValueOnce(Response.json({ status: "ok", scope: "precise" }));
+  const paper = { ...env, COLLECTOR_MODE: "paper" };
+  await expect(dispatchScheduledWorker(paper, req, target)).rejects.toThrow("Precise paper mode is off");
+  const enabled = { ...paper, PAPER_PRECISE_CAPTURE: "on" };
+  await expect(dispatchScheduledWorker(enabled, req, target)).rejects.toThrow("did not confirm completion");
+  await expect(dispatchScheduledWorker(enabled, req, target)).resolves.toBeUndefined();
+  expect(req.mock.calls.every(([url]) => url === workerUrl + "?mode=precise&target=" + target)).toBe(true);
 });

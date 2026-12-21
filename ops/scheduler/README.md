@@ -35,3 +35,20 @@ paper decision per supported contract. Official settlement checks run on
 separate five-minute ticks. The scope returns before protection or alert
 delivery. Keep production on spot until paper mode and quote/settlement
 behavior are verified. No database migration or trading credentials are needed.
+
+Optional precision capture is off by default. In paper mode only,
+`PAPER_PRECISE_CAPTURE=on` uses the preceding minute's scheduled invocation
+to wait for each canonical boundary (:03/:06/:09/:12 relative to the
+15-minute contract window), then calls the authenticated precision scope
+with that boundary. The ordinary paper jobs continue independently.
+The server rejects requests outside the original five-second window,
+checks the lease and actual capture time, and never substitutes a prior
+quote or backdates a result. The precision scope has no orders, alerts,
+settlement writes, or spot-ingest path. A failed precision request is not
+retried; ordinary scheduled capture accounts for missed marks.
+
+Before calling this fixed in production, verify measured on-time,
+before-close baseline observations over multiple market windows. Compare
+them with actual missed rows; a successful HTTP response or rendered page
+is not evidence of an on-time capture. To roll back the extra precision
+requests, remove the opt-in flag without touching the ordinary schedule.

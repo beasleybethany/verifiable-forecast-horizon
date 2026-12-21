@@ -2,7 +2,7 @@
 // Every stage is recorded independently so partial failures remain visible.
 import { loadMarkets } from "./markets.server";
 import { loadGuards } from "./guards.server";
-import { paperSchedule } from "./paper-schedule";
+import { isPreciseCheckpointRequest, paperSchedule } from "./paper-schedule";
 import { recordCheckpoints } from "./checkpoint.server";
 import { minuteBucket } from "./minute-signals";
 import { settlePending } from "./settle.server";
@@ -24,9 +24,13 @@ const AUDIT_EVERY_MINUTES = 5;
 const TRAIN_EVERY_MINUTES = 5;
 
 /** Called only by the authenticated cron route; it may submit reducing-only exits for armed protection plans. */
-export async function runDeskWorker(trigger = "cron", scope: "full" | "spot" | "paper" = "full") {
-  const admin = await getAdmin();
+export async function runDeskWorker(trigger = "cron", scope: "full" | "spot" | "paper" | "precise" = "full", targetAt?: number) {
   const startedAt = Date.now();
+  const precise = scope === "precise";
+  if (precise && !isPreciseCheckpointRequest(targetAt ?? NaN, startedAt)) {
+    return { status: "missed" as const, scope, startedAt, tasks: [] as TaskResult[] };
+  }
+  const admin = await getAdmin();
   const { data: ownerToken, error: leaseError } = await admin.rpc("acquire_worker_lease", {
     p_name: LEASE_NAME,
     p_ttl_seconds: LEASE_SECONDS,
@@ -44,24 +48,30 @@ export async function runDeskWorker(trigger = "cron", scope: "full" | "spot" | "
   };
 
   try {
-    if (scope === "paper") {
+    if (scope === "paper" || precise) {
       const plan = paperSchedule(startedAt);
-      if (plan.capture) await run("paper_checkpoint", async () => {
+      if (precise || plan.capture) await run("paper_checkpoint", async () => {
+        if (precise && !isPreciseCheckpointRequest(targetAt ?? NaN, Date.now())) throw new Error("Precise run started after the checkpoint grace period");
         const errors: string[] = [];
         const [loaded, guards] = await Promise.all([loadMarkets(Date.now(), errors, "crypto"), loadGuards(admin, 0)]);
         if (!loaded.views.length) throw new Error(errors.join("; ") || "No active Kalshi crypto contracts");
-        const cp = await recordCheckpoints(admin, loaded.views, Date.now(), guards, undefined, true);
+        const cp = await recordCheckpoints(admin, loaded.views, Date.now(), guards, undefined, true, targetAt);
         await logChecks(admin, cp.checks);
         const evidence = { markets: loaded.views.length, written: cp.written, marketErrors: errors };
         if (errors.length || hasBlockingFailedChecks(cp.checks)) throw new WorkerStageFailure("Paper capture incomplete; unusable contracts were not entered", evidence);
         return evidence;
       });
-      if (plan.settle) await run("paper_settle", async () => {
+      if (!precise && plan.settle) await run("paper_settle", async () => {
         const settled = await settlePending(admin, Date.now());
         await logChecks(admin, settled.checks);
         if (hasBlockingFailedChecks(settled.checks)) throw new Error("Official settlement did not pass integrity checks");
         return settled;
       });
+    }
+    if (precise) {
+      const failedTasks = results.filter(r => !r.ok).map(r => r.task);
+      return { status: failedTasks.length ? "partial" as const : "ok" as const, scope, startedAt,
+        finishedAt: Date.now(), tasks: results, failedTasks, alertsSkipped: true, protectiveExitsSkipped: true };
     }
     if (scope === "spot" || scope === "paper") {
       await run("spot_ingest", async () => {
