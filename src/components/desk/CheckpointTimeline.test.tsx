@@ -39,7 +39,7 @@ it("uses current stored evidence through a quote outage and keeps prior results 
  expect(within(current).getAllByText("Scheduled")).toHaveLength(2);
  const previous=screen.getByRole("region",{name:"Latest recorded closed window"});
  expect(within(previous).getByText("Scored")).toBeVisible();
- expect(within(previous).getByText("Correct direction")).toBeVisible();
+ expect(within(previous).getByText("Correct direction · Kalshi settled NO")).toBeVisible();
  expect(within(previous).getByText("Call: DOWN · Official: DOWN")).toBeVisible();
  expect(screen.queryByText(/NOT-BTC|NOT-MODEL/)).not.toBeInTheDocument();
  expect(getPublicAssetCheckpoints).toHaveBeenCalledWith({data:"BTC"});
@@ -89,7 +89,7 @@ it("ignores future or impossible log timestamps, preserves a valid capture, and 
   row("CURRENT",end,{missed:false,spot:100,direction:"UP",captured_at:new Date(start+181_250).toISOString(),official_result:"NO",official_direction:"DOWN"}),
  ]);
  view();
- expect(await screen.findByText("Incorrect direction")).toBeVisible();
+ expect(await screen.findByText("Incorrect direction · Kalshi settled NO")).toBeVisible();
  expect(screen.getByText(/1.250s · Within timing window/)).toBeVisible();
  expect(screen.queryByText("Missed: outside 5s grace")).not.toBeInTheDocument();
 });
@@ -109,4 +109,40 @@ it("does not call unscored directions wins or unknown no-forecast rows captures"
  expect(screen.getByText(/History last loaded/)).toBeVisible();
  fireEvent.click(screen.getByRole("button",{name:"Refresh history"}));
  expect(getPublicAssetCheckpoints).toHaveBeenCalledTimes(2);
+});
+
+it("shows saved checkpoint forecasts, grades official outcomes and compares the same contracts", async()=>{
+ const oldEnd=end-900_000, start=oldEnd-900_000;
+ const fixture = {missed:false,spot:100,rules_sha256:"f".repeat(64),settled_at:new Date(oldEnd+5000).toISOString()};
+ vi.mocked(getPublicAssetCheckpoints).mockResolvedValue([
+  row("MINUTE-THREE",oldEnd,{...fixture, direction:"UP",probability:.7,yes_ask:.46,no_ask:.57,official_result:"YES",official_direction:"UP",captured_at:new Date(start+181_000).toISOString()}),
+  row("MINUTE-SIX",oldEnd,{...fixture,minute:6,direction:"DOWN",probability:.2,yes_ask:.62,no_ask:.43,official_result:"YES",official_direction:"UP",
+    scheduled_at:new Date(start+360_000).toISOString(),captured_at:new Date(start+361_000).toISOString()}),
+  row("DO-NOT-GRADE",oldEnd,{...fixture,direction:"UP",probability:.7,yes_ask:.46,no_ask:.57,official_result:"PENDING",captured_at:new Date(start+181_000).toISOString()}),
+ ]);
+ view();
+ const score=await screen.findByRole("region",{name:"Checkpoint scorecard"});
+ expect(within(score).getByText("1 of 1 graded forecasts correct")).toBeVisible();
+ expect(within(score).getByText("0 of 1 graded forecasts correct")).toBeVisible();
+ expect(within(score).getByText("Same 1 contract: Horizon 1 correct · Kalshi favorite 0 correct")).toBeVisible();
+ expect(within(score).getByText("Same 1 contract: Horizon 0 correct · Kalshi favorite 1 correct")).toBeVisible();
+ expect(within(score).getByText("2 forecasts · 1 ungraded · 0 no forecast · 0 missed")).toBeVisible();
+});
+
+it("keeps a missed or no-forecast checkpoint out of grades and never uses a later market quote",async()=>{
+ const oldEnd=end-900_000, start=oldEnd-900_000;
+ vi.mocked(getPublicAssetCheckpoints).mockResolvedValue([
+  row("A-FINAL",oldEnd,{missed:false,spot:100,direction:"UP",probability:.7,official_direction:"UP",official_result:"YES",
+    yes_ask:.4,no_ask:.5,rules_sha256:"f".repeat(64),settled_at:new Date(oldEnd+5000).toISOString(),captured_at:new Date(start+181_000).toISOString()}),
+  row("B-MISSED",oldEnd,{direction:"UP",probability:.9,official_direction:"UP",official_result:"YES"}),
+  row("C-NONE",oldEnd,{missed:false,probability:.99,official_direction:"UP",official_result:"YES"}),
+ ]);
+ view();
+ const last=await screen.findByRole("region",{name:"Latest recorded closed window"});
+ expect(within(last).getByText("Horizon estimate: YES 70.0%")).toBeVisible();
+ expect(within(last).getByText("Correct direction · Kalshi settled YES")).toBeVisible();
+ expect(within(last).queryByText(/Recorded Kalshi midpoint/)).not.toBeInTheDocument();
+ const score=screen.getByRole("region",{name:"Checkpoint scorecard"});
+ expect(within(score).getByText("1 forecasts · 0 ungraded · 1 no forecast · 1 missed")).toBeVisible();
+ expect(within(score).queryByText(/Same 1 contract/)).not.toBeInTheDocument();
 });
