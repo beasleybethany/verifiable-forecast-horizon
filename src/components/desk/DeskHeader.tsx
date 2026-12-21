@@ -73,7 +73,7 @@ export function DeskHeader(props: {
             type="button"
             onClick={onNotifications}
             aria-pressed={notifications}
-            disabled={notificationPermission === "unsupported" || notificationPermission === "denied"}
+            disabled={!notifications && (notificationPermission === "unsupported" || notificationPermission === "denied")}
             title="On iPhone, add this app to your Home Screen first. Browser alerts require the dashboard to keep running; they are not push alerts after the app is closed."
             className="inline-flex items-center gap-1.5 rounded-lg border border-border px-3 py-2 text-xs text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-50"
           >

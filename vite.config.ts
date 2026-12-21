@@ -14,7 +14,7 @@ import { readBuildRevision } from "./src/lib/build-revision";
 const revision = readBuildRevision(args => execFileSync("git", args, { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }));
 
 export default defineConfig({
-  vite: { define: { __FORECAST_BUILD_REVISION__: JSON.stringify(revision) } },
+  vite: { define: { __FORECAST_BUILD_REVISION__: JSON.stringify(revision), __HORIZON_VERCEL_PREVIEW__: JSON.stringify(process.env["VERCEL_ENV"] === "preview") } },
   tanstackStart: {
     // Redirect TanStack Start's bundled server entry to src/server.ts (our SSR error wrapper).
     // nitro/vite builds from this

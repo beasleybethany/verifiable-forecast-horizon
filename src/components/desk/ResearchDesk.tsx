@@ -1,3 +1,5 @@
+import { PreviewNotice } from "@/components/desk/PreviewNotice";
+import { backendSnapshotLabel } from "@/lib/desk/connection-copy";
 import { DeskNavigation } from "@/components/desk/DeskNavigation";
 import { WORKSPACES, type Workspace } from "@/lib/desk/workspaces";
 import { useQueries, useQuery } from "@tanstack/react-query";
@@ -7,7 +9,7 @@ import { DEFAULT_CONFIG, NO_GUARDS, forecast, hasFreshMarketQuote, type Forecast
 import type { Candle, MarketView } from "@/lib/desk/types";
 import { getCandles } from "@/lib/desk.functions";
 import { hasFreshLookback } from "@/lib/desk/candle-integrity";
-import { getPublicTrackRecords, getPublicDiagnostics } from "@/lib/desk-data.functions";
+import { getPublicTrackRecords, getPublicDiagnostics, getPublicSettlementEvidence } from "@/lib/desk-data.functions";
 import { useBackendStream } from "@/hooks/useBackendStream";
 import { useSpotFeeds, type SpotView } from "@/hooks/useSpotFeeds";
 import { DeskHeader } from "@/components/desk/DeskHeader";
@@ -86,7 +88,13 @@ export function ResearchDesk({ section }: { section: Exclude<Workspace, "methodo
       setNotificationPermission("unsupported");
       return;
     }
-    const permission = Notification.permission === "granted" ? "granted" : await Notification.requestPermission();
+    let permission: NotificationPermission;
+    try {
+      permission = Notification.permission === "granted" ? "granted" : await Notification.requestPermission();
+    } catch {
+      setNotificationPermission("unsupported");
+      return;
+    }
     setNotificationPermission(permission);
     const enabled = permission === "granted";
     setAlerts(enabled);
@@ -152,10 +160,15 @@ export function ResearchDesk({ section }: { section: Exclude<Workspace, "methodo
     staleTime: 30000,
   });
   const diagnostics = useQuery({
-    enabled: section === "system-health" || section === "evidence-archive",
+    enabled: section === "system-health",
     queryKey: ["diagnostics"],
     queryFn: () => getPublicDiagnostics(),
     refetchInterval: 30000,
+  });
+
+  const evidence = useQuery({
+    enabled: section === "evidence-archive", queryKey: ["settlement-evidence"],
+    queryFn: () => getPublicSettlementEvidence(), refetchInterval: 60_000, staleTime: 30_000,
   });
 
   const chartCandles = asset in candlesByAsset ? candlesByAsset[asset] ?? [] : [];
@@ -199,6 +212,7 @@ export function ResearchDesk({ section }: { section: Exclude<Workspace, "methodo
         <DeskHeader asset={asset} onAsset={chooseAsset} status={stream.status} auth={stream.state?.kalshiAuth ?? null} sound={sound}
           onSound={() => changePreferences({ ...preferences, sound: !sound })}
           notifications={alerts} notificationPermission={notificationPermission} onNotifications={() => void toggleNotifications()} />
+        <PreviewNotice />
         {section !== "home" && <header className="workspace-page-heading"><h2>{section === "paper-trading-ev" ? "Manual Practice" : title.label}</h2><p>{section === "paper-trading-ev" ? "Optional pretend trades saved on this device" : title.description}</p></header>}
         {section === "home" && <>
           <div className="grid gap-3 lg:grid-cols-2">
@@ -255,14 +269,14 @@ export function ResearchDesk({ section }: { section: Exclude<Workspace, "methodo
           />
           <IndicatorsCard asset={cfg} spot={spots[asset]} market={market} f={f} />
           <ContractsTable markets={markets} forecasts={canonicalForecasts} now={now} onSelect={chooseAsset} selected={asset} />
-          <p className="text-xs text-muted-foreground">Gold, silver and WTI are observational only. Continuous order-book depth is not available from this view.</p>
+          <p className="text-xs text-muted-foreground">Gold, silver and WTI have no Horizon model forecast. Where quotes qualify, their market-favorite simulations are tracked separately in Results. These snapshots aren’t a continuous order book.</p>
         </>}
         {section === "prediction-engine" && <>
           {forecastSummary}
           {decision}
           <IndicatorsCard asset={cfg} spot={spots[asset]} market={market} f={f} />
           <section className="desk-card text-sm"><h3 className="desk-label">Decision evidence</h3><dl className="mt-3 grid gap-2 sm:grid-cols-2">
-            <div><dt>Blocking gate</dt><dd>{cfg.kind === "commodity" ? "Market data only" : f.gate ? blocker : "No blocker reported"}</dd></div>
+            <div><dt>Blocking gate</dt><dd>{cfg.kind === "commodity" ? "Market data only" : !current || f.gate ? blocker : "No blocker reported for this snapshot"}</dd></div>
             <div><dt>Model version</dt><dd>{f.modelVersion}</dd></div>
             <div><dt>Contract quote received</dt><dd>{market?.fetchedAt != null && Number.isFinite(market.fetchedAt) ? fmtCentralTimestamp(market.fetchedAt) : "—"}</dd></div>
             <div><dt>Measured uncertainty interval</dt><dd>Unavailable</dd></div>
@@ -288,14 +302,16 @@ export function ResearchDesk({ section }: { section: Exclude<Workspace, "methodo
           <details className="desk-card"><summary className="cursor-pointer py-2 font-medium">Forecast and cost details</summary><div className="mt-2 grid gap-3">{decision}{sizing}</div></details>
           <p className="text-sm text-muted-foreground">The <a className="underline" href="/desk/track-record">Results page</a> shows Horizon’s model record, not your practice entries.</p>
         </>}
-        {section === "evidence-archive" && <SettlementEvidence rows={diagnostics.data?.audits ?? []} status={diagnostics.status} />}
+        {section === "evidence-archive" && <SettlementEvidence rows={evidence.data ?? []} status={evidence.status} retrying={evidence.isFetching} onRetry={()=>void evidence.refetch()}/>}
         {section === "system-health" && <>
           <PaperHealth />
           <section className="desk-card space-y-2 text-sm" aria-label="Pipeline health">
-            <h3 className="desk-label">Pipeline health</h3>
-            <p role="status" className="font-medium">{stream.status === "healthy" && !(stream.state?.errors.length) ? "Healthy backend snapshot" : "Pipeline unhealthy or unavailable"}</p>
+            <h3 className="desk-label">Dashboard connection</h3>
+            <p role="status" className="font-medium">{backendSnapshotLabel(stream.status,stream.state!=null,stream.state?.errors.length??0)}</p>
             <p className="text-xs text-muted-foreground">This is the website’s data connection, not the automatic paper worker. A completed worker run doesn’t clear stale quotes, mapping errors, or feed problems.</p>
-            {stream.state?.errors.length ? <p role="alert" className="text-xs text-wa">Backend reported {stream.state.errors.length} blocking issue(s); details are restricted to the health diagnostics.</p> : null}
+            {stream.state && <p className="text-xs">Last snapshot: {fmtCentralTimestamp(stream.state.serverNow)}</p>}
+            {stream.status === "healthy" && quoteCooldown ? <p className="text-xs text-wa">Kalshi quote requests are cooling down. This is separate from the price collector.</p> : null}
+            {stream.status === "healthy" && stream.state?.errors.length ? <p className="text-xs text-wa">{stream.state.errors.length} input issue(s) reported in this snapshot. See source status below.</p> : null}
           </section>
           <section className="desk-card"><h3 className="desk-label">{cfg.label} · data sources</h3>{dataStatus}</section>
           <HistoricalCoveragePanel />
@@ -305,9 +321,9 @@ export function ResearchDesk({ section }: { section: Exclude<Workspace, "methodo
         {section === "ai-research-assistant" && <AssistantPanel />}
         {section === "alerts-notifications" && <>
           <section className="desk-card space-y-3 text-sm"><h3 className="desk-label">Delivery preferences</h3>
-            <p>Browser permission: {notificationPermission}. These alerts require Horizon to stay open.</p>
-            <button type="button" className="min-h-11 rounded border border-border px-3" disabled={notificationPermission === "unsupported" || notificationPermission === "denied"} onClick={() => void toggleNotifications()}>{alerts ? "Disable browser alerts" : "Enable browser alerts"}</button>
-            <div className="border-t pt-2"><p>Telegram is separate. Automatic delivery is not verified here.</p><a className="inline-flex min-h-11 items-center underline" href="https://t.me/kalshisignalllbot" target="_blank" rel="noreferrer">Open Telegram bot</a></div>
+            <p>{notificationPermission === "granted" ? "This browser allows Horizon alerts." : notificationPermission === "denied" ? "This browser has blocked notifications." : notificationPermission === "unsupported" ? "Browser alerts are unavailable here." : "This browser hasn’t granted notification permission."} Keep Horizon open to receive browser alerts.</p>
+            <button type="button" className="min-h-11 rounded border border-border px-3" disabled={!alerts && (notificationPermission === "unsupported" || notificationPermission === "denied")} onClick={() => void toggleNotifications()}>{alerts ? "Disable browser alerts" : "Enable browser alerts"}</button>
+            <div className="border-t pt-2"><p>Telegram is separate. Opening the bot does not enable automatic delivery.</p><a className="inline-flex min-h-11 items-center underline" href="https://t.me/kalshisignalllbot" target="_blank" rel="noreferrer">Open Telegram bot</a></div>
           </section>{experience}
         </>}
         {section === "settings" && <>{experience}<section className="desk-card text-sm"><h3 className="desk-label">Owner tools</h3><a className="inline-flex min-h-11 items-center underline" href="/desk/owner-administration#owner-sign-in">Owner Administration</a></section></>}
