@@ -40,7 +40,7 @@ export function HorizonObservatory({ asset, decimals, market, now, spot, quoteSt
   const yes = forecast.signal === "ENTER YES";
   const direction = market && (yes ? market.yesDirection : market.yesDirection === "UP" ? "DOWN" : "UP");
   const heading = marketOnly ? "Market data only" : qualified ? `Paper signal: ${yes ? "YES" : "NO"} (${direction === "UP" ? "up" : "down"})` : "No signal";
-  const reason = marketOnly ? "Horizon does not run forecasts or simulated trades for this asset." : p === null ? blocker : (!qualified && forecast.gate ? noSignalExplanation[forecast.gate] ?? forecast.reason : forecast.reason);
+  const reason = marketOnly ? "Horizon’s model does not forecast this asset. Market-favorite simulations are tracked separately in Results." : p === null ? blocker : (!qualified && forecast.gate ? noSignalExplanation[forecast.gate] ?? forecast.reason : forecast.reason);
   const spotHealth = classifyFeedHealth(spot);
 
   return (

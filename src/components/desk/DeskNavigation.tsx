@@ -24,7 +24,12 @@ export function DeskNavigation({ active }: { active: Workspace }) {
       className: "workspace-link",
       "aria-current": active === item.id ? "page" as const : undefined,
       onClick: (event: MouseEvent<HTMLAnchorElement>) => {
-        event.currentTarget.closest("details")?.removeAttribute("open");
+        if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        const menu = event.currentTarget.closest("details");
+        if (menu?.open) {
+          menu.open = false;
+          menu.querySelector("summary")?.focus();
+        }
       },
     };
     if (item.id === "home") return <Link key={item.id} to="/" {...props}>{children}</Link>;
@@ -32,6 +37,13 @@ export function DeskNavigation({ active }: { active: Workspace }) {
     return <Link key={item.id} to="/desk/$section" params={{ section: item.id }} {...props}>{children}</Link>;
   };
   return <aside className="workspace-sidebar">
+    <a href="#workspace-main" className="sr-only focus:not-sr-only focus:fixed focus:left-2 focus:top-2 focus:z-50 focus:rounded focus:bg-background focus:p-3 focus:text-foreground focus:outline-2" onClick={() => {
+      const main = document.getElementById("workspace-main");
+      if (main) {
+        main.tabIndex = -1;
+        main.focus({preventScroll: true});
+      }
+    }}>Skip to main content</a>
     <div className="workspace-brand"><Orbit size={27} aria-hidden="true"/><div><strong>HORIZON</strong><span>OBSERVATORY</span></div></div>
     <nav className="workspace-desktop-nav" aria-label="Research workspaces">
       {WORKSPACES.filter(item => item.id !== "owner-administration").map(item => itemLink(item))}
