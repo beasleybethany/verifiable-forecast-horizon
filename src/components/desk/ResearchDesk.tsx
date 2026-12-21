@@ -28,6 +28,8 @@ import { FooterPanels } from "@/components/desk/FooterPanels";
 import { useSignalNotifier } from "@/hooks/useSignalNotifier";
 import { evaluateForecastPair } from "@/lib/desk/forecast-pair";
 import { estimateBlocker } from "@/lib/desk/observatory-display";
+import { DataTimes, quoteLabel, type QuoteStatus } from "@/components/desk/DataStatus";
+import { fmtCentralTimestamp } from "@/lib/desk/format";
 import { HorizonObservatory } from "@/components/desk/HorizonObservatory";
 import { ExperiencePanel } from "@/components/desk/ExperiencePanel";
 import { DEFAULT_PREFERENCES, parsePreferences, researchSummary, type ExperiencePreferences } from "@/lib/desk/experience-preferences";
@@ -164,15 +166,19 @@ export function ResearchDesk({ section }: { section: Exclude<Workspace, "methodo
   const quoteCooldown = stream.state && (stream.state.marketCooldownMs ?? 0) > 0;
   const blocker = quoteCooldown ? "Kalshi is limiting quote requests. Horizon will retry after the cooldown." : estimateBlocker({ preview: preview || manualYes !== null, stream: stream.status,
     hasMarket: market != null, mappingVerified: market?.mappingVerified === true, quoteFresh, current, reason: f.reason });
-  const quoteStatus = quoteCooldown ? "Cooling down" : stream.status === "connecting" ? "Connecting"
+  const quoteStatus: QuoteStatus = quoteCooldown ? "Cooling down" : stream.status === "connecting" ? "Connecting"
     : stream.status === "stale" ? "Stale" : !market ? "Unavailable" : !quoteFresh ? "Stale"
-    : !market.mappingVerified ? "Rules unverified" : "Fresh";
+    : !market.mappingVerified ? "Rules unverified"
+    : market.windowEnd <= now || !["active", "open"].includes(market.status) ? "Contract closed" : "Fresh";
   const practicePauseReason = preview || manualYes !== null ? "Preview is on. Turn it off to save a practice entry."
     : cfg.kind !== "crypto" ? "Practice is only available on supported crypto contracts."
     : quoteCooldown ? blocker : stream.status === "connecting" ? "Waiting to connect to Kalshi market data."
     : stream.status === "stale" ? "The market feed is out of date. Wait for a fresh Kalshi quote." : undefined;
+  const hasQuote = market?.yesAsk != null || market?.noAsk != null;
+  const dataStatus = <DataTimes asset={asset} now={now} quote={quoteLabel(quoteStatus, hasQuote)} quoteAt={market?.fetchedAt}
+    spot={spots[asset]} spotAt={spots[asset]?.lastTickAt} marketOnly={cfg.kind === "commodity"} />;
   const forecastSummary = <HorizonObservatory asset={cfg.label} decimals={cfg.decimals} market={market} now={now}
-    spot={spots[asset]} quoteStatus={quoteStatus} hasQuotedPrice={market?.yesAsk != null || market?.noAsk != null} forecast={f} preview={preview || manualYes !== null}
+    spot={spots[asset]} quoteStatus={quoteStatus} hasQuotedPrice={hasQuote} marketOnly={cfg.kind === "commodity"} dataStatus={dataStatus} forecast={f} preview={preview || manualYes !== null}
     current={current} blocker={blocker} />;
   const experience = <ExperiencePanel preferences={preferences} onChange={changePreferences} summary={researchSummary(asset, current ? f.pYes : null, f.modelValidated)} />;
   const telemetry = <TelemetryGrid asset={cfg} spot={spots[asset]} market={market} now={now} />;
@@ -233,6 +239,7 @@ export function ResearchDesk({ section }: { section: Exclude<Workspace, "methodo
             {stream.status !== "healthy" && markets.length > 0 && <p className="text-muted-foreground">Last received snapshot only; not live quotes.</p>}
             {stream.state?.errors.length ? <p className="text-muted-foreground">Some data sources reported errors. See System Health for details.</p> : null}
           </section>
+          <section className="desk-card"><h3 className="desk-label">{cfg.label} · data sources</h3>{dataStatus}</section>
           {telemetry}
           <CandleChart
             candles={chartCandles}
@@ -253,9 +260,9 @@ export function ResearchDesk({ section }: { section: Exclude<Workspace, "methodo
           {decision}
           <IndicatorsCard asset={cfg} spot={spots[asset]} market={market} f={f} />
           <section className="desk-card text-sm"><h3 className="desk-label">Decision evidence</h3><dl className="mt-3 grid gap-2 sm:grid-cols-2">
-            <div><dt>Blocking gate</dt><dd>{f.gate ?? "No gate reported"}</dd></div>
+            <div><dt>Blocking gate</dt><dd>{cfg.kind === "commodity" ? "Market data only" : f.gate ? blocker : "No blocker reported"}</dd></div>
             <div><dt>Model version</dt><dd>{f.modelVersion}</dd></div>
-            <div><dt>Contract quote received</dt><dd>{market?.fetchedAt != null && Number.isFinite(market.fetchedAt) ? new Date(market.fetchedAt).toISOString() : "—"}</dd></div>
+            <div><dt>Contract quote received</dt><dd>{market?.fetchedAt != null && Number.isFinite(market.fetchedAt) ? fmtCentralTimestamp(market.fetchedAt) : "—"}</dd></div>
             <div><dt>Measured uncertainty interval</dt><dd>Unavailable</dd></div>
           </dl></section>
         </>}
@@ -294,6 +301,7 @@ export function ResearchDesk({ section }: { section: Exclude<Workspace, "methodo
             <p className="text-xs text-muted-foreground">This is the website’s data connection, not the automatic paper worker. A completed worker run doesn’t clear stale quotes, mapping errors, or feed problems.</p>
             {stream.state?.errors.length ? <p role="alert" className="text-xs text-wa">Backend reported {stream.state.errors.length} blocking issue(s); details are restricted to the health diagnostics.</p> : null}
           </section>
+          <section className="desk-card"><h3 className="desk-label">{cfg.label} · data sources</h3>{dataStatus}</section>
           <HistoricalCoveragePanel />
           <FooterPanels state={stream.state} spot={spots[asset]} feeds={feeds} clockOffset={stream.clockOffset} retry={stream.retry} lastError={stream.lastError}
             incidents={diagnostics.data?.incidents ?? []} audits={diagnostics.data?.audits ?? []} diagnosticsUnavailable={diagnostics.isError} />

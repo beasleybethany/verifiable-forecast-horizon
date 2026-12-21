@@ -1,3 +1,5 @@
+import type { ReactNode } from "react";
+import { quoteLabel, type QuoteStatus } from "./DataStatus";
 import type { FeedHealthInput } from "@/lib/desk/feed-health";
 import { classifyFeedHealth } from "@/lib/desk/feed-health";
 import type { ForecastResult } from "@/lib/desk/forecast";
@@ -14,9 +16,7 @@ const noSignalExplanation: Partial<Record<NonNullable<ForecastResult["gate"]>, s
   accuracy: "Recent results triggered an accuracy pause.",
 };
 
-type QuoteStatus = "Connecting" | "Unavailable" | "Cooling down" | "Stale" | "Rules unverified" | "Fresh";
-
-export function HorizonObservatory({ asset, decimals, market, now, spot, quoteStatus, hasQuotedPrice, forecast, current, preview, blocker }: {
+export function HorizonObservatory({ asset, decimals, market, now, spot, quoteStatus, hasQuotedPrice, forecast, current, preview, blocker, marketOnly = false, dataStatus }: {
   asset: string;
   decimals: number;
   market: Pick<MarketView, "ticker" | "reference" | "windowEnd" | "mappingVerified" | "yesDirection" | "settlementIndex" | "status"> | undefined;
@@ -28,17 +28,19 @@ export function HorizonObservatory({ asset, decimals, market, now, spot, quoteSt
   current: boolean;
   preview: boolean;
   blocker: string;
+  marketOnly?: boolean;
+  dataStatus?: ReactNode;
 }) {
   const verifiedContract = market?.mappingVerified === true && market.yesDirection !== null && (market.status === "active" || market.status === "open") &&
     Number.isFinite(now) && Number.isFinite(new Date(market.windowEnd).getTime()) &&
     market.windowEnd > now && quoteStatus === "Fresh";
-  const p = displayProbability(forecast.pYes, current && !preview && verifiedContract);
+  const p = displayProbability(forecast.pYes, !marketOnly && current && !preview && verifiedContract);
   const qualified = p !== null && hasQuotedPrice && forecast.modelValidated &&
     (forecast.signal === "ENTER YES" || forecast.signal === "ENTER NO");
   const yes = forecast.signal === "ENTER YES";
   const direction = market && (yes ? market.yesDirection : market.yesDirection === "UP" ? "DOWN" : "UP");
-  const heading = qualified ? `Paper signal: ${yes ? "YES" : "NO"} (${direction === "UP" ? "up" : "down"})` : "No signal";
-  const reason = p === null ? blocker : (!qualified && forecast.gate ? noSignalExplanation[forecast.gate] ?? forecast.reason : forecast.reason);
+  const heading = marketOnly ? "Market data only" : qualified ? `Paper signal: ${yes ? "YES" : "NO"} (${direction === "UP" ? "up" : "down"})` : "No signal";
+  const reason = marketOnly ? "Horizon does not run forecasts or simulated trades for this asset." : p === null ? blocker : (!qualified && forecast.gate ? noSignalExplanation[forecast.gate] ?? forecast.reason : forecast.reason);
   const spotHealth = classifyFeedHealth(spot);
 
   return (
@@ -57,7 +59,7 @@ export function HorizonObservatory({ asset, decimals, market, now, spot, quoteSt
       </dl>
       <div className="forecast-summary-estimate">
         <h3>Model estimate</h3>
-        {p === null ? <p>Unavailable. That does not mean 50/50.</p> :
+        {marketOnly ? <p>Not supported for this asset.</p> : p === null ? <p>Unavailable. That does not mean 50/50.</p> :
           <>
             <dl className="forecast-summary-grid" aria-label="Estimated outcome probabilities">
               <div><dt>YES</dt><dd>{probabilityLabel(p)}</dd></div>
@@ -66,11 +68,11 @@ export function HorizonObservatory({ asset, decimals, market, now, spot, quoteSt
             <p>{forecast.modelValidated ? "An estimate is not a signal." : "Unvalidated estimate. Not a signal."}</p>
           </>}
       </div>
-      <dl className="forecast-summary-health" aria-label="Data and model status">
-        <div><dt>Kalshi contract quote</dt><dd>{quoteStatus === "Fresh" && !hasQuotedPrice ? "No price offered" : quoteStatus}</dd></div>
+      {dataStatus ?? <dl className="forecast-summary-health" aria-label="Data status">
+        <div><dt>Kalshi contract quote</dt><dd>{quoteLabel(quoteStatus, hasQuotedPrice)}</dd></div>
         <div><dt>Exchange price feeds</dt><dd>{spotHealth.label}</dd></div>
-        <div><dt>Model validation</dt><dd>{forecast.modelValidated ? "Validated" : "Not validated"}</dd></div>
-      </dl>
+      </dl>}
+      {!marketOnly && <p className="text-xs text-muted-foreground">Model validation: {forecast.modelValidated ? "Validated" : "Not validated"}</p>}
       <details className="forecast-summary-evidence">
         <summary>Evidence and contract details</summary>
         <dl className="forecast-summary-health">
