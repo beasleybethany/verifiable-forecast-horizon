@@ -1,0 +1,22 @@
+# Horizon streaming research: offline checkpoint
+
+This branch is fixture-only. Nothing imports it into the site, production collector, benchmark, paper ledger, model or order path. It does not authenticate, connect to a provider, deploy a host, send notifications, or settle a contract.
+
+## Implemented
+
+- Replay Kalshi fixed-point bid snapshots and deltas by subscription sequence. The complement gives the opposite ask. Each socket epoch owns its state. A gap/invalid delta invalidates the entire subscription; a transport would discard the old session and rebuild each ticker from new snapshots. Old, crossed, empty, one-sided, out-of-window, or un-timestamped data never becomes a research quote. `sending_ts_ms` is transport evidence when present, not per-level age or proof of execution.
+- Check final-minute reference coverage for a caller-supplied, rules-verified index and quarter close. Feed records must already be normalized to exact source seconds; this is not a live index adapter. Exclude the opening boundary, include the closing second, and refuse to calculate a complete-minute average from partial, conflicting or cross-index evidence. A reference average is not a Kalshi settlement.
+- Compute an exact, single hypothetical BUY cost in integer microdollars for explicit rate and balance grid. Rates are caller inputs, not default entitlements or fees. The fee first rounds to a microdollar, then the total debit is aligned to the member grid. No partial-fill rounding accumulator, maker queue, sell, liquidity, fill simulation or promotion is implemented. Historical fees are unchanged.
+
+Run `npm test -- src/lib/research-replay/replay.test.ts`. Fixtures include 99.9¢ at a 7% example rate: hypothetical total $0.9991 direct or $1.0000 non-direct. This is not an account- or series-specific quote.
+
+## Release sequence
+
+1. Keep this and provider-load changes out of the active precision trial. The ledger P&L sign and audit CSV are already live in PR #251. Evaluate the held duplicate-read PR #249 separately after the existing trial and ordinary scheduler restore. Compare matched times/series, API-limit failures, on-time captures, and benchmark coverage. Do not assume the observed minute-11 burst alone caused the limit; use official headers and bounded backoff if a later transport is instrumented. Never send an order to qualify for an API tier.
+2. For isolated transport staging, verify an existing read-only credential and host/socket uptime, entitlement and spending terms before connecting. Use the current official WebSocket schema and existing supported authentication library; do not change secrets here. Replay reconnect/rollover and missing-data scenarios before collecting. A successful subscription does not prove a market/index is available. Only use stream lifecycle for hints until an exact rules-verified, finalized official outcome reconciles.
+3. Require exact official rule-to-reference mapping and coverage before making any commodity or new crypto model claim. Current Pyth Core Hermes requires an API key. Do not assume product availability, pricing, or that a public feed is the official benchmark. Do not relabel legacy quote-unavailable records with an inferred cause, and do not backfill old forecasts.
+4. Evaluate a shadow candidate off production on one predeclared checkpoint per contract window or with window-clustered intervals. Compare the same saved book and official outcome, after realistic costs and excluding unknown fills. Document sample counts and missingness. The requested 200-window check is a candidate study gate, not automatic promotion. Do not adopt a different paper-entry policy, threshold, size, final-minute checkpoint, promotion behavior, Telegram delivery, or schema without separate scoped approval. Preserve no-live/no-demo order execution.
+
+Primary references: [Orderbook deltas and recovery](https://docs.kalshi.com/websockets/orderbook-updates), [CF Benchmarks final minute](https://docs.kalshi.com/websockets/cfbenchmarks-value), [account-grid rounding](https://docs.kalshi.com/getting_started/fee_rounding), [REST budgets and headers](https://docs.kalshi.com/getting_started/rate_limits), [official series fee metadata](https://docs.kalshi.com/api-reference/market/get-series).
+
+See also [Pyth Core Hermes access change](https://docs.pyth.network/pro/pyth-core-upgrade) and [Kalshi API usage-level upgrade eligibility](https://docs.kalshi.com/api-reference/account/upgrade-account-api-usage-level).
