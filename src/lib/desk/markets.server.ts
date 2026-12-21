@@ -50,7 +50,7 @@ const inFlightMarketReads = new Map<string, Promise<MarketRead>>();
 
 // The desk and worker can request the same public listing concurrently. Share
 // only an identical in-flight read within this runtime, never a completed quote.
-function readMarkets(path: string): Promise<MarketRead> {
+export function readMarkets(path: string): Promise<MarketRead> {
   const existing = inFlightMarketReads.get(path);
   if (existing) return existing;
 

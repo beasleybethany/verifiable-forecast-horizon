@@ -1,0 +1,48 @@
+import {afterEach, describe,expect,it,vi} from "vitest";
+import type {Admin} from "./server/admin";
+const {get,read} = vi.hoisted(()=>({get:vi.fn(),read:vi.fn()}));
+vi.mock("../kalshi.server",()=>({kalshiGet:get,sha256Hex:vi.fn(async (s:string)=>s)}));
+vi.mock("./markets.server",()=>({readMarkets:read}));
+import {captureMarketFavorites,settleMarketFavorites} from "./market-favorite.server";
+const open = Date.parse("2026-12-21T15:45:00Z"), at=open+693_000, end=open+900_000;
+const iso = (n:number)=>new Date(n).toISOString();
+const market = (series:string) => ({ticker:`${series}-WINDOW`,market_type:"binary",status:"active",strike_type:"greater_or_equal",
+  floor_strike:123,rules_primary:"If the price is at least 123, the market resolves to Yes.",open_time:iso(open),close_time:iso(end),
+  yes_ask_dollars:"0.81",yes_bid_dollars:"0.79",no_ask_dollars:"0.21",no_bid_dollars:"0.19"});
+afterEach(()=>{vi.useRealTimers();read.mockReset();get.mockReset()});
+describe("benchmark persistence boundaries",()=>{
+  it("uses its own ledger, records skip reasons and deduplicates by series/window",async()=>{
+    vi.useFakeTimers({toFake:["Date"]});vi.setSystemTime(at);
+    read.mockImplementation(async (path:string)=>{const series=new URLSearchParams(path.split("?")[1]).get("series_ticker")!;
+      return {fetchedAt:at,body:{markets:series==="KXWTI15M"?[]:[market(series)]}}});
+    const query={abortSignal:vi.fn(async ()=>({error:null,data:[{side:"YES"},{side:null}]}))};
+    const upsert=vi.fn((_rows:unknown,_options:unknown)=>({select:vi.fn(()=>query)}));
+    const from=vi.fn((_table:string)=>({upsert}));
+    const admin={from} as unknown as Admin;
+    expect(await captureMarketFavorites(admin,at)).toEqual({entries:1,skipped:1});
+    expect(from.mock.calls).toEqual([["market_favorite_paper"]]);
+    expect(upsert).toHaveBeenCalledWith(expect.arrayContaining([
+      expect.objectContaining({series:"KXGOLD15M",side:"YES",ask_units:8100}),
+      expect.objectContaining({series:"KXWTI15M",skip_reason:expect.stringContaining("No unique")}),
+      expect.objectContaining({series:"KXZEC15M",side:"YES"}),
+    ]),{onConflict:"series,window_start",ignoreDuplicates:true});
+    expect(upsert.mock.calls[0]?.[0]).toHaveLength(12);
+    expect(await captureMarketFavorites(admin,at-60_000)).toEqual({entries:0,skipped:0});
+    expect(upsert).toHaveBeenCalledTimes(1);
+  });
+
+  it("settles only a final result matching ticker, window and rule fingerprint",async()=>{
+    vi.useFakeTimers({toFake:["Date"]});vi.setSystemTime(end+90_000);
+    const one=market("KXSILVER15M"), two=market("KXGOLD15M");
+    const rule=(m:ReturnType<typeof market>)=>JSON.stringify([m.rules_primary,null,m.strike_type,m.floor_strike]);
+    const rows=[one,two].map(m=>({series:m.ticker.split("-")[0],ticker:m.ticker,window_start:m.open_time,window_end:m.close_time,rules_hash:rule(m)}));
+    get.mockResolvedValue({body:{markets:[{...one,status:"finalized",result:"no"},{...two,status:"finalized",result:"yes",floor_strike:124}]}});
+    const boot={is:()=>boot,not:()=>boot,lt:()=>boot,order:()=>boot,limit:()=>boot,abortSignal:async()=>({data:rows,error:null})};
+    const command={eq:()=>command,is:()=>command,select:()=>command,abortSignal:async()=>({data:[{series:"KXSILVER15M"}],error:null})};
+    const update=vi.fn((_v:unknown)=>command);
+    const from=vi.fn((_table:string)=>({select:()=>boot,update}));
+    expect(await settleMarketFavorites({from} as unknown as Admin,Date.now())).toEqual({settled:1});
+    expect(update.mock.calls.filter(([data])=>Object.hasOwn(data as object,"official_result"))).toEqual([[{official_result:"NO",settled_at:iso(Date.now())}]]);
+    expect(from.mock.calls.every(x=>x[0]==="market_favorite_paper")).toBe(true);
+  });
+});

@@ -14,6 +14,7 @@ export function paperSchedule(at: number) {
   return {
     capture: minute === PAPER_ENTRY_MINUTE || MARKS.some(mark => mark === minute),
     settle: minute % 5 === 0,
+    favorite: minute === PAPER_ENTRY_MINUTE,
   };
 }
 

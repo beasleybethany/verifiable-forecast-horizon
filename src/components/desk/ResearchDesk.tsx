@@ -12,6 +12,7 @@ import { useBackendStream } from "@/hooks/useBackendStream";
 import { useSpotFeeds, type SpotView } from "@/hooks/useSpotFeeds";
 import { DeskHeader } from "@/components/desk/DeskHeader";
 import { PaperHealth } from "@/components/desk/PaperHealth";
+import { MarketFavoriteResults } from "@/components/desk/MarketFavoriteResults";
 import { ValidationEvidencePanel } from "@/components/desk/ValidationEvidencePanel";
 import { HistoricalCoveragePanel } from "@/components/desk/HistoricalCoveragePanel";
 import { ExpandedCryptoCoverage } from "@/components/desk/ExpandedCryptoCoverage";
@@ -273,7 +274,7 @@ export function ResearchDesk({ section }: { section: Exclude<Workspace, "methodo
           <CheckpointTimeline asset={asset} market={market} now={now} rows={records.data ?? []} status={records.status} />
           <MinuteSignals markets={markets} now={now} />
         </>}
-        {section === "track-record" && history}
+        {section === "track-record" && <>{history}<MarketFavoriteResults /></>}
         {section === "research-laboratory" && <><ValidationEvidencePanel asset={asset} /><section className="desk-card space-y-3 text-sm">
           <h3 className="desk-label">Current model evidence · {cfg.label}</h3>
           <dl className="grid gap-3 sm:grid-cols-2">

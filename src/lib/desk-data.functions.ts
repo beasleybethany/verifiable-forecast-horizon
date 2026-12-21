@@ -74,3 +74,20 @@ export const getExpandedCryptoMarkets = createServerFn({ method: "GET" }).handle
   const { loadExpandedMarkets } = await import("./desk/expanded-coverage.server");
   return loadExpandedMarkets();
 });
+
+export const getPublicMarketFavorite = createServerFn({method:"GET"}).handler(async () => {
+  const { favoriteEnabled } = await import("./desk/market-favorite.server");
+  if (!favoriteEnabled()) return {active:false as const,rows:[]};
+  try {
+    const {getAdmin} = await import("./desk/server/admin");
+    const admin = await getAdmin();
+    const {data,error} = await admin.from("market_favorite_paper")
+      .select("asset,series,ticker,window_end,quote_at,skip_reason,side,ask_units,fee_units,official_result,pnl_units")
+      .order("window_start",{ascending:false}).order("series",{ascending:true}).limit(500)
+      .abortSignal(AbortSignal.timeout(8000));
+    if (error || !data) throw new Error("Benchmark history unavailable");
+    return {active:true as const,rows:data};
+  } catch {
+    throw new Error("Market-favorite results unavailable");
+  }
+});

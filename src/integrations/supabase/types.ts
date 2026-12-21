@@ -14,6 +14,76 @@ export type Database = {
   }
   public: {
     Tables: {
+      market_favorite_paper: {
+        Row: {
+          series: string
+          asset: string
+          window_start: string
+          window_end: string
+          captured_at: string
+          policy: string
+          ticker: string | null
+          quote_at: string | null
+          rules_hash: string | null
+          skip_reason: string | null
+          side: string | null
+          ask_units: number | null
+          fee_units: number | null
+          yes_ask_units: number | null
+          no_ask_units: number | null
+          yes_bid_units: number | null
+          no_bid_units: number | null
+          official_result: string | null
+          last_checked_at: string | null
+          settled_at: string | null
+          pnl_units: number | null
+        }
+        Insert: {
+          series: string
+          asset: string
+          window_start: string
+          window_end: string
+          captured_at: string
+          policy: string
+          ticker?: string | null
+          quote_at?: string | null
+          rules_hash?: string | null
+          skip_reason?: string | null
+          side?: string | null
+          ask_units?: number | null
+          fee_units?: number | null
+          yes_ask_units?: number | null
+          no_ask_units?: number | null
+          yes_bid_units?: number | null
+          no_bid_units?: number | null
+          official_result?: string | null
+          last_checked_at?: string | null
+          settled_at?: string | null
+        }
+        Update: {
+          series?: string
+          asset?: string
+          window_start?: string
+          window_end?: string
+          captured_at?: string
+          policy?: string
+          ticker?: string | null
+          quote_at?: string | null
+          rules_hash?: string | null
+          skip_reason?: string | null
+          side?: string | null
+          ask_units?: number | null
+          fee_units?: number | null
+          yes_ask_units?: number | null
+          no_ask_units?: number | null
+          yes_bid_units?: number | null
+          no_bid_units?: number | null
+          official_result?: string | null
+          last_checked_at?: string | null
+          settled_at?: string | null
+        }
+        Relationships: []
+      }
       candles: {
         Row: {
           asset: string
