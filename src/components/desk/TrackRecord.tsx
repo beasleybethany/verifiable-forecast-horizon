@@ -149,7 +149,10 @@ export function TrackRecordAvailability({ status, retrying, onRetry, children }:
     <section className="desk-card">
       <div className="desk-label">Track record &amp; prediction log</div>
       {status === "pending" ? (
-        <p role="status" className="mt-2 text-sm text-muted-foreground">Loading prediction history…</p>
+        <div className="mt-2" role="status">
+          <p className="text-sm text-muted-foreground">Loading prediction history…</p>
+          <div className="instrument-results-skeleton" aria-hidden="true"><i /><i /><i /></div>
+        </div>
       ) : (
         <>
           <p role="alert" className="mt-2 text-sm text-wa">Prediction history unavailable. No statistics or CSV can be verified until the history loads successfully.</p>

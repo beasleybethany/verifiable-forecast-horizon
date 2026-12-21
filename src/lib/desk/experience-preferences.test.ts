@@ -12,6 +12,11 @@ describe("research experience preferences", () => {
     expect(parsePreferences("invalid")).toEqual(DEFAULT_PREFERENCES);
     expect(parsePreferences('{"sound":"true","density":"unknown","spoken":1}')).toEqual(DEFAULT_PREFERENCES);
   });
+  it("restores appearance while falling back to device preference for older settings", () => {
+    expect(parsePreferences('{"theme":"night"}').theme).toBe("night");
+    expect(parsePreferences('{"theme":"invalid"}').theme).toBe("system");
+    expect(parsePreferences('{"density":"minimal"}').theme).toBe("system");
+  });
   it("uses Central Time and midnight-spanning quiet hours including DST", () => {
     expect(isQuietTime(Date.parse("2026-11-29T04:00:00Z"))).toBe(true);
     expect(isQuietTime(Date.parse("2026-11-29T12:59:59Z"))).toBe(true);
