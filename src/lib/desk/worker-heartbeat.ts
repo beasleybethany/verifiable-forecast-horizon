@@ -9,7 +9,7 @@ export type WorkerHeartbeatSnapshot = {
   finishedAt: string | null;
 };
 
-export function classifyWorkerHeartbeat(row: HeartbeatRow | null, now: number): WorkerHeartbeatSnapshot {
+export function classifyWorkerHeartbeat(row: HeartbeatRow | null, now: number, staleMs = HEARTBEAT_STALE_MS): WorkerHeartbeatSnapshot {
   const empty = { startedAt: null, finishedAt: null };
   if (!Number.isFinite(now)) return { status: "unavailable", ...empty };
   if (!row) return { status: "never-recorded", ...empty };
@@ -21,6 +21,6 @@ export function classifyWorkerHeartbeat(row: HeartbeatRow | null, now: number): 
     return { status: "unavailable", ...empty };
   }
   const times = { startedAt: row.started_at, finishedAt: row.finished_at };
-  if (now - started > HEARTBEAT_STALE_MS) return { status: "stale", ...times };
+  if (now - started > staleMs) return { status: "stale", ...times };
   return { status: row.ok === null ? "running" : row.ok ? "healthy" : "failed", ...times };
 }
