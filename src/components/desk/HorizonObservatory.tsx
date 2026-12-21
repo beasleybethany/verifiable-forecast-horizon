@@ -21,7 +21,7 @@ export function HorizonObservatory({ asset, decimals, market, now, spot, quoteSt
   decimals: number;
   market: Pick<MarketView, "ticker" | "reference" | "windowEnd" | "mappingVerified" | "yesDirection" | "settlementIndex" | "status"> | undefined;
   now: number;
-  spot?: FeedHealthInput;
+  spot?: FeedHealthInput | undefined;
   quoteStatus: QuoteStatus;
   hasQuotedPrice: boolean;
   forecast: ForecastResult;
