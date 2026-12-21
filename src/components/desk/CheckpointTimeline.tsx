@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { PairedCheckpointChart } from "./PairedCheckpointChart";
 import { useQuery } from "@tanstack/react-query";
 import { getPublicAssetCheckpoints } from "@/lib/desk-data.functions";
@@ -39,7 +40,7 @@ function selectCheckpointWindows(asset: AssetId, market: MarketView | undefined,
     current: reportedLive ?? recordedLive,
     source: reportedLive ? "Verified Kalshi contract metadata" : recordedLive ? "Stored checkpoint history" : null,
     ambiguous: !reportedLive && active.size > 1,
-    recent: [...closed.values()].sort((a,b) => b.end-a.end || a.ticker.localeCompare(b.ticker))[0],
+    closed: [...closed.values()].sort((a,b) => b.end-a.end || a.ticker.localeCompare(b.ticker)),
     relevant,
   };
 }
@@ -48,7 +49,7 @@ function DeskTime({ms}:{ms:number}) {
   return <time dateTime={new Date(ms).toISOString()}>{fmtCentralTimestamp(ms)}</time>;
 }
 
-function WindowMarks({asset,window,rows,now,closed,source}:{asset:AssetId;window:Window;rows:PublicRecord[];now:number;closed:boolean;source?:string|null}) {
+function WindowMarks({asset,window,rows,now,closed,source,historical=false}:{asset:AssetId;window:Window;rows:PublicRecord[];now:number;closed:boolean;source?:string|null;historical?:boolean}) {
   const marks = MARKS.map(minute => {
     const scheduled = window.start + minute * MS;
     const row = rows.filter(item => item.ticker === window.ticker && item.minute === minute &&
@@ -58,11 +59,37 @@ function WindowMarks({asset,window,rows,now,closed,source}:{asset:AssetId;window
       .reduce<PublicRecord|undefined>((last,item) => !last || Date.parse(item.captured_at) > Date.parse(last.captured_at) ? item : last,undefined);
     return {minute,scheduled,row};
   });
-  return <section className="space-y-2" aria-label={closed ? "Latest recorded closed window" : "Current window checkpoints"}>
-    <h4 className="font-medium">{closed ? "Latest recorded closed window" : "Current window"}</h4>
+  const heading = closed ? historical ? "Earlier recorded closed window" : "Latest recorded closed window" : "Current window";
+  return <section className="space-y-2" aria-label={closed ? heading : "Current window checkpoints"}>
+    <h4 className="font-medium">{heading}</h4>
     <p className="text-xs break-all">{window.ticker} · {closed ? "Closed" : "Closes"} <DeskTime ms={window.end}/></p>
     {source && <p className="text-xs text-muted-foreground">Window source: {source}. This does not establish a fresh quote.</p>}
     <p className="text-xs text-muted-foreground">{marks.filter(mark => mark.row).length} of {MARKS.length} checkpoints have a record for this window.</p>
+    {!closed && <div className="grid gap-2 rounded-lg border border-border p-2" role="region" aria-label="Live checkpoint research signals">
+      <div><h5 className="font-semibold">Live checkpoint calls</h5>
+        <p className="text-xs text-muted-foreground">Paper research only. Updates from saved checks about every 30 seconds.</p></div>
+      <ol className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        {marks.map(({minute, scheduled, row}) => {
+          const delay = row ? captureDelayMs(row) : null;
+          const t = row ? Date.parse(row.captured_at) : NaN;
+          const forecast = row ? checkpointForecast(row) : null;
+          const call = delay !== null && delay <= GRACE && t < window.end && forecast?.yes != null
+            ? forecast?.direction : null;
+          const status = call === "UP" ? "Up · research" : call === "DOWN" ? "Down · research"
+            : now < scheduled ? "Upcoming" : row?.missed ? "Recorded miss"
+            : row ? "No signal" : now - scheduled <= GRACE ? "Waiting for capture" : "No saved check";
+          const blockReason = row ? publicPaperSkipLabel(row.skip_reason) : null;
+          return <li key={minute} className="min-w-0 rounded border border-border bg-secondary/30 p-2">
+            <p className="desk-num text-xs">{minute} min</p>
+            <p className="text-sm font-semibold">{status}</p>
+            <p className="text-xs text-muted-foreground">{call && forecast?.yes != null
+              ? `Model YES ${(forecast.yes * 100).toFixed(1)}%`
+              : row && !row.missed ? (delay !== null && delay > GRACE ? "Capture was late" : blockReason === "No specific reason recorded." ? "Reason unavailable" : blockReason)
+              : <DeskTime ms={scheduled} />}</p>
+          </li>;
+        })}
+      </ol>
+    </div>}
     <ol className="grid grid-cols-1 gap-2 min-[360px]:grid-cols-2 sm:grid-cols-4">
       {marks.map(({minute,scheduled,row}) => {
         const loggedAt = row ? Date.parse(row.captured_at) : NaN;
@@ -97,6 +124,42 @@ function WindowMarks({asset,window,rows,now,closed,source}:{asset:AssetId;window
   </section>;
 }
 
+function ClosedWindowBrowser({ asset, windows, rows, now }: {
+  asset: AssetId; windows: Window[]; rows: PublicRecord[]; now: number;
+}) {
+  const [picked, setPicked] = useState<string | null>(null);
+  const pickedIndex = picked === null ? 0 : windows.findIndex(w => windowKey(w) === picked);
+  const index = Math.max(0, pickedIndex);
+  const window = windows[index];
+  const move = (step: number) => {
+    const nextIndex = index + step;
+    const next = windows[nextIndex];
+    if (next) setPicked(nextIndex === 0 ? null : windowKey(next));
+  };
+
+  if (!window) return <p className="text-sm">No closed window in the loaded history.</p>;
+  return <div className="grid gap-2">
+    {windows.length > 1 && <div role="group" aria-label="Browse closed windows" tabIndex={0}
+      className="flex flex-wrap items-center gap-2 rounded-md border border-border p-2 focus-visible:outline-2 focus-visible:outline-ring"
+      onKeyDown={event => {
+        if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.repeat || event.nativeEvent.isComposing) return;
+        if (event.key !== "[" && event.key !== "]") return;
+        event.preventDefault();
+        move(event.key === "[" ? 1 : -1);
+      }}>
+      <button type="button" aria-keyshortcuts="[" disabled={index >= windows.length - 1} onClick={() => move(1)}
+        className="min-h-11 rounded border border-border px-3 text-sm disabled:opacity-50">Older window</button>
+      <button type="button" aria-keyshortcuts="]" disabled={index === 0} onClick={() => move(-1)}
+        className="min-h-11 rounded border border-border px-3 text-sm disabled:opacity-50">Newer window</button>
+      <p role="status" className="text-xs text-muted-foreground">
+        {pickedIndex < 0 ? "Earlier selection is no longer loaded. Showing the latest. " : ""}
+        {index + 1} of {windows.length} recorded windows · <DeskTime ms={window.end}/>
+      </p>
+    </div>}
+    <WindowMarks asset={asset} key={windowKey(window)} window={window} rows={rows} now={now} closed historical={index > 0} />
+  </div>;
+}
+
 function Scorecard({rows,now}:{rows:PublicRecord[];now:number}) {
   const marks = checkpointScorecard(rows,now);
   return <section aria-label="Checkpoint scorecard" className="space-y-2 border-t pt-3">
@@ -122,7 +185,7 @@ export function CheckpointTimeline({asset,market,now,marketOnly}:{asset:AssetId;
     queryFn:()=>asset==="GOLD"||asset==="SILVER"||asset==="OIL"?Promise.resolve([]):getPublicAssetCheckpoints({data:asset}),
     refetchInterval:30_000,
   });
-  const {current,recent,relevant,source,ambiguous} = selectCheckpointWindows(asset,market,now,q.data??[]);
+  const {current,closed,relevant,source,ambiguous} = selectCheckpointWindows(asset,market,now,q.data??[]);
   return <section className="desk-card space-y-4" aria-label="Checkpoint progress">
     <h3 className="desk-label">{asset} · recorded checkpoints</h3>
     {marketOnly ? <p className="text-sm">Market data only. Horizon does not record model checkpoints for this asset.</p>
@@ -135,11 +198,10 @@ export function CheckpointTimeline({asset,market,now,marketOnly}:{asset:AssetId;
         </div>
         {current ? <WindowMarks asset={asset} window={current} rows={relevant} now={now} closed={false} source={source}/>
           : <p className="text-sm">{ambiguous ? "Stored records disagree about the current window. Waiting for verified contract metadata." : "No current contract verified or recorded yet."}</p>}
-        {recent && <WindowMarks asset={asset} window={recent} rows={relevant} now={now} closed/>}
-        {!recent && <p className="text-sm">No closed window in the loaded history.</p>}
+        <ClosedWindowBrowser key={asset} asset={asset} windows={closed} rows={relevant} now={now} />
         <Scorecard rows={relevant} now={now}/>
       </>}
-    {!marketOnly && <p className="text-xs text-muted-foreground">Shows the current window and latest recorded closed window from recent history. No record isn’t proof of a missed check. A capture or correct call is not a simulated entry.</p>}
+    {!marketOnly && <p className="text-xs text-muted-foreground">Shows the current window and lets you review loaded closed windows. No record isn’t proof of a missed check. A capture or correct call is not a simulated entry.</p>}
     <a className="inline-flex min-h-11 items-center text-sm underline" href={`/desk/track-record?asset=${encodeURIComponent(asset)}`}>See {asset} Results</a>
   </section>;
 }

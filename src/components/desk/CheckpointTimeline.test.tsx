@@ -146,3 +146,41 @@ it("keeps a missed or no-forecast checkpoint out of grades and never uses a late
  expect(within(score).getByText("1 forecasts · 0 ungraded · 1 no forecast · 1 missed")).toBeVisible();
  expect(within(score).queryByText(/Same 1 contract/)).not.toBeInTheDocument();
 });
+
+it("pages loaded closed contracts by touch and scoped shortcuts without fetching again", async () => {
+ vi.mocked(getPublicAssetCheckpoints).mockResolvedValue([
+  row("WINDOW-LATEST",end-900_000), row("WINDOW-EARLIER",end-1_800_000),
+  row("WINDOW-OLDEST",end-2_700_000), row("UNRELATED",end-900_000,{asset:"ETH"}),
+ ]);
+ view();
+ const nav=await screen.findByRole("group",{name:"Browse closed windows"});
+ const older=within(nav).getByRole("button",{name:"Older window"});
+ const newer=within(nav).getByRole("button",{name:"Newer window"});
+ expect(newer).toBeDisabled();
+ fireEvent.click(older);
+ expect(within(screen.getByRole("region",{name:"Earlier recorded closed window"})).getByText(/WINDOW-EARLIER/)).toBeVisible();
+ fireEvent.keyDown(nav,{key:"["});
+ expect(within(screen.getByRole("region",{name:"Earlier recorded closed window"})).getByText(/WINDOW-OLDEST/)).toBeVisible();
+ expect(older).toBeDisabled();
+ fireEvent.keyDown(nav,{key:"]",ctrlKey:true});
+ expect(older).toBeDisabled();
+ fireEvent.keyDown(nav,{key:"]"});
+ fireEvent.click(newer);
+ expect(screen.getByRole("region",{name:"Latest recorded closed window"})).toBeVisible();
+ expect(getPublicAssetCheckpoints).toHaveBeenCalledTimes(1);
+});
+
+it("shows an on-time call as research and never promotes a late capture as a live call", async () => {
+ const open=end-900_000;
+ vi.mocked(getPublicAssetCheckpoints).mockResolvedValue([
+  row("CURRENT",end,{missed:false, direction:"UP", spot:100, probability:.6, captured_at:new Date(open+180_800).toISOString()}),
+  row("CURRENT",end,{minute:6,missed:false, direction:"DOWN", spot:100, probability:.25,
+    scheduled_at:new Date(open+360_000).toISOString(),captured_at:new Date(open+366_000).toISOString()}),
+ ]);
+ view();
+ const strip=await screen.findByLabelText("Live checkpoint research signals");
+ expect(within(strip).getByText("Up · research")).toBeVisible();
+ expect(within(strip).getByText("Model YES 60.0%")).toBeVisible();
+ expect(within(strip).queryByText("Down · research")).not.toBeInTheDocument();
+ expect(within(strip).getByText("Capture was late")).toBeVisible();
+});
