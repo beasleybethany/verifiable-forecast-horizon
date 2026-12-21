@@ -14,6 +14,20 @@ function isCheckpoint(row: RecordRow) {
   return row.kind === "prediction" && MARKS.includes(row.minute as (typeof MARKS)[number]);
 }
 
+export function rowDecision(row: RecordRow): string {
+  if (row.missed) return "Missed check";
+  if (row.side && row.signal === `ENTER ${row.side}` &&
+      row.entry_price != null && Number.isFinite(row.entry_price) &&
+      row.fees != null && Number.isFinite(row.fees)) {
+    if (row.net_pnl != null && Number.isFinite(row.net_pnl) &&
+        (row.official_result === "YES" || row.official_result === "NO")) {
+      return row.net_pnl > 0 ? "Won after costs" : row.net_pnl < 0 ? "Lost after costs" : "Break-even";
+    }
+    return "Simulated trade waiting for score";
+  }
+  return isAutomaticPaper(row) ? "Checked; no entry" : row.direction ? "Forecast recorded" : "No forecast";
+}
+
 export function summarize(rows: RecordRow[], asOf = Date.now()) {
   // The accuracy denominator is unique, resolved prediction checkpoints—not paper rows,
   // missed captures, pending settlements, or duplicate records for the same mark.
@@ -148,6 +162,10 @@ export function TrackRecord({ rows, asset, onlyAsset, onOnlyAsset, onClear, clea
     (!clearedAt || Date.parse(r.captured_at) >= clearedAt),
   ), [rows, onlyAsset, asset, clearedAt]);
   const s = summarize(view);
+  const latestPaper = view.filter(isAutomaticPaper).reduce<RecordRow | null>((latest, row) =>
+    !latest || Date.parse(row.captured_at) > Date.parse(latest.captured_at) ? row : latest, null);
+  const latestPaperTime = latestPaper && Number.isFinite(Date.parse(latestPaper.captured_at))
+    ? `${fmtEt(Date.parse(latestPaper.captured_at))} Central` : null;
 
   const exportCsv = () => {
     const blob = new Blob([trackRecordCsv(view)], { type: "text/csv" });
@@ -173,6 +191,7 @@ export function TrackRecord({ rows, asset, onlyAsset, onOnlyAsset, onClear, clea
           </div>
           <div className="rounded-lg border border-border bg-secondary/40 p-3">
             <h4 className="font-semibold">Automatic paper trades</h4>
+            <p className="mt-1 text-sm">{latestPaperTime ? `Latest recorded check: ${latestPaperTime}` : "No paper check recorded in this view."}</p>
             <p className="mt-1 text-sm">{s.pendingPaper} waiting for an official result. No Kalshi orders are sent.</p>
             {s.trades === 0 ? <p className="mt-1 text-sm">No qualifying paper trades have been scored in this view. Win rate and profit or loss are unavailable.</p>
               : <dl className="desk-num mt-2 space-y-2 text-sm">
@@ -219,7 +238,7 @@ export function TrackRecord({ rows, asset, onlyAsset, onOnlyAsset, onClear, clea
         <div className="mt-2 max-h-96 overflow-auto">
           <table className="desk-table w-full">
             <thead className="sticky top-0 bg-card">
-              <tr><th>Window</th><th>Checkpoint</th><th>Asset</th><th>Direction bias</th><th>Call</th><th>P(up)</th><th>Official result</th><th>Right?</th><th>Paper ¢</th></tr>
+              <tr><th>Window</th><th>Checkpoint</th><th>Asset</th><th>Direction bias</th><th>Horizon’s decision</th><th>P(up)</th><th>Kalshi outcome</th><th>Right?</th><th>Paper ¢</th></tr>
             </thead>
             <tbody>
               {view.length === 0 && (
@@ -227,7 +246,7 @@ export function TrackRecord({ rows, asset, onlyAsset, onOnlyAsset, onClear, clea
               )}
               {view.slice(0, 200).map((r) => {
                 const p = recordPUp(r);
-                const right = r.official_direction && r.direction ? r.direction === r.official_direction : null;
+                const right = !r.missed && !isAutomaticPaper(r) && r.official_direction && r.direction ? r.direction === r.official_direction : null;
                 const delay = captureDelayMs(r);
                 return (
                   <tr key={r.id} className={cn(r.missed && "opacity-50")}>
@@ -248,9 +267,12 @@ export function TrackRecord({ rows, asset, onlyAsset, onOnlyAsset, onClear, clea
                     </td>
                     <td>{r.asset}</td>
                     <td>{r.direction ? <span className={r.direction === "UP" ? "text-up" : "text-dn"}>{r.direction}</span> : "—"}</td>
-                    <td><span className={r.signal.startsWith("ENTER") ? "text-up" : r.signal === "NO EDGE" ? "text-wa" : "text-muted-foreground"}>{r.signal === "NO BET" ? "NO SIGNAL" : r.signal}</span></td>
+                    <td><span className={r.signal.startsWith("ENTER") ? "text-up" : r.signal === "NO EDGE" ? "text-wa" : "text-muted-foreground"}>{rowDecision(r)}</span>
+                      {!r.missed && (!r.side || !r.signal.startsWith("ENTER")) && r.skip_reason && <p className="text-xs text-muted-foreground">{r.skip_reason}</p>}
+                      {r.side && r.signal.startsWith("ENTER") && <p className="text-xs text-muted-foreground">Simulated {r.side}</p>}
+                    </td>
                     <td>{p == null ? "—" : `${(p * 100).toFixed(1)}%`}</td>
-                    <td className={r.official_result === "YES" ? "text-up" : r.official_result === "NO" ? "text-dn" : "text-muted-foreground"}>{r.official_result}</td>
+                    <td className={r.official_result === "YES" ? "text-up" : r.official_result === "NO" ? "text-dn" : "text-muted-foreground"}>{r.official_result === "PENDING" ? "Not finalized" : r.official_result}</td>
                     <td>{right == null ? "—" : right ? <span className="text-up">✓</span> : <span className="text-dn">✗</span>}</td>
                     <td className={r.net_pnl == null ? "text-muted-foreground" : r.net_pnl >= 0 ? "text-up" : "text-dn"}>{r.net_pnl == null ? "—" : `${r.net_pnl >= 0 ? "+" : ""}${(r.net_pnl * 100).toFixed(1)}`}</td>
                   </tr>

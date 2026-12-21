@@ -30,3 +30,8 @@ describe("public research projections", () => {
     expect(projectAudit({ ...audit, source_url: "https://external-api.kalshi.com/trade-api/v2/markets/TEST?token=private" }).source_url).toBe("https://external-api.kalshi.com/trade-api/v2/markets/TEST");
   });
 });
+
+it("maps only known gate values to fixed, safe public explanations", () => {
+  expect(projectRecord({ ...row, gate: "validation" }).skip_reason).toMatch(/Model validation/);
+  expect(projectRecord({ ...row, gate: "private provider error" }).skip_reason).toBeUndefined();
+});

@@ -256,3 +256,14 @@ it("counts automatic paper wins, losses and pending entries separately from fore
   expect(result).toMatchObject({ scored: 1, checkpointAccuracy: 1, trades: 2, tradeWins: 1, tradeLosses: 1, pendingPaper: 1 });
   expect(result.paper).toBeCloseTo(-.06);
 });
+
+it("labels a missed paper check separately even when Kalshi settled NO", () => {
+  const html = renderToStaticMarkup(createElement(TrackRecord, {
+    rows: [row({ kind: "paper", minute: 11, missed: true, official_result: "NO" })],
+    asset: "BTC", onlyAsset: false, onOnlyAsset: () => {}, onClear: () => {}, clearedAt: null,
+  }));
+  expect(html).toContain("Missed check");
+  expect(html).toContain("Kalshi outcome");
+  expect(html).toContain("Latest recorded check:");
+  expect(html).not.toContain("Simulated trade waiting for score");
+});
