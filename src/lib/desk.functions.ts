@@ -47,7 +47,7 @@ export const getDeskState = createServerFn({ method: "GET" }).handler(async (): 
     }),
   ]);
   if (marketErrors.length) errors.push("One or more market reads were unavailable.");
-  let guards: Record<string, Guards> = {};
+  const guards: Record<string, Guards> = {};
   try {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { loadGuards } = await import("./desk/guards.server");
