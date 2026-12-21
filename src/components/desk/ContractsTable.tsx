@@ -1,22 +1,29 @@
 import { ASSETS, type AssetId } from "@/lib/desk/assets";
-import { hasFreshMarketQuote, signalLabel, type ForecastResult } from "@/lib/desk/forecast";
+import { hasFreshMarketQuote, type ForecastResult } from "@/lib/desk/forecast";
 import type { MarketView } from "@/lib/desk/types";
 import { fmtCents, fmtCentralTimestamp, fmtClock, fmtPct, windowPhase } from "@/lib/desk/format";
+import { projectPaperDecision } from "./PaperDecisionSummary";
+import { currentContract } from "./CurrentDecision";
 import { cn } from "@/lib/utils";
 
-export function ContractsTable({ markets, forecasts, now, onSelect, selected }: {
-  markets: MarketView[];
+export function ContractsTable({ markets, forecasts, quotesUsable, now, onSelect, selected }: {
+  markets: readonly MarketView[];
   forecasts: Partial<Record<AssetId, ForecastResult>>;
+  quotesUsable: boolean;
   now: number;
   onSelect: (a: AssetId) => void;
   selected: AssetId;
 }) {
+  const isCurrent = (m: MarketView | undefined) =>
+    quotesUsable && m != null && hasFreshMarketQuote(m.fetchedAt, now) && currentContract(m, now, "Fresh");
+  const canDisplay = (id: AssetId) => ASSETS.some(a => a.id === id && a.kind === "crypto") &&
+    isCurrent(markets.find(m => m.asset === id));
   // Sort descending by validated net edge; nulls stay at the bottom without NaN comparisons.
   const sortedAssets = [...ASSETS].sort((a, b) => {
     const fA = forecasts[a.id];
     const fB = forecasts[b.id];
-    const edgeA = fA?.modelValidated ? fA.netEdge : null;
-    const edgeB = fB?.modelValidated ? fB.netEdge : null;
+    const edgeA = canDisplay(a.id) && fA?.modelValidated ? fA.netEdge : null;
+    const edgeB = canDisplay(b.id) && fB?.modelValidated ? fB.netEdge : null;
 
     if (edgeA == null && edgeB == null) return 0;
     if (edgeA == null) return 1;
@@ -51,26 +58,26 @@ export function ContractsTable({ markets, forecasts, now, onSelect, selected }: 
             {sortedAssets.map((a) => {
               const m = markets.find((x) => x.asset === a.id);
               if (!m) return null;
-              const fresh = hasFreshMarketQuote(m.fetchedAt, now) && m.windowEnd > now && ["active", "open"].includes(m.status);
+              const fresh = isCurrent(m);
               const f = forecasts[a.id];
-              const go = !!f?.signal.startsWith("ENTER");
-              const isVal = !!f?.modelValidated;
+              const entry = f && f.pYes != null && Number.isFinite(f.pYes) && f.pYes >= 0 && f.pYes <= 1
+                ? projectPaperDecision({forecast:f, market:m, now, live:canDisplay(a.id) && f.quality !== "LOW"}).entry : null;
+              const isVal = canDisplay(a.id) && !!f?.modelValidated;
               const edge = isVal ? f?.netEdge ?? null : null;
               const side = f?.side ?? "";
 
               return (
                 <tr
                   key={m.ticker}
-                  onClick={() => onSelect(a.id)}
                   className={cn(
-                    "cursor-pointer hover:bg-secondary",
+                    "hover:bg-secondary",
                     selected === a.id && "bg-secondary",
-                    go && "bg-up/10 font-medium"
+                    entry && "bg-up/10 font-medium"
                   )}
                 >
                   <td role="cell" title={m.title}><span aria-hidden="true" className="desk-responsive-label">Contract ticker</span><div className="desk-responsive-value">
-                    {go && <span className="text-up font-bold">● </span>}
-                    {m.ticker}
+                    {entry && <span className="text-up font-bold">● </span>}
+                    <button type="button" aria-pressed={selected === a.id} className="min-h-11 break-all text-left underline underline-offset-2" onClick={() => onSelect(a.id)}>{m.ticker}</button>
                     {a.kind === "commodity" && <span className="block text-xs text-muted-foreground">Market data only</span>}
                   </div></td>
                   <td role="cell"><span aria-hidden="true" className="desk-responsive-label">Window left</span><div className="desk-responsive-value">{fmtClock(m.windowEnd - now)}</div></td>
@@ -89,12 +96,12 @@ export function ContractsTable({ markets, forecasts, now, onSelect, selected }: 
                     <span className="ml-1 text-muted-foreground">{m.rulesSha256.slice(0, 8)}</span>
                   </div></td>
                   <td role="cell" className="text-muted-foreground"><span aria-hidden="true" className="desk-responsive-label">Status</span><div className="desk-responsive-value">
-                    {f?.signal.startsWith("ENTER") ? (
-                      <span className={f.signal === "ENTER YES" ? "text-up" : "text-dn"}>
-                        {signalLabel(f.signal, m.yesDirection)}
+                    {entry && f ? (
+                      <span className={entry.side === "YES" ? "text-up" : "text-dn"}>
+                        {entry.direction === "UP" ? "Up" : "Down"} · simulate {entry.side}
                       </span>
                     ) : (
-                      windowPhase(m.windowStart, m.windowEnd, now)
+                      !fresh ? "Snapshot only" : windowPhase(m.windowStart, m.windowEnd, now)
                     )}
                   </div></td>
                 </tr>

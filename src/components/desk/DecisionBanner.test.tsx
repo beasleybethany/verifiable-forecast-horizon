@@ -28,3 +28,10 @@ describe("DecisionBanner verified contract direction", () => {
     expect(screen.getByText("ENTER YES/?")).toBeInTheDocument();
   });
 });
+
+it("labels preview and never displays an entry instruction there",()=>{
+  const f: ForecastResult = {...base,signal:"ENTER YES",pYes:.7,side:"YES"};
+  render(<DecisionBanner f={f} market={{mappingVerified:true,yesDirection:"UP"}} preview onPreview={()=>{}}/>);
+  expect(screen.getByText("Preview only")).toBeVisible();
+  expect(screen.queryByText(/ENTER YES/)).not.toBeInTheDocument();
+});

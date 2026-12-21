@@ -71,12 +71,12 @@ export function DecisionBanner({ f, market, preview, onPreview }: { f: ForecastR
       <div className="flex items-start justify-between gap-3">
         <div className="desk-label">Decision</div>
         <label className="flex cursor-pointer items-center gap-2 text-xs text-muted-foreground">
-          <input type="checkbox" className="accent-wa" defaultChecked={preview} onChange={(e) => onPreview(e.target.checked)} />
+          <input type="checkbox" className="accent-wa" checked={preview} onChange={(e) => onPreview(e.target.checked)} />
           Research Preview Mode
         </label>
       </div>
       <div className={cn("desk-num mt-2 text-3xl font-bold tracking-tight sm:text-4xl", tone)}>
-        {signalLabel(f.signal, market?.mappingVerified ? market.yesDirection : null)}
+        {preview ? "Preview only" : signalLabel(f.signal, market?.mappingVerified ? market.yesDirection : null)}
       </div>
       <p className="mt-1 text-sm text-muted-foreground">
         {f.reason}
@@ -163,7 +163,7 @@ export function MarketSizingCard(props: {
   );
 }
 
-export function IndicatorsCard({ asset, spot, market, f }: { asset: AssetConfig; spot: SpotView | undefined; market: MarketView | undefined; f: ForecastResult }) {
+export function IndicatorsCard({ asset, spot, market, pUp }: { asset: AssetConfig; spot: SpotView | undefined; market: MarketView | undefined; pUp: number | null }) {
   const d = asset.decimals;
   const trend = spot?.ema9 != null && spot?.ema21 != null ? (spot.ema9 >= spot.ema21 ? "up" : "down") : null;
   const imb = spot?.flow.imbalance ?? null;
@@ -176,15 +176,15 @@ export function IndicatorsCard({ asset, spot, market, f }: { asset: AssetConfig;
         <li className="flex justify-between gap-2"><span className="text-muted-foreground">EMA 21</span><span>{fmtUsd(spot?.ema21 ?? null, d)}</span></li>
         <li className="flex justify-between gap-2">
           <span className="text-muted-foreground">Trend</span>
-          <span className={trend === "up" ? "text-up" : trend === "down" ? "text-dn" : ""}>{trend === "up" ? "EMA9 > EMA21" : trend === "down" ? "EMA9 < EMA21" : "—"}</span>
+          <span className={trend === "up" ? "text-up" : trend === "down" ? "text-dn" : ""}>{trend === "up" ? "EMA9 ≥ EMA21" : trend === "down" ? "EMA9 < EMA21" : "—"}</span>
         </li>
         <li className="flex justify-between gap-2">
           <span className="text-muted-foreground">Taker flow 60s</span>
           <span className={imb == null ? "" : imb >= 0 ? "text-up" : "text-dn"}>{imb == null ? "—" : `${imb >= 0 ? "buy" : "sell"} ${fmtPct(Math.abs(imb) * 100, 0)}`}</span>
         </li>
-        <li className="flex justify-between gap-2"><span className="text-muted-foreground">60s settle avg</span><span>{fmtUsd(spot?.settleAvg60 ?? null, d)}</span></li>
-        <li className="flex justify-between gap-2"><span className="text-muted-foreground">Market-implied P(YES)</span><span>{mid == null ? "—" : `${(mid * 100).toFixed(1)}%`}</span></li>
-        <li className="flex justify-between gap-2"><span className="text-muted-foreground">Model P(UP)</span><span>{f.pUp == null ? "—" : `${(f.pUp * 100).toFixed(1)}%`}</span></li>
+        <li className="flex justify-between gap-2"><span className="text-muted-foreground">Exchange 60-second average (not settlement)</span><span>{fmtUsd(spot?.settleAvg60 ?? null, d)}</span></li>
+        <li className="flex justify-between gap-2"><span className="text-muted-foreground">Kalshi YES midpoint (not a model estimate)</span><span>{mid == null ? "—" : `${(mid * 100).toFixed(1)}%`}</span></li>
+        <li className="flex justify-between gap-2"><span className="text-muted-foreground">Model P(UP)</span><span>{pUp == null || !Number.isFinite(pUp) || pUp < 0 || pUp > 1 ? "—" : `${(pUp * 100).toFixed(1)}%`}</span></li>
       </ul>
     </div>
   );
