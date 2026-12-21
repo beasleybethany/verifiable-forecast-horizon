@@ -42,6 +42,9 @@ describe("prediction history availability", () => {
     render(history("success"));
     expect(screen.getByText("Windows evaluated")).toBeInTheDocument();
     expect(screen.getByText("No checkpoints captured yet.", { exact: false })).toBeInTheDocument();
+    expect(screen.getByText("No scored predictions in this view yet.")).toBeVisible();
+    expect(screen.getByText(/No qualifying paper trades have been scored/)).toBeVisible();
+    expect(screen.getByRole("link", { name: "Open your practice log" })).toHaveAttribute("href", "/desk/paper-trading-ev");
     expect(screen.getByRole("button", { name: "Export CSV" })).toBeEnabled();
   });
 });

@@ -1,5 +1,6 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it } from "vitest";
+import type { PublicRecord } from "@/lib/desk/public-research";
 import type { MarketView } from "@/lib/desk/types";
 import { PracticeTrades } from "./PracticeTrades";
 
@@ -23,4 +24,30 @@ it("saves a fresh simulated trade in this browser and prevents a second entry", 
 it("does not let the user practice against a disconnected feed", () => {
   render(<PracticeTrades market={undefined} now={Date.now()} enabled={false} feeVerified={false} records={[]} />);
   expect(screen.getByRole("button", { name: /Practice YES/ })).toBeDisabled();
+});
+
+it("reports the reader’s exact blocker instead of implying the key is missing", () => {
+  render(<PracticeTrades market={undefined} now={Date.now()} enabled={false} feeVerified={false} records={[]}
+    blockedReason="Kalshi is limiting quote requests. Horizon will retry after the cooldown." />);
+  expect(screen.getByText("New practice entries paused")).toBeVisible();
+  expect(screen.getByText(/retry after the cooldown/)).toBeVisible();
+  expect(screen.getByRole("button", { name: "Practice YES" })).toBeDisabled();
+});
+
+it("separates an unavailable history response from a scored practice result", () => {
+  const now = Date.now();
+  const market = { ticker: "TEST-ETH", asset: "ETH", rulesSha256: "mock", mappingVerified: true,
+    status: "active", windowStart: now - 60_000, windowEnd: now + 60_000,
+    fetchedAt: now, yesAsk: 0.50, noAsk: 0.51 } as MarketView;
+  const official = { ticker: market.ticker, asset: market.asset, rules_sha256: market.rulesSha256,
+    window_start: new Date(market.windowStart).toISOString(), window_end: new Date(market.windowEnd).toISOString(),
+    settled_at: new Date(market.windowEnd + 60_000).toISOString(), official_result: "NO" } as PublicRecord;
+  const { rerender } = render(<PracticeTrades market={market} now={now} enabled feeVerified records={[]} />);
+  fireEvent.click(screen.getByRole("button", { name: /Practice YES/ }));
+  rerender(<PracticeTrades market={market} now={now} enabled feeVerified records={[]} recordsStatus="error" />);
+  expect(screen.getByText("Official result unavailable")).toBeVisible();
+  expect(screen.queryByText(/0 scored/)).not.toBeInTheDocument();
+  rerender(<PracticeTrades market={market} now={now} enabled feeVerified records={[official]} />);
+  expect(screen.getByText(/1 scored/)).toBeVisible();
+  expect(screen.getByText(/Loss · official NO · -53¢ simulated/)).toBeVisible();
 });
