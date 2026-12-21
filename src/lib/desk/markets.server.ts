@@ -45,6 +45,30 @@ export const rulesHash = (m: RawMarket) => sha256Hex(JSON.stringify([m.rules_pri
 
 const tickerCache = new Map<string, { ticker: string; windowEnd: number }>();
 
+type MarketRead = { body: { markets: RawMarket[] }; url: string; signed: boolean; fetchedAt: number };
+const inFlightMarketReads = new Map<string, Promise<MarketRead>>();
+
+// The desk and worker can request the same public listing concurrently. Share
+// only an identical in-flight read within this runtime, never a completed quote.
+function readMarkets(path: string): Promise<MarketRead> {
+  const existing = inFlightMarketReads.get(path);
+  if (existing) return existing;
+
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const request = Promise.race([
+    kalshiGet<{ markets: RawMarket[] }>(path).then((r) => ({ ...r, fetchedAt: Date.now() })),
+    new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new Error("Kalshi market read timed out")), 20_000);
+    }),
+  ]).finally(() => {
+    clearTimeout(timer);
+    if (inFlightMarketReads.get(path) === request) inFlightMarketReads.delete(path);
+  });
+  inFlightMarketReads.set(path, request);
+  return request;
+}
+
+
 async function toView(m: RawMarket, asset: AssetConfig, url: string, fetchedAt: number): Promise<MarketView> {
   const v = verifyRules(m, asset.series);
   return {
@@ -64,9 +88,9 @@ export async function loadMarkets(now: number, errors: string[], scope: "all" | 
   let signed = false;
   if (cached.length) {
     try {
-      const r = await kalshiGet<{ markets: RawMarket[] }>(`/markets?tickers=${cached.map((c) => c.ticker).join(",")}`);
+      const r = await readMarkets(`/markets?tickers=${cached.map((c) => c.ticker).sort().join(",")}`);
       signed ||= r.signed;
-      const fetchedAt = Date.now();
+      const { fetchedAt } = r;
       for (const a of assets) {
         const expected = tickerCache.get(a.series);
         if (!expected || !cached.some(c => c.ticker === expected.ticker)) continue;
@@ -80,9 +104,9 @@ export async function loadMarkets(now: number, errors: string[], scope: "all" | 
   const missing = assets.filter((a) => !raws.has(a.series));
   await pool(missing, scope === "crypto" ? 1 : 6, async (a) => {
     try {
-      const r = await kalshiGet<{ markets: RawMarket[] }>(`/markets?series_ticker=${a.series}&status=open&limit=5`);
+      const r = await readMarkets(`/markets?series_ticker=${a.series}&status=open&limit=5`);
       signed ||= r.signed;
-      const fetchedAt = Date.now();
+      const { fetchedAt } = r;
       const open = selectCurrentMarket(r.body.markets, a.series, fetchedAt);
       if (!open) {
         tickerCache.delete(a.series);
@@ -97,5 +121,13 @@ export async function loadMarkets(now: number, errors: string[], scope: "all" | 
     }
   });
   const views = await Promise.all(assets.flatMap((a) => { const r = raws.get(a.series); return r ? [toView(r.m, a, r.url, r.fetchedAt)] : []; }));
-  return { views, signed };
+  // Another series lookup can span a rollover. Never return a contract that
+  // expired while waiting for the rest of the batch.
+  const completedAt = Date.now();
+  const currentViews = views.filter((view) => {
+    if (view.windowEnd > completedAt) return true;
+    errors.push(`${view.series}: contract closed while quotes were loading`);
+    return false;
+  });
+  return { views: currentViews, signed };
 }
