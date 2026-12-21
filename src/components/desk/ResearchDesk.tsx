@@ -50,7 +50,11 @@ function toLive(spot: SpotView | undefined, closed: Candle[] | undefined, now: n
     bars: closed && hasFreshLookback(closed, now) ? closed : [] };
 }
 
-export function ResearchDesk({ section }: { section: Exclude<Workspace, "methodology"> }) {
+export function ResearchDesk({ section, resultAsset = null, onResultAsset }: {
+  section: Exclude<Workspace, "methodology">;
+  resultAsset?: string | null;
+  onResultAsset?: (asset: string | null) => void;
+}) {
   const [asset, setAsset] = useState<AssetId>("BTC");
   const [preferences, setPreferences] = useState<ExperiencePreferences>(DEFAULT_PREFERENCES);
   const sound = preferences.sound;
@@ -63,7 +67,6 @@ export function ResearchDesk({ section }: { section: Exclude<Workspace, "methodo
   const [preview, setPreview] = useState(false);
   const [manual, setManual] = useState("");
   const [bankroll, setBankroll] = useState("100");
-  const [resultAsset, setResultAsset] = useState<string | null>(null);
   const [clearedAt, setClearedAt] = useState<number | null>(null);
 
   useEffect(() => {
@@ -294,7 +297,7 @@ export function ResearchDesk({ section }: { section: Exclude<Workspace, "methodo
             <div><h3 className="font-semibold">Results by asset</h3><p className="text-sm text-muted-foreground">One filter for the forecast record and market-favorite benchmark. Nothing is deleted.</p></div>
             <label className="decision-asset-select">
               <span className="sr-only">Filter paper results by asset</span>
-              <select value={resultAsset??""} onChange={e=>setResultAsset(e.target.value||null)}>
+              <select value={resultAsset??""} onChange={e=>onResultAsset?.(e.target.value||null)}>
                 <option value="">All assets</option>
                 <optgroup label="Horizon model and benchmark">{CRYPTO.map(a=><option key={a.id} value={a.id}>{a.label}</option>)}</optgroup>
                 <optgroup label="Benchmark only">{[...ASSETS.filter(a=>a.kind==="commodity").map(a=>a.id),...EXPANDED_SERIES.map(a=>a.asset)].map(id=><option key={id} value={id}>{id}</option>)}</optgroup>
