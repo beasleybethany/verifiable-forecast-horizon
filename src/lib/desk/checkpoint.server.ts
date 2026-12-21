@@ -8,7 +8,7 @@ import { pool } from "./pool";
 import { iso, type Admin, type Check } from "./server/admin";
 import { buildMinuteSignals, type MinuteSignal } from "./minute-signals";
 
-import { PAPER_ENTRY_MINUTE } from "./paper-schedule";
+import { captureGraceMs, PAPER_ENTRY_MINUTE } from "./paper-schedule";
 
 const done = new Set<string>(); // isolate-local optimization only; the unique constraint is the source of truth
 
@@ -21,8 +21,9 @@ export async function recordCheckpoints(admin: Admin, views: MarketView[], now: 
   const live = views.filter((v) => v.mappingVerified && getAsset(v.asset).kind === "crypto");
   const marks: readonly number[] = paperOnly ? [...MARKS, PAPER_ENTRY_MINUTE] : MARKS;
   const kindOf = (minute: number) => paperOnly && minute === PAPER_ENTRY_MINUTE ? "paper" : "prediction";
+  const graceOf = (minute: number) => captureGraceMs(kindOf(minute) === "paper");
   const markKey = (ticker: string, minute: number, kind: string) => `${ticker}:${kind}:${minute}`;
-  const dueOf = (v: MarketView, at: number) => marks.map((minute) => ({ minute, d: dueMark(v.windowStart, minute, at) })).filter((x) => x.d && !done.has(markKey(v.ticker, x.minute, kindOf(x.minute))));
+  const dueOf = (v: MarketView, at: number) => marks.map((minute) => ({ minute, d: dueMark(v.windowStart, minute, at, graceOf(minute)) })).filter((x) => x.d && !done.has(markKey(v.ticker, x.minute, kindOf(x.minute))));
   let candidates = live.filter((v) => dueOf(v, now).length);
   if (!candidates.length && scheduledMinute === undefined) return { written: 0, checks, quality: 0 };
   // Freeze due marks before the database lookup and evidence requests. A later mark
@@ -38,7 +39,7 @@ export async function recordCheckpoints(admin: Admin, views: MarketView[], now: 
   }
   if (!candidates.length && scheduledMinute === undefined) return { written: 0, checks, quality: 0 };
 
-  const dueEvidence = candidates.filter((v) => (dueMinutesAtStart.get(v.ticker) ?? []).some((minute) => !dueMark(v.windowStart, minute, now)!.missed));
+  const dueEvidence = candidates.filter((v) => (dueMinutesAtStart.get(v.ticker) ?? []).some((minute) => !dueMark(v.windowStart, minute, now, graceOf(minute))!.missed));
   // Scheduled minute snapshots share the checkpoint provider requests.
   const minuteEvidence = scheduledMinute === undefined ? [] : live.filter(v => v.windowStart <= now && now < v.windowEnd);
   const needEvidence = [...new Map([...dueEvidence, ...minuteEvidence].map(v => [v.asset, v])).values()];
@@ -110,7 +111,7 @@ export async function recordCheckpoints(admin: Admin, views: MarketView[], now: 
     // Re-evaluate the five-second grace against when provider evidence actually finished.
     // The earlier worker timestamp is only a scheduling hint, never proof of capture time.
     // Only grade the marks frozen at invocation start, never marks that became due mid-fetch.
-    for (const { minute, scheduledAt, missed } of dueMarksForCapture(v.windowStart, dueMinutesAtStart.get(v.ticker) ?? [], now, capturedAt, 5000, !!e)) {
+    for (const { minute, scheduledAt, missed } of (dueMinutesAtStart.get(v.ticker) ?? []).flatMap(mark => dueMarksForCapture(v.windowStart, [mark], now, capturedAt, graceOf(mark), !!e))) {
       const base = {
         ticker: v.ticker, asset: v.asset, kind: kindOf(minute), minute,
         window_start: iso(v.windowStart), window_end: iso(v.windowEnd), scheduled_at: iso(scheduledAt), captured_at: iso(capturedAt),
@@ -122,7 +123,7 @@ export async function recordCheckpoints(admin: Admin, views: MarketView[], now: 
       const captureIssue = classifyCheckpointCapture(missed, !!e, !!g);
       if (captureIssue) {
         rows.push({ ...base, missed: captureIssue.missed, signal: "NO SIGNAL", gate: captureIssue.gate, model_version: g?.model?.version ?? "none", quality: "LOW",
-          reason: captureIssue.reason });
+          reason: captureIssue.missed && kindOf(minute) === "paper" ? "Paper check missed: no on-time capture in minute 11" : captureIssue.reason });
         continue;
       }
       // The classifier above has handled these cases; retain an explicit guard so

@@ -2,6 +2,13 @@ import { MARKS } from "./forecast";
 
 export const PAPER_ENTRY_MINUTE = 11;
 
+// The paper check is scheduled *within* minute 11, not at the exact
+// forecast checkpoint. Leave five seconds before the minute boundary;
+// forecast() still enforces the unchanged 3:00–5:30 decision window.
+export function captureGraceMs(paperDecision: boolean): number {
+  return paperDecision ? 55_000 : 5_000;
+}
+
 export function paperSchedule(at: number) {
   const minute = new Date(at).getUTCMinutes() % 15;
   return {
