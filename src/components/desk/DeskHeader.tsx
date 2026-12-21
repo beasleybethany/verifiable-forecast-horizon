@@ -83,7 +83,7 @@ export function DeskHeader(props: {
           <p className="w-full text-xs text-muted-foreground">A verified key is separate from quote availability. Browser alerts need the site open.</p>
         </div>
       </details>
-      <nav aria-label="Asset" className="desk-masthead-assets -mx-1 flex gap-1 overflow-x-auto px-1 pb-1">
+      <nav aria-label="Asset" className="desk-masthead-assets flex flex-wrap gap-1 pb-1">
         {ASSETS.map((a) => (
           <button
             key={a.id}

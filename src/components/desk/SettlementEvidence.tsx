@@ -13,16 +13,16 @@ export function SettlementEvidence({ status, rows }: { status: "pending" | "erro
         <input id="settlement-ticker" type="search" value={filter} onChange={event => setFilter(event.target.value)}
           placeholder="Example: KXBTC15M" className="mb-2 min-h-11 max-w-full rounded border bg-background px-3 text-base" />
         {visible.length === 0 ? <p role="status" className="text-sm">No matching ticker in the recent records.</p> :
-          <div className="overflow-x-auto"><table className="desk-table w-full">
-            <thead><tr><th scope="col">Contract</th><th scope="col">Received (Central)</th><th scope="col">Result</th><th scope="col">Evidence</th></tr></thead>
-            <tbody>{visible.map(row => <tr key={row.id}>
-              <td>{row.ticker}</td><td><time dateTime={row.received_at}>{fmtCentralTimestamp(Date.parse(row.received_at))}</time></td><td>{row.result ?? "—"}</td>
-              <td>{row.source_url && <a className="underline" href={row.source_url} rel="noreferrer" target="_blank">Official source</a>}
+          <div className="overflow-x-auto"><table role="table" className="desk-responsive-table desk-table w-full">
+            <thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">Contract</th><th role="columnheader" scope="col">Received (Central)</th><th role="columnheader" scope="col">Result</th><th role="columnheader" scope="col">Evidence</th></tr></thead>
+            <tbody role="rowgroup">{visible.map(row => <tr role="row" key={row.id}>
+              <td role="cell"><span aria-hidden="true" className="desk-responsive-label">Contract</span><div className="desk-responsive-value">{row.ticker}</div></td><td role="cell"><span aria-hidden="true" className="desk-responsive-label">Received (Central)</span><div className="desk-responsive-value"><time dateTime={row.received_at}>{fmtCentralTimestamp(Date.parse(row.received_at))}</time></div></td><td role="cell"><span aria-hidden="true" className="desk-responsive-label">Result</span><div className="desk-responsive-value">{row.result ?? "—"}</div></td>
+              <td role="cell"><span aria-hidden="true" className="desk-responsive-label">Evidence</span><div className="desk-responsive-value">{row.source_url && <a className="underline" href={row.source_url} rel="noreferrer" target="_blank">Official source</a>}
                 <details><summary className="min-h-11 cursor-pointer py-2 underline">Details</summary>
                   <p className="whitespace-normal break-all">Rules fingerprint: {row.rules_sha256 ?? "Unavailable"}</p>
                   <p>Original timestamp: {row.received_at}</p>
                 </details>
-              </td>
+              </div></td>
             </tr>)}</tbody>
           </table></div>}
       </>}
