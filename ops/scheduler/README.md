@@ -27,3 +27,11 @@ without calling Kalshi, grading settlements, training, running protection,
 or sending alerts. Spot receipts are not full-worker heartbeats. Do not
 clear any signal gates based on a spot receipt. An omitted mode retains the
 full worker. Unknown modes fail closed.
+
+The explicit `paper` mode calls `/api/worker?mode=paper` and accepts only a
+matching paper receipt. Spot collection still runs every minute. Kalshi capture
+runs at minutes 3/6/9/12 for the prediction record and minute 11 for the single
+paper decision per supported contract. Official settlement checks run on
+separate five-minute ticks. The scope returns before protection or alert
+delivery. Keep production on spot until paper mode and quote/settlement
+behavior are verified. No database migration or trading credentials are needed.

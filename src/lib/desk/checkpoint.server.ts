@@ -8,26 +8,32 @@ import { pool } from "./pool";
 import { iso, type Admin, type Check } from "./server/admin";
 import { buildMinuteSignals, type MinuteSignal } from "./minute-signals";
 
+import { PAPER_ENTRY_MINUTE } from "./paper-schedule";
+
 const done = new Set<string>(); // isolate-local optimization only; the unique constraint is the source of truth
 
-export async function recordCheckpoints(admin: Admin, views: MarketView[], now: number, guards: Record<string, Guards>, scheduledMinute?: number): Promise<{ written: number; checks: Check[]; quality: number; minuteSignals?: MinuteSignal[] | undefined }> {
+export async function recordCheckpoints(admin: Admin, views: MarketView[], now: number, guards: Record<string, Guards>, scheduledMinute?: number, paperOnly = false): Promise<{ written: number; checks: Check[]; quality: number; minuteSignals?: MinuteSignal[] | undefined }> {
   const checks: Check[] = [];
   for (const v of views) {
     checks.push({ fingerprint: `contract_parse:${v.asset}`, ok: v.mappingVerified, category: "contract_parse", severity: "high", asset: v.asset, blocks: true,
       message: `${v.ticker}: ${v.verificationNote}`, evidence: { ticker: v.ticker, rules_sha256: v.rulesSha256, note: v.verificationNote } });
   }
   const live = views.filter((v) => v.mappingVerified && getAsset(v.asset).kind === "crypto");
-  const dueOf = (v: MarketView, at: number) => MARKS.map((minute) => ({ minute, d: dueMark(v.windowStart, minute, at) })).filter((x) => x.d && !done.has(`${v.ticker}:${x.minute}`));
+  const marks: readonly number[] = paperOnly ? [...MARKS, PAPER_ENTRY_MINUTE] : MARKS;
+  const kindOf = (minute: number) => paperOnly && minute === PAPER_ENTRY_MINUTE ? "paper" : "prediction";
+  const markKey = (ticker: string, minute: number, kind: string) => `${ticker}:${kind}:${minute}`;
+  const dueOf = (v: MarketView, at: number) => marks.map((minute) => ({ minute, d: dueMark(v.windowStart, minute, at) })).filter((x) => x.d && !done.has(markKey(v.ticker, x.minute, kindOf(x.minute))));
   let candidates = live.filter((v) => dueOf(v, now).length);
   if (!candidates.length && scheduledMinute === undefined) return { written: 0, checks, quality: 0 };
   // Freeze due marks before the database lookup and evidence requests. A later mark
   // must never be graded with evidence sampled before that mark became due.
   const dueMinutesAtStart = new Map(candidates.map((v) => [v.ticker, dueOf(v, now).map((x) => x.minute)]));
   if (candidates.length) {
-    const { data: existing, error: lookupError } = await admin.from("records").select("ticker, minute").in("ticker", candidates.map((v) => v.ticker)).eq("kind", "prediction");
+    const query = admin.from("records").select("ticker, minute, kind").in("ticker", candidates.map((v) => v.ticker));
+    const { data: existing, error: lookupError } = await (paperOnly ? query.in("kind", ["paper", "prediction"]) : query.eq("kind", "prediction"));
     if (lookupError) throw new Error(`checkpoint lookup: ${lookupError.message}`);
     if (!existing) throw new Error("checkpoint lookup: missing result");
-    for (const r of existing) done.add(`${r.ticker}:${r.minute}`);
+    for (const r of existing) done.add(markKey(r.ticker, r.minute, r.kind ?? "prediction"));
     candidates = candidates.filter((v) => dueOf(v, now).length);
   }
   if (!candidates.length && scheduledMinute === undefined) return { written: 0, checks, quality: 0 };
@@ -106,7 +112,7 @@ export async function recordCheckpoints(admin: Admin, views: MarketView[], now: 
     // Only grade the marks frozen at invocation start, never marks that became due mid-fetch.
     for (const { minute, scheduledAt, missed } of dueMarksForCapture(v.windowStart, dueMinutesAtStart.get(v.ticker) ?? [], now, capturedAt, 5000, !!e)) {
       const base = {
-        ticker: v.ticker, asset: v.asset, kind: "prediction", minute,
+        ticker: v.ticker, asset: v.asset, kind: kindOf(minute), minute,
         window_start: iso(v.windowStart), window_end: iso(v.windowEnd), scheduled_at: iso(scheduledAt), captured_at: iso(capturedAt),
         yes_ask: v.yesAsk, no_ask: v.noAsk, reference: v.reference, rules_sha256: v.rulesSha256,
         // Every row in a bulk upsert must supply the NOT NULL validation flag.
@@ -128,9 +134,9 @@ export async function recordCheckpoints(admin: Admin, views: MarketView[], now: 
         continue;
       }
       const f = forecast({ market: v, config: DEFAULT_CONFIG, live: e.live, guards: g, now: capturedAt });
-      const enter = f.signal.startsWith("ENTER");
+      const enter = f.signal.startsWith("ENTER") && (!paperOnly || minute === PAPER_ENTRY_MINUTE);
       rows.push({
-        ...base, missed: false, probability: f.pYes, edge: f.netEdge, signal: f.signal, reason: f.reason, gate: f.gate, quality: f.quality,
+        ...base, missed: false, probability: f.pYes, edge: f.netEdge, signal: !enter && f.signal.startsWith("ENTER") ? "NO SIGNAL" : f.signal, reason: f.reason, gate: f.gate, quality: f.quality,
         direction: f.pUp == null ? null : f.pUp >= 0.5 ? "UP" : "DOWN",
         side: enter ? f.side : null,
         entry_price: enter ? (f.side === "YES" ? f.yesCost : f.noCost) : null,
@@ -147,7 +153,7 @@ export async function recordCheckpoints(admin: Admin, views: MarketView[], now: 
   if (!rows.length) return { written: 0, checks, quality: 0, minuteSignals };
   const { error } = await admin.from("records").upsert(rows as never, { onConflict: "ticker,minute,kind", ignoreDuplicates: true });
   if (error) throw new Error(`records insert: ${error.message}`);
-  for (const r of rows) done.add(`${r["ticker"]}:${r["minute"]}`);
+  for (const r of rows) done.add(markKey(String(r["ticker"]), Number(r["minute"]), String(r["kind"])));
   if (dq.length) {
     const { error: qualityError } = await admin.from("data_quality").insert(dq as never);
     if (qualityError) {

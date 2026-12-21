@@ -2,6 +2,7 @@
 // Every stage is recorded independently so partial failures remain visible.
 import { loadMarkets } from "./markets.server";
 import { loadGuards } from "./guards.server";
+import { paperSchedule } from "./paper-schedule";
 import { recordCheckpoints } from "./checkpoint.server";
 import { minuteBucket } from "./minute-signals";
 import { settlePending } from "./settle.server";
@@ -23,7 +24,7 @@ const AUDIT_EVERY_MINUTES = 5;
 const TRAIN_EVERY_MINUTES = 5;
 
 /** Called only by the authenticated cron route; it may submit reducing-only exits for armed protection plans. */
-export async function runDeskWorker(trigger = "cron", scope: "full" | "spot" = "full") {
+export async function runDeskWorker(trigger = "cron", scope: "full" | "spot" | "paper" = "full") {
   const admin = await getAdmin();
   const startedAt = Date.now();
   const { data: ownerToken, error: leaseError } = await admin.rpc("acquire_worker_lease", {
@@ -43,8 +44,27 @@ export async function runDeskWorker(trigger = "cron", scope: "full" | "spot" = "
   };
 
   try {
-    if (scope === "spot") {
-      const task = await run("spot_ingest", async () => {
+    if (scope === "paper") {
+      const plan = paperSchedule(startedAt);
+      if (plan.capture) await run("paper_checkpoint", async () => {
+        const errors: string[] = [];
+        const [loaded, guards] = await Promise.all([loadMarkets(Date.now(), errors, "crypto"), loadGuards(admin, 0)]);
+        if (!loaded.views.length) throw new Error(errors.join("; ") || "No active Kalshi crypto contracts");
+        const cp = await recordCheckpoints(admin, loaded.views, Date.now(), guards, undefined, true);
+        await logChecks(admin, cp.checks);
+        const evidence = { markets: loaded.views.length, written: cp.written, marketErrors: errors };
+        if (errors.length || hasBlockingFailedChecks(cp.checks)) throw new WorkerStageFailure("Paper capture incomplete; unusable contracts were not entered", evidence);
+        return evidence;
+      });
+      if (plan.settle) await run("paper_settle", async () => {
+        const settled = await settlePending(admin, Date.now());
+        await logChecks(admin, settled.checks);
+        if (hasBlockingFailedChecks(settled.checks)) throw new Error("Official settlement did not pass integrity checks");
+        return settled;
+      });
+    }
+    if (scope === "spot" || scope === "paper") {
+      await run("spot_ingest", async () => {
         const { candles, health, checks } = await runIngest(admin, Date.now(), "spot");
         await logChecks(admin, checks);
         const evidence = { candles, health };
@@ -54,12 +74,12 @@ export async function runDeskWorker(trigger = "cron", scope: "full" | "spot" = "
         return evidence;
       });
       return {
-        status: task.ok ? "ok" as const : "partial" as const,
-        scope: "spot" as const,
+        status: results.some(r => !r.ok) ? "partial" as const : "ok" as const,
+        scope,
         startedAt,
         finishedAt: Date.now(),
         tasks: results,
-        failedTasks: task.ok ? [] : [task.task],
+        failedTasks: results.filter(r => !r.ok).map(r => r.task),
         alertsSkipped: true,
         protectiveExitsSkipped: true,
       };

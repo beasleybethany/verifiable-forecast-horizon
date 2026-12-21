@@ -57,8 +57,9 @@ async function toView(m: RawMarket, asset: AssetConfig, url: string, fetchedAt: 
   };
 }
 
-export async function loadMarkets(now: number, errors: string[]): Promise<{ views: MarketView[]; signed: boolean }> {
-  const cached = ASSETS.map((a) => tickerCache.get(a.series)).filter((c): c is { ticker: string; windowEnd: number } => !!c && c.windowEnd > now);
+export async function loadMarkets(now: number, errors: string[], scope: "all" | "crypto" = "all"): Promise<{ views: MarketView[]; signed: boolean }> {
+  const assets = scope === "crypto" ? ASSETS.filter(a => a.kind === "crypto") : ASSETS;
+  const cached = assets.map((a) => tickerCache.get(a.series)).filter((c): c is { ticker: string; windowEnd: number } => !!c && c.windowEnd > now);
   const raws = new Map<string, { m: RawMarket; url: string; fetchedAt: number }>();
   let signed = false;
   if (cached.length) {
@@ -66,7 +67,7 @@ export async function loadMarkets(now: number, errors: string[]): Promise<{ view
       const r = await kalshiGet<{ markets: RawMarket[] }>(`/markets?tickers=${cached.map((c) => c.ticker).join(",")}`);
       signed ||= r.signed;
       const fetchedAt = Date.now();
-      for (const a of ASSETS) {
+      for (const a of assets) {
         const expected = tickerCache.get(a.series);
         if (!expected || !cached.some(c => c.ticker === expected.ticker)) continue;
         const m = selectCurrentMarket(r.body.markets, a.series, fetchedAt, expected.ticker);
@@ -76,8 +77,8 @@ export async function loadMarkets(now: number, errors: string[]): Promise<{ view
       errors.push(`Kalshi batch: ${(e as Error).message}`);
     }
   }
-  const missing = ASSETS.filter((a) => !raws.has(a.series));
-  await pool(missing, 6, async (a) => {
+  const missing = assets.filter((a) => !raws.has(a.series));
+  await pool(missing, scope === "crypto" ? 1 : 6, async (a) => {
     try {
       const r = await kalshiGet<{ markets: RawMarket[] }>(`/markets?series_ticker=${a.series}&status=open&limit=5`);
       signed ||= r.signed;
@@ -95,6 +96,6 @@ export async function loadMarkets(now: number, errors: string[]): Promise<{ view
       errors.push(`${a.series}: ${(e as Error).message}`);
     }
   });
-  const views = await Promise.all(ASSETS.flatMap((a) => { const r = raws.get(a.series); return r ? [toView(r.m, a, r.url, r.fetchedAt)] : []; }));
+  const views = await Promise.all(assets.flatMap((a) => { const r = raws.get(a.series); return r ? [toView(r.m, a, r.url, r.fetchedAt)] : []; }));
   return { views, signed };
 }
