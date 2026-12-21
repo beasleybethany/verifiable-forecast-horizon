@@ -239,22 +239,22 @@ export function TrackRecord({ rows, asset, onlyAsset, onOnlyAsset, onClear, clea
           </div>
         </div>
         <div className="mt-2 max-h-96 overflow-auto">
-          <table className="desk-table w-full">
-            <thead className="sticky top-0 bg-card">
-              <tr><th>Window</th><th>Checkpoint</th><th>Asset</th><th>Direction bias</th><th>Horizon’s decision</th><th>P(up)</th><th>Kalshi outcome</th><th>Right?</th><th>Paper ¢</th></tr>
+          <table role="table" className="desk-responsive-table desk-table w-full">
+            <thead role="rowgroup" className="sticky top-0 bg-card">
+              <tr role="row"><th role="columnheader">Window</th><th role="columnheader">Checkpoint</th><th role="columnheader">Asset</th><th role="columnheader">Direction bias</th><th role="columnheader">Horizon’s decision</th><th role="columnheader">P(up)</th><th role="columnheader">Kalshi outcome</th><th role="columnheader">Right?</th><th role="columnheader">Paper ¢</th></tr>
             </thead>
-            <tbody>
+            <tbody role="rowgroup">
               {view.length === 0 && (
-                <tr><td colSpan={9} className="py-6 text-center text-muted-foreground">No checkpoints captured yet. A scheduled check is not evidence that a prediction was recorded.</td></tr>
+                <tr role="row"><td role="cell" colSpan={9} className="py-6 text-center text-muted-foreground">No checkpoints captured yet. A scheduled check is not evidence that a prediction was recorded.</td></tr>
               )}
               {view.slice(0, 200).map((r) => {
                 const p = recordPUp(r);
                 const right = !r.missed && !isAutomaticPaper(r) && r.official_direction && r.direction ? r.direction === r.official_direction : null;
                 const delay = captureDelayMs(r);
                 return (
-                  <tr key={r.id} className={cn(r.missed && "opacity-50")}>
-                    <td title={r.ticker}>{fmtEt(Date.parse(r.window_end))}</td>
-                    <td>
+                  <tr role="row" key={r.id} className={cn(r.missed && "opacity-50")}>
+                    <td role="cell" title={r.ticker}><span aria-hidden="true" className="desk-responsive-label">Window</span><div className="desk-responsive-value">{fmtEt(Date.parse(r.window_end))}</div></td>
+                    <td role="cell"><span aria-hidden="true" className="desk-responsive-label">Checkpoint</span><div className="desk-responsive-value">
                       <details>
                         <summary className="cursor-pointer whitespace-nowrap">
                           {r.minute} min{isAutomaticPaper(r) ? " · Paper check" : ""}{r.missed && <span className="ml-1 text-wa">missed</span>}
@@ -267,17 +267,17 @@ export function TrackRecord({ rows, asset, onlyAsset, onOnlyAsset, onClear, clea
                           <dt>Settlement recorded</dt><dd>{r.settled_at ?? "—"}</dd>
                         </dl>
                       </details>
-                    </td>
-                    <td>{r.asset}</td>
-                    <td>{r.direction ? <span className={r.direction === "UP" ? "text-up" : "text-dn"}>{r.direction}</span> : "—"}</td>
-                    <td><span className={r.signal.startsWith("ENTER") ? "text-up" : r.signal === "NO EDGE" ? "text-wa" : "text-muted-foreground"}>{rowDecision(r)}</span>
+                    </div></td>
+                    <td role="cell"><span aria-hidden="true" className="desk-responsive-label">Asset</span><div className="desk-responsive-value">{r.asset}</div></td>
+                    <td role="cell"><span aria-hidden="true" className="desk-responsive-label">Direction bias</span><div className="desk-responsive-value">{r.direction ? <span className={r.direction === "UP" ? "text-up" : "text-dn"}>{r.direction}</span> : "—"}</div></td>
+                    <td role="cell"><span aria-hidden="true" className="desk-responsive-label">Decision</span><div className="desk-responsive-value"><span className={r.signal.startsWith("ENTER") ? "text-up" : r.signal === "NO EDGE" ? "text-wa" : "text-muted-foreground"}>{rowDecision(r)}</span>
                       {!r.missed && (!r.side || !r.signal.startsWith("ENTER")) && r.skip_reason && <p className="text-xs text-muted-foreground">{r.skip_reason}</p>}
                       {r.side && r.signal.startsWith("ENTER") && <p className="text-xs text-muted-foreground">Simulated {r.side}</p>}
-                    </td>
-                    <td>{p == null ? "—" : `${(p * 100).toFixed(1)}%`}</td>
-                    <td className={r.official_result === "YES" ? "text-up" : r.official_result === "NO" ? "text-dn" : "text-muted-foreground"}>{r.official_result === "PENDING" ? "Not finalized" : r.official_result}</td>
-                    <td>{right == null ? "—" : right ? <span className="text-up">✓</span> : <span className="text-dn">✗</span>}</td>
-                    <td className={r.net_pnl == null ? "text-muted-foreground" : r.net_pnl >= 0 ? "text-up" : "text-dn"}>{r.net_pnl == null ? "—" : `${r.net_pnl >= 0 ? "+" : ""}${(r.net_pnl * 100).toFixed(1)}`}</td>
+                    </div></td>
+                    <td role="cell"><span aria-hidden="true" className="desk-responsive-label">P(up)</span><div className="desk-responsive-value">{p == null ? "—" : `${(p * 100).toFixed(1)}%`}</div></td>
+                    <td role="cell" className={r.official_result === "YES" ? "text-up" : r.official_result === "NO" ? "text-dn" : "text-muted-foreground"}><span aria-hidden="true" className="desk-responsive-label">Kalshi outcome</span><div className="desk-responsive-value">{r.official_result === "PENDING" ? "Not finalized" : r.official_result}</div></td>
+                    <td role="cell"><span aria-hidden="true" className="desk-responsive-label">Right?</span><div className="desk-responsive-value">{right == null ? "—" : right ? <span className="text-up">✓</span> : <span className="text-dn">✗</span>}</div></td>
+                    <td role="cell" className={r.net_pnl == null ? "text-muted-foreground" : r.net_pnl >= 0 ? "text-up" : "text-dn"}><span aria-hidden="true" className="desk-responsive-label">Paper ¢</span><div className="desk-responsive-value">{r.net_pnl == null ? "—" : `${r.net_pnl >= 0 ? "+" : ""}${(r.net_pnl * 100).toFixed(1)}`}</div></td>
                   </tr>
                 );
               })}

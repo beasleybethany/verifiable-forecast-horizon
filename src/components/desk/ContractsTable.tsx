@@ -31,22 +31,22 @@ export function ContractsTable({ markets, forecasts, now, onSelect, selected }: 
         <span className="text-[11px] text-muted-foreground">Kalshi quote snapshots</span>
       </div>
       <div className="mt-2 overflow-x-auto">
-        <table className="desk-table w-full">
-          <thead>
-            <tr>
-              <th>Contract ticker</th>
-              <th>Window left</th>
-              <th>YES ask</th>
-              <th>NO ask</th>
-              <th>Est. Net edge (after costs)</th>
-              <th>Quote observed</th>
-              <th>Rules</th>
-              <th>Status</th>
+        <table role="table" className="desk-responsive-table desk-table w-full">
+          <thead role="rowgroup">
+            <tr role="row">
+              <th role="columnheader">Contract ticker</th>
+              <th role="columnheader">Window left</th>
+              <th role="columnheader">YES ask</th>
+              <th role="columnheader">NO ask</th>
+              <th role="columnheader">Est. Net edge (after costs)</th>
+              <th role="columnheader">Quote observed</th>
+              <th role="columnheader">Rules</th>
+              <th role="columnheader">Status</th>
             </tr>
           </thead>
-          <tbody>
+          <tbody role="rowgroup">
             {markets.length === 0 && (
-              <tr><td colSpan={8} className="py-6 text-center text-muted-foreground">No verified active contracts returned.</td></tr>
+              <tr role="row"><td role="cell" colSpan={8} className="py-6 text-center text-muted-foreground">No verified active contracts returned.</td></tr>
             )}
             {sortedAssets.map((a) => {
               const m = markets.find((x) => x.asset === a.id);
@@ -68,27 +68,27 @@ export function ContractsTable({ markets, forecasts, now, onSelect, selected }: 
                     go && "bg-up/10 font-medium"
                   )}
                 >
-                  <td title={m.title}>
+                  <td role="cell" title={m.title}><span aria-hidden="true" className="desk-responsive-label">Contract ticker</span><div className="desk-responsive-value">
                     {go && <span className="text-up font-bold">● </span>}
                     {m.ticker}
                     {a.kind === "commodity" && <span className="block text-xs text-muted-foreground">Market data only</span>}
-                  </td>
-                  <td>{fmtClock(m.windowEnd - now)}</td>
-                  <td className="text-up">{fmtCents(m.yesAsk)}</td>
-                  <td className="text-dn">{fmtCents(m.noAsk)}</td>
-                  <td className={cn(
+                  </div></td>
+                  <td role="cell"><span aria-hidden="true" className="desk-responsive-label">Window left</span><div className="desk-responsive-value">{fmtClock(m.windowEnd - now)}</div></td>
+                  <td role="cell" className="text-up"><span aria-hidden="true" className="desk-responsive-label">YES ask</span><div className="desk-responsive-value">{fmtCents(m.yesAsk)}</div></td>
+                  <td role="cell" className="text-dn"><span aria-hidden="true" className="desk-responsive-label">NO ask</span><div className="desk-responsive-value">{fmtCents(m.noAsk)}</div></td>
+                  <td role="cell" className={cn(
                     edge == null ? "text-muted-foreground" : edge >= 0.065 ? "text-up font-semibold" : edge < 0 ? "text-dn" : "text-wa"
                   )}>
-                    {!isVal || edge == null ? "—" : `${fmtPct(edge * 100, 1, true)} ${side}`}
-                  </td>
-                  <td><span>{fmtCentralTimestamp(m.fetchedAt)}</span>{!fresh && <span className="block text-xs text-muted-foreground">Not a current quote</span>}</td>
-                  <td title={`sha256 ${m.rulesSha256} · ${m.verificationNote}`}>
+<span aria-hidden="true" className="desk-responsive-label">Est. net edge</span><div className="desk-responsive-value">                    {!isVal || edge == null ? "—" : `${fmtPct(edge * 100, 1, true)} ${side}`}
+                  </div></td>
+                  <td role="cell"><span aria-hidden="true" className="desk-responsive-label">Quote observed</span><div className="desk-responsive-value"><span>{fmtCentralTimestamp(m.fetchedAt)}</span>{!fresh && <span className="block text-xs text-muted-foreground">Not a current quote</span>}</div></td>
+                  <td role="cell" title={`sha256 ${m.rulesSha256} · ${m.verificationNote}`}><span aria-hidden="true" className="desk-responsive-label">Rules</span><div className="desk-responsive-value">
                     <span className={m.mappingVerified ? "text-up" : "text-dn"}>
                       {m.mappingVerified ? "Verified" : "Unverified"}
                     </span>
                     <span className="ml-1 text-muted-foreground">{m.rulesSha256.slice(0, 8)}</span>
-                  </td>
-                  <td className="text-muted-foreground">
+                  </div></td>
+                  <td role="cell" className="text-muted-foreground"><span aria-hidden="true" className="desk-responsive-label">Status</span><div className="desk-responsive-value">
                     {f?.signal.startsWith("ENTER") ? (
                       <span className={f.signal === "ENTER YES" ? "text-up" : "text-dn"}>
                         {signalLabel(f.signal, m.yesDirection)}
@@ -96,7 +96,7 @@ export function ContractsTable({ markets, forecasts, now, onSelect, selected }: 
                     ) : (
                       windowPhase(m.windowStart, m.windowEnd, now)
                     )}
-                  </td>
+                  </div></td>
                 </tr>
               );
             })}
