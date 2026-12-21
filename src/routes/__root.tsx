@@ -9,6 +9,7 @@ import {
   type ErrorComponentProps,
 } from "@tanstack/react-router";
 import { useEffect, type ReactNode } from "react";
+import { Analytics } from "@vercel/analytics/react";
 
 import appCss from "../styles.css?url";
 import { publicBuildRevision } from "../lib/build-revision";
@@ -84,13 +85,19 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { name: "viewport", content: "width=device-width, initial-scale=1" },
       { name: "forecast-build-revision", content: publicBuildRevision() },
       { title: "Horizon Observatory" },
-      { name: "description", content: "Read-only research desk for Kalshi 15-minute prediction markets." },
+      {
+        name: "description",
+        content: "Read-only research desk for Kalshi 15-minute prediction markets.",
+      },
       { name: "theme-color", content: "#0e1319" },
       { name: "mobile-web-app-capable", content: "yes" },
       { name: "apple-mobile-web-app-capable", content: "yes" },
       { name: "apple-mobile-web-app-title", content: "Horizon" },
       { property: "og:title", content: "Horizon Observatory" },
-      { property: "og:description", content: "Read-only research desk for Kalshi 15-minute prediction markets." },
+      {
+        property: "og:description",
+        content: "Read-only research desk for Kalshi 15-minute prediction markets.",
+      },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
     ],
@@ -124,6 +131,7 @@ function RootShell({ children }: { children: ReactNode }) {
       <body>
         {children}
         <Scripts />
+        <Analytics />
       </body>
     </html>
   );
@@ -135,18 +143,23 @@ function RootComponent() {
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const keys = ["utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content"];
-    const campaign = Object.fromEntries(keys.flatMap((key) => {
-      const value = params.get(key);
-      return value ? [[key, value.slice(0, 200)]] : [];
-    }));
+    const campaign = Object.fromEntries(
+      keys.flatMap((key) => {
+        const value = params.get(key);
+        return value ? [[key, value.slice(0, 200)]] : [];
+      }),
+    );
     if (Object.keys(campaign).length) {
       const touch = {
         ...campaign,
         landing_path: window.location.pathname,
         captured_at: new Date().toISOString(),
         referrer_host: (() => {
-          try { return document.referrer ? new URL(document.referrer).hostname : ""; }
-          catch { return ""; }
+          try {
+            return document.referrer ? new URL(document.referrer).hostname : "";
+          } catch {
+            return "";
+          }
         })(),
       };
       try {
