@@ -17,7 +17,7 @@ describe("mobile research navigation", () => {
     const home = createRoute({
       getParentRoute: () => root,
       path: "/",
-      component: () => <DeskNavigation active="home" />,
+      component: () => <><DeskNavigation active="home" /><main id="workspace-main">Forecast content</main></>,
     });
     const desk = createRoute({
       getParentRoute: () => root,
@@ -35,6 +35,9 @@ describe("mobile research navigation", () => {
     });
     await router.load();
     const { container } = render(<RouterProvider router={router} />);
+    fireEvent.click(screen.getByRole("link", {name: "Skip to main content"}));
+    expect(screen.getByRole("main")).toHaveFocus();
+    expect(screen.getByRole("main")).toHaveAttribute("tabindex", "-1");
     const details = container.querySelector("details.workspace-more") as HTMLDetailsElement;
     act(() => {
       details.open = true;
