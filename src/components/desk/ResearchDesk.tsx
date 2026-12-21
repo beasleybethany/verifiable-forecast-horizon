@@ -225,7 +225,7 @@ export function ResearchDesk({ section }: { section: Exclude<Workspace, "methodo
           onSound={() => changePreferences({ ...preferences, sound: !sound })}
           notifications={alerts} notificationPermission={notificationPermission} onNotifications={() => void toggleNotifications()} />}
         <PreviewNotice />
-        {section !== "home" && <header className="workspace-page-heading"><h2>{section === "paper-trading-ev" ? "Manual Practice" : title.label}</h2><p>{section === "paper-trading-ev" ? "Optional pretend trades saved on this device" : title.description}</p></header>}
+        {section !== "home" && <header className="workspace-page-heading">{section === "track-record" ? <h1>Results</h1> : <h2>{section === "paper-trading-ev" ? "Manual Practice" : title.label}</h2>}<p>{section === "paper-trading-ev" ? "Optional pretend trades saved on this device" : title.description}</p></header>}
         {section === "home" && <>
           <div className="decision-hero">{forecastSummary}{exchangeChart}</div>
           <PaperResultsPreview rows={records.data ?? []} status={records.status} />

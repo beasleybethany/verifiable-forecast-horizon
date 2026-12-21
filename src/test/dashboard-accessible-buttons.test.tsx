@@ -128,7 +128,7 @@ describe("dashboard button accessible names", () => {
   it.each(["success", "pending", "error"] as const)("names every visible track record button with history %s", async status => {
     mocks.status = status;
     await dashboard("track-record");
-    expect(screen.getByRole("heading", { name: "Track Record" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Results", level: 1 })).toBeInTheDocument();
     expect(screen.getByRole("combobox",{name:"Filter paper results by asset"})).toHaveAccessibleName();
     if (status === "pending") expect(screen.queryByRole("button",{name:"Export CSV"})).not.toBeInTheDocument();
     else checkAllButtons();
@@ -151,7 +151,7 @@ describe("dashboard button accessible names", () => {
     const trackRecord = within(navigation).getByRole("link", { name: "Results" });
     expect(trackRecord).toHaveAttribute("href", "/desk/track-record");
     fireEvent.click(trackRecord);
-    await screen.findByRole("heading", { name: "Track Record" });
+    await screen.findByRole("heading", { name: "Results", level: 1 });
     expect(within(navigation).getByRole("link", { name: "Results" })).toHaveAttribute("aria-current", "page");
   });
   it("uses one Results filter across the model and the benchmark, including benchmark-only assets", async () => {
