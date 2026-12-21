@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createMemoryHistory, createRootRoute, createRoute, createRouter, RouterProvider } from "@tanstack/react-router";
+import { parseResultsAsset } from "@/lib/desk/results-scope";
 import { ResearchDesk } from "@/components/desk/ResearchDesk";
 import { isDeskSection, workspacePath, type Workspace } from "@/lib/desk/workspaces";
 
@@ -80,24 +81,31 @@ function checkAllButtons() {
     if (label) expect(button).toHaveAccessibleName(label);
   }
 }
-async function dashboard(workspace: Exclude<Workspace, "methodology"> = "home") {
+async function dashboard(workspace: Exclude<Workspace, "methodology"> = "home", query = "") {
   const root = createRootRoute();
   const home = createRoute({ getParentRoute: () => root, path: "/", component: () => <ResearchDesk section="home" /> });
   const desk = createRoute({
     getParentRoute: () => root,
     path: "/desk/$section",
+    validateSearch: (search: Record<string,unknown>): { asset?: string } => {
+      const asset = parseResultsAsset(search["asset"]);
+      return asset ? {asset} : {};
+    },
     component: () => {
       const { section } = desk.useParams();
       if (!isDeskSection(section)) throw new Error(`Unexpected test workspace: ${section}`);
-      return <ResearchDesk section={section} />;
+      const search = desk.useSearch();
+      const navigate = desk.useNavigate();
+      return <ResearchDesk section={section} resultAsset={section === "track-record" ? search.asset ?? null : null}
+        onResultAsset={asset => void navigate({ search:asset ? {asset} : {} })} />;
     },
   });
   const router = createRouter({
     routeTree: root.addChildren([home, desk]),
-    history: createMemoryHistory({ initialEntries: [workspacePath(workspace)] }),
+    history: createMemoryHistory({ initialEntries: [workspacePath(workspace)+query] }),
   });
   await router.load();
-  return render(<RouterProvider router={router} />);
+  return { ...render(<RouterProvider router={router} />), router };
 }
 beforeEach(() => {
   mocks.authListener = null;
@@ -155,19 +163,27 @@ describe("dashboard button accessible names", () => {
     expect(within(navigation).getByRole("link", { name: "Results" })).toHaveAttribute("aria-current", "page");
   });
   it("uses one Results filter across the model and the benchmark, including benchmark-only assets", async () => {
-    await dashboard("track-record");
+    const {router}=await dashboard("track-record");
     const filter = screen.getByRole("combobox", { name:"Filter paper results by asset" });
     expect(screen.getByText("BTC_TEST")).toBeInTheDocument();
     expect(screen.getByText("GOLD_TEST")).toBeInTheDocument();
     fireEvent.change(filter,{target:{value:"GOLD"}});
-    expect(screen.getByRole("heading",{name:"No Horizon model for GOLD"})).toBeVisible();
+    expect(await screen.findByRole("heading",{name:"No Horizon model for GOLD"})).toBeVisible();
+    expect(router.state.location.searchStr).toBe("?asset=GOLD");
     expect(screen.queryByText("BTC_TEST")).not.toBeInTheDocument();
     expect(screen.getByText("GOLD_TEST")).toBeInTheDocument();
     expect(screen.getByText("Why checks were skipped")).toBeVisible();
     fireEvent.change(filter,{target:{value:"BTC"}});
-    expect(screen.getByRole("heading",{name:"Horizon’s forecast record"})).toBeVisible();
+    expect(await screen.findByRole("heading",{name:"Horizon’s forecast record"})).toBeVisible();
+    expect(router.state.location.searchStr).toBe("?asset=BTC");
     expect(screen.queryByText("GOLD_TEST")).not.toBeInTheDocument();
     expect(screen.getByText("BTC_TEST")).toBeInTheDocument();
+  });
+  it("opens a bookmarked asset filter, including benchmark-only assets", async () => {
+    await dashboard("track-record","?asset=GOLD");
+    expect(screen.getByRole("combobox",{name:"Filter paper results by asset"})).toHaveValue("GOLD");
+    expect(screen.getByRole("heading",{name:"No Horizon model for GOLD"})).toBeVisible();
+    expect(screen.queryByText("BTC_TEST")).not.toBeInTheDocument();
   });
   it("matches the sign-in button name to its visible text before, during and after a request", async () => {
     let finish!: (value: {error:null}) => void;

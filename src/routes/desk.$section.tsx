@@ -1,8 +1,13 @@
 import { createFileRoute, notFound } from "@tanstack/react-router";
 import { ResearchDesk } from "@/components/desk/ResearchDesk";
+import { parseResultsAsset } from "@/lib/desk/results-scope";
 import { isDeskSection, WORKSPACES } from "@/lib/desk/workspaces";
 
 export const Route = createFileRoute("/desk/$section")({
+  validateSearch: (search: Record<string, unknown>): { asset?: string } => {
+    const asset = parseResultsAsset(search["asset"]);
+    return asset ? { asset } : {};
+  },
   beforeLoad: ({ params }) => { if (!isDeskSection(params.section)) throw notFound(); },
   head: ({ params }) => {
     const label = WORKSPACES.find(w => w.id === params.section)?.label ?? "Research";
@@ -25,6 +30,9 @@ export const Route = createFileRoute("/desk/$section")({
 });
 function WorkspacePage() {
   const { section } = Route.useParams();
+  const search = Route.useSearch();
+  const navigate = Route.useNavigate();
   if (!isDeskSection(section)) throw notFound();
-  return <ResearchDesk section={section} />;
+  return <ResearchDesk section={section} resultAsset={section === "track-record" ? search.asset ?? null : null}
+    onResultAsset={asset => void navigate({ to: "/desk/$section", params: { section:"track-record" }, search: asset ? {asset} : {} })} />;
 }

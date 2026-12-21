@@ -2,84 +2,119 @@ import { useQuery } from "@tanstack/react-query";
 import { getPublicAssetCheckpoints } from "@/lib/desk-data.functions";
 import { MARKS } from "@/lib/desk/forecast";
 import { fmtCentralTimestamp } from "@/lib/desk/format";
+import { captureGraceMs } from "@/lib/desk/paper-schedule";
+import { captureDelayMs, checkpointCorrect, publicPaperSkipLabel, type PublicRecord } from "@/lib/desk/public-research";
+import type { AssetId } from "@/lib/desk/assets";
 import type { MarketView } from "@/lib/desk/types";
-import type { PublicRecord } from "@/lib/desk/public-research";
 
 type Window = { ticker: string; start: number; end: number };
-const minutes = MARKS as readonly number[];
+const minutes: readonly number[] = MARKS;
 const MS = 60_000;
+const GRACE = captureGraceMs(false);
 
 function validWindow(w: Window, now: number) {
-  return !!w.ticker && Number.isSafeInteger(w.start) && Number.isSafeInteger(w.end) && w.end - w.start === 15 * MS && w.start <= now;
+  return !!w.ticker.trim() && Number.isSafeInteger(w.start) && Number.isSafeInteger(w.end) &&
+    w.start > 0 && w.end - w.start === 15 * MS && w.start <= now;
 }
 
-function selectCheckpointWindows(asset: string, market: MarketView | undefined, now: number, rows: PublicRecord[]) {
-  const relevant = rows.filter(r=>r.asset===asset && r.kind==="prediction" && minutes.includes(r.minute));
-  const active = new Map<string,Window>();
-  const closed = new Map<string,Window>();
+function windowKey(w: Window) {
+  return JSON.stringify([w.ticker, w.start, w.end]);
+}
+
+function selectCheckpointWindows(asset: AssetId, market: MarketView | undefined, now: number, rows: PublicRecord[]) {
+  const relevant = rows.filter(r => r.asset === asset && r.kind === "prediction" && minutes.includes(r.minute));
+  const active = new Map<string, Window>();
+  const closed = new Map<string, Window>();
   for (const r of relevant) {
-    const w={ticker:r.ticker,start:Date.parse(r.window_start),end:Date.parse(r.window_end)};
-    if (validWindow(w,now)) (w.end<=now?closed:active).set(w.ticker,w);
+    const w = { ticker: r.ticker, start: Date.parse(r.window_start), end: Date.parse(r.window_end) };
+    if (validWindow(w, now)) (w.end <= now ? closed : active).set(windowKey(w), w);
   }
-  const live = market?.asset===asset && market.mappingVerified
-    ? {ticker:market.ticker,start:market.windowStart,end:market.windowEnd} : undefined;
-  const reportedLive = live && validWindow(live,now) && live.end>now ? live : undefined;
-  const recordedLive = active.size===1 ? [...active.values()][0] : undefined;
+  const live = market?.asset === asset && market.mappingVerified && ["active","open"].includes(market.status)
+    ? { ticker: market.ticker, start: market.windowStart, end: market.windowEnd } : undefined;
+  const reportedLive = live && validWindow(live, now) && live.end > now ? live : undefined;
+  const recordedLive = active.size === 1 ? [...active.values()][0] : undefined;
   return {
     current: reportedLive ?? recordedLive,
-    recent: [...closed.values()].sort((a,b)=>b.end-a.end||a.ticker.localeCompare(b.ticker))[0],
+    source: reportedLive ? "Verified Kalshi contract metadata" : recordedLive ? "Stored checkpoint history" : null,
+    ambiguous: !reportedLive && active.size > 1,
+    recent: [...closed.values()].sort((a,b) => b.end-a.end || a.ticker.localeCompare(b.ticker))[0],
     relevant,
   };
 }
 
-function WindowMarks({window,rows,now,closed}:{window:Window;rows:PublicRecord[];now:number;closed:boolean}) {
+function DeskTime({ms}:{ms:number}) {
+  return <time dateTime={new Date(ms).toISOString()}>{fmtCentralTimestamp(ms)}</time>;
+}
+
+function WindowMarks({window,rows,now,closed,source}:{window:Window;rows:PublicRecord[];now:number;closed:boolean;source?:string|null}) {
+  const marks = MARKS.map(minute => {
+    const scheduled = window.start + minute * MS;
+    const row = rows.filter(item => item.ticker === window.ticker && item.minute === minute &&
+      Date.parse(item.window_start) === window.start && Date.parse(item.window_end) === window.end &&
+      Date.parse(item.scheduled_at) === scheduled &&
+      Number.isFinite(Date.parse(item.captured_at)) && Date.parse(item.captured_at) >= scheduled && Date.parse(item.captured_at) <= now)
+      .reduce<PublicRecord|undefined>((last,item) => !last || Date.parse(item.captured_at) > Date.parse(last.captured_at) ? item : last,undefined);
+    return {minute,scheduled,row};
+  });
   return <section className="space-y-2" aria-label={closed ? "Latest recorded closed window" : "Current window checkpoints"}>
     <h4 className="font-medium">{closed ? "Latest recorded closed window" : "Current window"}</h4>
-    <p className="text-xs break-all">{window.ticker} · {closed?"Closed":"Closes"} {fmtCentralTimestamp(window.end)}</p>
-    <ol className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-      {MARKS.map(minute=>{
-        const scheduled=window.start+minute*MS;
-        const row=rows.filter(item=>item.ticker===window.ticker && item.minute===minute &&
-          Date.parse(item.window_start)===window.start && Date.parse(item.window_end)===window.end &&
-          Date.parse(item.scheduled_at)===scheduled)
-          .reduce<PublicRecord|undefined>((last,item)=>!last||Date.parse(item.captured_at)>Date.parse(last.captured_at)?item:last,undefined);
-        const loggedAt=row?Date.parse(row.captured_at):NaN;
-        const direction=row?.direction==="UP"||row?.direction==="DOWN"?row.direction:null;
-        const scored=direction && (row?.official_result==="YES"||row?.official_result==="NO") &&
-          (row.official_direction==="UP"||row.official_direction==="DOWN");
-        const label=row?.missed?"Missed: outside 5s grace":direction?(scored?"Scored":"Forecast recorded")
-          :row?"Checked; no forecast":now<scheduled?"Scheduled":closed?"Not recorded":"No record yet";
-        return <li key={minute} className="rounded border p-2 text-sm">
+    <p className="text-xs break-all">{window.ticker} · {closed ? "Closed" : "Closes"} <DeskTime ms={window.end}/></p>
+    {source && <p className="text-xs text-muted-foreground">Window source: {source}. This does not establish a fresh quote.</p>}
+    <p className="text-xs text-muted-foreground">{marks.filter(mark => mark.row).length} of {MARKS.length} checkpoints have a record for this window.</p>
+    <ol className="grid grid-cols-1 gap-2 min-[360px]:grid-cols-2 sm:grid-cols-4">
+      {marks.map(({minute,scheduled,row}) => {
+        const loggedAt = row ? Date.parse(row.captured_at) : NaN;
+        const direction = row?.direction === "UP" || row?.direction === "DOWN" ? row.direction : null;
+        const correct = row ? checkpointCorrect(row) : null;
+        const delay = row ? captureDelayMs(row) : null;
+        const settlement = !direction || row?.missed ? null : correct !== null
+          ? (correct ? "Correct direction" : "Incorrect direction")
+          : row?.official_result === "PENDING" ? "Awaiting official result"
+          : row?.official_result === "YES" || row?.official_result === "NO" ? "Official result recorded; direction not scorable"
+          : "No scorable official result";
+        const label = row?.missed ? "Missed: outside 5s grace" : direction ? (correct !== null ? "Scored" : "Forecast recorded")
+          : row ? "Checked; no forecast" : now < scheduled ? "Scheduled" : closed ? "Not recorded" : "No record yet";
+        return <li key={minute} className="min-w-0 rounded border p-2 text-sm">
           <strong>{minute} min</strong><p>{label}</p>
-          <p className="text-xs text-muted-foreground">Due {fmtCentralTimestamp(scheduled)}</p>
-          {row && Number.isFinite(loggedAt) && <p className="text-xs text-muted-foreground">{row.missed || !direction ? "Logged" : "Captured"} {fmtCentralTimestamp(loggedAt)}
-            {row.missed && loggedAt-scheduled>5000 ? ` (+${((loggedAt-scheduled)/1000).toFixed(1)}s)` : ""}</p>}
-          {!row?.missed && direction && <p>Call: {direction}{scored ? ` · Official: ${row!.official_direction}` : ""}</p>}
-          {row && !row.missed && !direction && row.skip_reason && <p className="text-xs">{row.skip_reason}</p>}
+          <p className="text-xs text-muted-foreground">Due <DeskTime ms={scheduled}/></p>
+          {row && <p className="text-xs text-muted-foreground">
+            {delay === null ? "Logged" : "Spot captured"} <DeskTime ms={loggedAt}/>
+            {row.missed && loggedAt-scheduled>GRACE ? ` (+${((loggedAt-scheduled)/1000).toFixed(1)}s to log the miss)` : ""}
+          </p>}
+          {delay !== null && <p className="text-xs">Capture delay: {(delay/1000).toFixed(3)}s · {delay <= GRACE && loggedAt < window.end ? "Within timing window" : "Outside timing window"}</p>}
+          {!row?.missed && direction && <p>Call: {direction}{correct !== null ? ` · Official: ${row!.official_direction}` : ""}</p>}
+          {settlement && <p className="text-xs">{settlement}</p>}
+          {row && !row.missed && !direction && <p className="text-xs">{publicPaperSkipLabel(row.skip_reason)}</p>}
         </li>;
       })}
     </ol>
   </section>;
 }
 
-export function CheckpointTimeline({asset,market,now,marketOnly}:{asset:"BTC"|"ETH"|"SOL"|"XRP"|"DOGE"|"GOLD"|"SILVER"|"OIL";market?:MarketView|undefined;now:number;marketOnly:boolean}) {
-  const q=useQuery({
+export function CheckpointTimeline({asset,market,now,marketOnly}:{asset:AssetId;market?:MarketView|undefined;now:number;marketOnly:boolean}) {
+  const q = useQuery({
     queryKey:["asset-checkpoints",asset],
     enabled:asset!=="GOLD"&&asset!=="SILVER"&&asset!=="OIL"&&!marketOnly,
     queryFn:()=>asset==="GOLD"||asset==="SILVER"||asset==="OIL"?Promise.resolve([]):getPublicAssetCheckpoints({data:asset}),
     refetchInterval:30_000,
   });
-  const {current,recent,relevant}=selectCheckpointWindows(asset,market,now,q.data??[]);
+  const {current,recent,relevant,source,ambiguous} = selectCheckpointWindows(asset,market,now,q.data??[]);
   return <section className="desk-card space-y-4" aria-label="Checkpoint progress">
     <h3 className="desk-label">{asset} · recorded checkpoints</h3>
     {marketOnly ? <p className="text-sm">Market data only. Horizon does not record model checkpoints for this asset.</p>
       : q.isPending ? <p role="status">Loading recorded checkpoints…</p>
-      : q.isError ? <p role="alert">Checkpoint history unavailable. <button type="button" className="underline" onClick={()=>void q.refetch()}>Retry history</button></p>
+      : q.isError ? <p role="alert">Checkpoint history unavailable. <button type="button" className="min-h-11 underline" disabled={q.isFetching} onClick={()=>void q.refetch()}>{q.isFetching ? "Retrying…" : "Retry history"}</button></p>
       : <>
-        {current ? <WindowMarks window={current} rows={relevant} now={now} closed={false}/>
-          : <p className="text-sm">No current contract verified or recorded yet.</p>}
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs text-muted-foreground">
+          <p>History last loaded <DeskTime ms={q.dataUpdatedAt}/>. This is not the capture time.</p>
+          <button type="button" className="min-h-11 underline" disabled={q.isFetching} onClick={()=>void q.refetch()}>{q.isFetching ? "Refreshing…" : "Refresh history"}</button>
+        </div>
+        {current ? <WindowMarks window={current} rows={relevant} now={now} closed={false} source={source}/>
+          : <p className="text-sm">{ambiguous ? "Stored records disagree about the current window. Waiting for verified contract metadata." : "No current contract verified or recorded yet."}</p>}
         {recent && <WindowMarks window={recent} rows={relevant} now={now} closed/>}
+        {!recent && <p className="text-sm">No closed window in the loaded history.</p>}
       </>}
-    <p className="text-xs text-muted-foreground">These records aren’t live recommendations. Missing records don’t count as missed checks. For simulated entries and official scores, <a className="underline" href="/desk/track-record">see Results</a>.</p>
+    {!marketOnly && <p className="text-xs text-muted-foreground">Shows the current window and latest recorded closed window from recent history. No record isn’t proof of a missed check. A capture or correct call is not a simulated entry.</p>}
+    <a className="inline-flex min-h-11 items-center text-sm underline" href={`/desk/track-record?asset=${encodeURIComponent(asset)}`}>See {asset} Results</a>
   </section>;
 }
