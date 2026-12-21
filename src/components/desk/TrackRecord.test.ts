@@ -243,3 +243,16 @@ describe("track-record summary", () => {
     expect(result.paper).toBe(0);
   });
 });
+
+it("counts automatic paper wins, losses and pending entries separately from forecast accuracy", () => {
+  const entry = { kind: "paper", minute: 11, signal: "ENTER YES", side: "YES", entry_price: .50, fees: .02 };
+  const result = summarize([
+    row(),
+    row({ ...entry, ticker: "WIN", net_pnl: .47 }),
+    row({ ...entry, ticker: "LOSS", net_pnl: -.53, official_result: "NO" }),
+    row({ ...entry, ticker: "PENDING", official_result: "PENDING", official_direction: null, settled_at: null }),
+    row({ ...entry, ticker: "ABSTAIN", signal: "NO SIGNAL", side: null, official_result: "PENDING" }),
+  ]);
+  expect(result).toMatchObject({ scored: 1, checkpointAccuracy: 1, trades: 2, tradeWins: 1, tradeLosses: 1, pendingPaper: 1 });
+  expect(result.paper).toBeCloseTo(-.06);
+});

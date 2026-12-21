@@ -104,3 +104,13 @@ describe("independent scheduler dispatch", () => {
     expect(request).toHaveBeenCalledTimes(1);
   });
 });
+
+it("paper mode targets the explicit paper path and refuses a full or spot receipt", async () => {
+  const request = vi.fn<typeof fetch>()
+    .mockResolvedValueOnce(Response.json({ status: "ok", scope: "spot" }))
+    .mockResolvedValueOnce(Response.json({ status: "ok", scope: "paper" }));
+  const paper = { ...env, COLLECTOR_MODE: "paper" };
+  await expect(dispatchScheduledWorker(paper, request)).rejects.toThrow("did not confirm completion");
+  await expect(dispatchScheduledWorker(paper, request)).resolves.toBeUndefined();
+  expect(request.mock.calls.map(call => call[0])).toEqual([workerUrl + "?mode=paper", workerUrl + "?mode=paper"]);
+});

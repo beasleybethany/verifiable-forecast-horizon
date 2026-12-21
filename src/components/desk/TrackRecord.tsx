@@ -2,9 +2,17 @@ import { useMemo, type ReactNode } from "react";
 import { captureDelayMs, recordPUp, trackRecordCsv, type PublicRecord } from "@/lib/desk/public-research";
 import { fmtEt } from "@/lib/desk/format";
 import { cn } from "@/lib/utils";
+import { PAPER_ENTRY_MINUTE } from "@/lib/desk/paper-schedule";
 import { MARKS } from "@/lib/desk/forecast";
 
 export type RecordRow = PublicRecord;
+
+function isAutomaticPaper(row: RecordRow) {
+  return row.kind === "paper" && row.minute === PAPER_ENTRY_MINUTE;
+}
+function isCheckpoint(row: RecordRow) {
+  return row.kind === "prediction" && MARKS.includes(row.minute as (typeof MARKS)[number]);
+}
 
 export function summarize(rows: RecordRow[], asOf = Date.now()) {
   // The accuracy denominator is unique, resolved prediction checkpoints—not paper rows,
@@ -60,19 +68,18 @@ export function summarize(rows: RecordRow[], asOf = Date.now()) {
   // signal and a complete position (side, entry price and fees). The settlement
   // writer only computes net_pnl for that complete position; mirror that contract
   // here so legacy or malformed rows cannot inflate the trade denominator.
-  const eligibleTradeRows = rows.filter((r) =>
-    r.kind === "prediction" &&
-    MARKS.includes(r.minute as (typeof MARKS)[number]) &&
+  const completeEntries = rows.filter(r =>
+    (isCheckpoint(r) || isAutomaticPaper(r)) &&
     !r.missed &&
     ((r.signal === "ENTER YES" && r.side === "YES") || (r.signal === "ENTER NO" && r.side === "NO")) &&
-    r.entry_price != null &&
-    Number.isFinite(r.entry_price) &&
-    r.fees != null &&
-    Number.isFinite(r.fees) &&
-    r.net_pnl != null &&
-    Number.isFinite(r.net_pnl) &&
-    (r.official_result === "YES" || r.official_result === "NO"),
+    r.entry_price != null && Number.isFinite(r.entry_price) &&
+    r.fees != null && Number.isFinite(r.fees)
   );
+  const pendingPaper = new Set(completeEntries.filter(r => r.official_result === "PENDING")
+    .map(r => `${windowKey(r)}:${r.minute}`)).size;
+  const eligibleTradeRows = completeEntries.filter(r =>
+    r.net_pnl != null && Number.isFinite(r.net_pnl) &&
+    (r.official_result === "YES" || r.official_result === "NO"));
   // Count one final settled paper position per contract/checkpoint. Retries or
   // duplicate captures must not inflate trade count, win rate, or aggregate PnL.
   const latestTrades = new Map<string, RecordRow>();
@@ -94,6 +101,7 @@ export function summarize(rows: RecordRow[], asOf = Date.now()) {
     paper,
     trades,
     tradeWins,
+    pendingPaper,
     tradeLosses: tradeRows.filter(r => r.net_pnl! < 0).length,
     tradeBreakEven: tradeRows.filter(r => r.net_pnl === 0).length,
     tradeWinRate: trades ? tradeWins / trades : null,
@@ -133,11 +141,9 @@ export function TrackRecord({ rows, asset, onlyAsset, onOnlyAsset, onClear, clea
   onClear: () => void;
   clearedAt: number | null;
 }) {
-  // Keep the visible log and CSV aligned with the canonical prediction-checkpoint schedule.
-  // Legacy minutes and non-prediction rows remain in storage but are not presented as current checkpoints.
+  // Include automatic practice decisions separately from canonical accuracy marks.
   const view = useMemo(() => rows.filter((r) =>
-    r.kind === "prediction" &&
-    MARKS.includes(r.minute as (typeof MARKS)[number]) &&
+    (isCheckpoint(r) || isAutomaticPaper(r)) &&
     (!onlyAsset || r.asset === asset) &&
     (!clearedAt || Date.parse(r.captured_at) >= clearedAt),
   ), [rows, onlyAsset, asset, clearedAt]);
@@ -166,7 +172,8 @@ export function TrackRecord({ rows, asset, onlyAsset, onOnlyAsset, onClear, clea
             </>}
           </div>
           <div className="rounded-lg border border-border bg-secondary/40 p-3">
-            <h4 className="font-semibold">Horizon’s paper trades</h4>
+            <h4 className="font-semibold">Automatic paper trades</h4>
+            <p className="mt-1 text-sm">{s.pendingPaper} waiting for an official result. No Kalshi orders are sent.</p>
             {s.trades === 0 ? <p className="mt-1 text-sm">No qualifying paper trades have been scored in this view. Win rate and profit or loss are unavailable.</p>
               : <dl className="desk-num mt-2 space-y-2 text-sm">
                 <div className="flex justify-between gap-2"><dt>Settled paper trades</dt><dd>{s.trades}</dd></div>
@@ -228,7 +235,7 @@ export function TrackRecord({ rows, asset, onlyAsset, onOnlyAsset, onClear, clea
                     <td>
                       <details>
                         <summary className="cursor-pointer whitespace-nowrap">
-                          {r.minute} min{r.missed && <span className="ml-1 text-wa">missed</span>}
+                          {r.minute} min{isAutomaticPaper(r) ? " · Paper check" : ""}{r.missed && <span className="ml-1 text-wa">missed</span>}
                         </summary>
                         <dl className="mt-1 whitespace-nowrap text-[11px] text-muted-foreground">
                           <dt>Scheduled</dt><dd>{r.scheduled_at}</dd>

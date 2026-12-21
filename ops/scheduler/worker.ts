@@ -28,9 +28,9 @@ export function resolveWorkerUrl(env: Env): string {
     throw new Error("Scheduler app origin invalid");
   }
   const mode = env.COLLECTOR_MODE?.trim() || "full";
-  if (mode !== "full" && mode !== "spot") throw new Error("Scheduler collector mode invalid");
+  if (mode !== "full" && mode !== "spot" && mode !== "paper") throw new Error("Scheduler collector mode invalid");
   const worker = new URL(WORKER_PATH, parsed);
-  if (mode === "spot") worker.searchParams.set("mode", "spot");
+  if (mode !== "full") worker.searchParams.set("mode", mode);
   return worker.toString();
 }
 
@@ -77,8 +77,9 @@ export async function dispatchScheduledWorker(env: Env, request: typeof fetch = 
   try {
     const body: unknown = await response.json();
     status = body && typeof body === "object" && "status" in body ? body.status : null;
-    if (env.COLLECTOR_MODE?.trim() === "spot" &&
-        (!body || typeof body !== "object" || !("scope" in body) || body.scope !== "spot")) {
+    const mode = env.COLLECTOR_MODE?.trim();
+    if ((mode === "spot" || mode === "paper") &&
+        (!body || typeof body !== "object" || !("scope" in body) || body.scope !== mode)) {
       status = null;
     }
   } catch {

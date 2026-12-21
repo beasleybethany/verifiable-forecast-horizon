@@ -19,7 +19,7 @@ const market: MarketView = {
 
 function mockAdmin(result: { data: { ticker: string; minute: number }[] | null; error: { message: string } | null }) {
   const eq = vi.fn().mockResolvedValue(result);
-  const inFilter = vi.fn().mockReturnValue({ eq });
+  const inFilter = vi.fn().mockReturnValue({ eq, in: eq });
   const select = vi.fn().mockReturnValue({ in: inFilter });
   const upsert = vi.fn();
   const from = vi.fn().mockReturnValue({ select, upsert });
@@ -95,4 +95,22 @@ describe("checkpoint quality persistence", () => {
     expect(next.written).toBe(0);
     expect(lookup.upsert).toHaveBeenCalledTimes(1);
   });
+});
+
+
+it("keeps a late automatic paper check separate and never invents an entry", async () => {
+  const now = start + 11 * 60000 + 6000;
+  const { admin, upsert } = mockAdmin({ data: [], error: null });
+  upsert.mockResolvedValue({ error: null });
+  const clock = vi.spyOn(Date, "now").mockReturnValue(now);
+  try {
+    await recordCheckpoints(admin, [{...market,ticker:"TEST-PAPER-MISSED"}], now, {}, undefined, true);
+    const rows = upsert.mock.calls[0]?.[0];
+    expect(rows.filter((r: { kind: string }) => r.kind === "paper")).toEqual([
+      expect.objectContaining({ minute: 11, missed: true, signal: "NO SIGNAL", model_validated: false }),
+    ]);
+    expect(rows.every((r: { entry_price?: number }) => r.entry_price == null)).toBe(true);
+  } finally {
+    clock.mockRestore();
+  }
 });
