@@ -3,7 +3,8 @@ import { getPublicAssetCheckpoints } from "@/lib/desk-data.functions";
 import { MARKS } from "@/lib/desk/forecast";
 import { fmtCentralTimestamp } from "@/lib/desk/format";
 import { captureGraceMs } from "@/lib/desk/paper-schedule";
-import { captureDelayMs, checkpointCorrect, publicPaperSkipLabel, type PublicRecord } from "@/lib/desk/public-research";
+import { captureDelayMs, publicPaperSkipLabel, type PublicRecord } from "@/lib/desk/public-research";
+import { checkpointForecast, checkpointScorecard } from "@/lib/desk/checkpoint-scorecard";
 import type { AssetId } from "@/lib/desk/assets";
 import type { MarketView } from "@/lib/desk/types";
 
@@ -64,8 +65,9 @@ function WindowMarks({window,rows,now,closed,source}:{window:Window;rows:PublicR
     <ol className="grid grid-cols-1 gap-2 min-[360px]:grid-cols-2 sm:grid-cols-4">
       {marks.map(({minute,scheduled,row}) => {
         const loggedAt = row ? Date.parse(row.captured_at) : NaN;
-        const direction = row?.direction === "UP" || row?.direction === "DOWN" ? row.direction : null;
-        const correct = row ? checkpointCorrect(row) : null;
+        const result = row ? checkpointForecast(row) : null;
+        const direction = result?.direction ?? null;
+        const correct = result?.correct ?? null;
         const delay = row ? captureDelayMs(row) : null;
         const settlement = !direction || row?.missed ? null : correct !== null
           ? (correct ? "Correct direction" : "Incorrect direction")
@@ -83,11 +85,31 @@ function WindowMarks({window,rows,now,closed,source}:{window:Window;rows:PublicR
           </p>}
           {delay !== null && <p className="text-xs">Capture delay: {(delay/1000).toFixed(3)}s · {delay <= GRACE && loggedAt < window.end ? "Within timing window" : "Outside timing window"}</p>}
           {!row?.missed && direction && <p>Call: {direction}{correct !== null ? ` · Official: ${row!.official_direction}` : ""}</p>}
-          {settlement && <p className="text-xs">{settlement}</p>}
+          {result?.yes != null && <p className="text-xs">Horizon estimate: YES {(result.yes*100).toFixed(1)}%</p>}
+          {result?.midpoint != null && <p className="text-xs">Recorded Kalshi midpoint: YES {(result.midpoint*100).toFixed(1)}% · {result.favorite ? `favored ${result.favorite}` : "no favorite"}</p>}
+          {settlement && <p className="text-xs">{settlement}{correct !== null ? ` · Kalshi settled ${row!.official_result}` : ""}</p>}
           {row && !row.missed && !direction && <p className="text-xs">{publicPaperSkipLabel(row.skip_reason)}</p>}
         </li>;
       })}
     </ol>
+  </section>;
+}
+
+function Scorecard({rows,now}:{rows:PublicRecord[];now:number}) {
+  const marks = checkpointScorecard(rows,now);
+  return <section aria-label="Checkpoint scorecard" className="space-y-2 border-t pt-3">
+    <h4 className="font-medium">Checkpoint scorecard</h4>
+    <p className="text-sm text-muted-foreground">Recent saved checks for this asset. Forecasts are research only. The grade uses Kalshi’s official outcome for the same contract, not an exchange’s spot price.</p>
+    <ul className="grid grid-cols-1 gap-2 min-[360px]:grid-cols-2 sm:grid-cols-4">
+      {marks.map(m => <li key={m.minute} className="min-w-0 rounded border p-2 text-sm">
+        <h5 className="font-semibold">Minute {m.minute}</h5>
+        <p>{m.graded ? `${m.correct} of ${m.graded} graded forecasts correct` : "No graded forecasts yet"}</p>
+        <p className="text-xs text-muted-foreground">{m.forecasts} forecasts · {m.ungraded} ungraded · {m.noForecast} no forecast · {m.missed} missed</p>
+        {m.pairs > 0 ? <p className="mt-2 text-xs">Same {m.pairs} {m.pairs===1?"contract":"contracts"}: Horizon {m.modelRight} correct · Kalshi favorite {m.marketRight} correct</p>
+          : <p className="mt-2 text-xs text-muted-foreground">No settled comparison with a Kalshi favorite yet.</p>}
+      </li>)}
+    </ul>
+    <p className="text-xs text-muted-foreground">The favorite comparison only uses on-time forecasts with usable prices saved in the same checkpoint and a verified settlement record. Tied prices aren’t favorites. These are limited counts, not a win rate or a validation result.</p>
   </section>;
 }
 
@@ -113,6 +135,7 @@ export function CheckpointTimeline({asset,market,now,marketOnly}:{asset:AssetId;
           : <p className="text-sm">{ambiguous ? "Stored records disagree about the current window. Waiting for verified contract metadata." : "No current contract verified or recorded yet."}</p>}
         {recent && <WindowMarks window={recent} rows={relevant} now={now} closed/>}
         {!recent && <p className="text-sm">No closed window in the loaded history.</p>}
+        <Scorecard rows={relevant} now={now}/>
       </>}
     {!marketOnly && <p className="text-xs text-muted-foreground">Shows the current window and latest recorded closed window from recent history. No record isn’t proof of a missed check. A capture or correct call is not a simulated entry.</p>}
     <a className="inline-flex min-h-11 items-center text-sm underline" href={`/desk/track-record?asset=${encodeURIComponent(asset)}`}>See {asset} Results</a>
