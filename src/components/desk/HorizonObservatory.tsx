@@ -1,49 +1,86 @@
+import type { FeedHealthInput } from "@/lib/desk/feed-health";
+import { classifyFeedHealth } from "@/lib/desk/feed-health";
 import type { ForecastResult } from "@/lib/desk/forecast";
+import { fmtEt, fmtUsd } from "@/lib/desk/format";
 import { displayProbability, probabilityLabel } from "@/lib/desk/observatory-display";
+import type { MarketView } from "@/lib/desk/types";
 
-export function HorizonObservatory({ asset, ticker, forecast, current, preview, blocker }: {
+const noSignalExplanation: Partial<Record<NonNullable<ForecastResult["gate"]>, string>> = {
+  validation: "This model hasn’t passed the required accuracy checks.",
+  window: "It’s outside Horizon’s allowed window for a signal.",
+  edge: "The estimated advantage is too small after costs.",
+  anomaly: "A data problem is blocking signals.",
+  drift: "The model’s recent behavior changed enough to pause signals.",
+  accuracy: "Recent results triggered an accuracy pause.",
+};
+
+type QuoteStatus = "Connecting" | "Unavailable" | "Cooling down" | "Stale" | "Rules unverified" | "Fresh";
+
+export function HorizonObservatory({ asset, decimals, market, now, spot, quoteStatus, hasQuotedPrice, forecast, current, preview, blocker }: {
   asset: string;
-  ticker: string | undefined;
+  decimals: number;
+  market: Pick<MarketView, "ticker" | "reference" | "windowEnd" | "mappingVerified" | "yesDirection" | "settlementIndex" | "status"> | undefined;
+  now: number;
+  spot?: FeedHealthInput;
+  quoteStatus: QuoteStatus;
+  hasQuotedPrice: boolean;
   forecast: ForecastResult;
   current: boolean;
   preview: boolean;
   blocker: string;
 }) {
-  const p = displayProbability(forecast.pYes, current);
-  const no = p === null ? null : 1 - p;
+  const verifiedContract = market?.mappingVerified === true && market.yesDirection !== null && (market.status === "active" || market.status === "open") &&
+    Number.isFinite(now) && Number.isFinite(new Date(market.windowEnd).getTime()) &&
+    market.windowEnd > now && quoteStatus === "Fresh";
+  const p = displayProbability(forecast.pYes, current && !preview && verifiedContract);
+  const qualified = p !== null && hasQuotedPrice && forecast.modelValidated &&
+    (forecast.signal === "ENTER YES" || forecast.signal === "ENTER NO");
+  const yes = forecast.signal === "ENTER YES";
+  const direction = market && (yes ? market.yesDirection : market.yesDirection === "UP" ? "DOWN" : "UP");
+  const heading = qualified ? `Paper signal: ${yes ? "YES" : "NO"} (${direction === "UP" ? "up" : "down"})` : "No signal";
+  const reason = p === null ? blocker : (!qualified && forecast.gate ? noSignalExplanation[forecast.gate] ?? forecast.reason : forecast.reason);
+  const spotHealth = classifyFeedHealth(spot);
+
   return (
-    <section className="horizon-hero" aria-labelledby="horizon-heading">
-      <div className="horizon-hero-copy">
-        <div className="horizon-eyebrow"><span className="horizon-orbit" aria-hidden="true" /> HORIZON / RESEARCH OBSERVATORY</div>
-        <h2 id="horizon-heading">See the evidence.<br />Understand the forecast.</h2>
-        <p>Explore settlement estimates, market context and the verified research record. Probability is not profitability.</p>
-        <div className="horizon-instrument">
-          <div><span>Selected market</span><strong>{asset}</strong></div>
-          <div><span>Contract</span><strong className="break-all">{ticker ?? "Unavailable"}</strong></div>
-        </div>
-        <div className="horizon-state">
-          <span className="horizon-state-dot" aria-hidden="true" />
-          <div><strong>{p === null ? "Estimate unavailable" : preview ? "Research preview" : forecast.modelValidated ? "Validated model status" : "Unvalidated research estimate"}</strong>
-          <p>{p === null ? blocker : "Read the decision and data-quality explanation below. No real orders."}</p></div>
-        </div>
+    <section className="desk-card forecast-summary" aria-label="Current forecast">
+      <div className="forecast-summary-top">
+        <p className="desk-label">{asset} forecast</p>
+        <span className="forecast-research-badge">Paper only</span>
       </div>
-      <div className="horizon-probability">
-        <div className="horizon-eyebrow">Estimated settlement probability</div>
-        <div className="horizon-dial">
-          <svg viewBox="0 0 240 240" role="img" aria-label={p === null ? "Probability unavailable" : `YES ${probabilityLabel(p)}, NO ${probabilityLabel(no)}. ${forecast.modelValidated ? "Model marked validated" : "Unvalidated research estimate"}.`}>
-            <circle cx="120" cy="120" r="101" fill="none" stroke="currentColor" strokeOpacity=".08" strokeDasharray="1 7" strokeWidth="8"/>
-            <circle cx="120" cy="120" r="84" fill="none" stroke="var(--horizon-no)" strokeOpacity={p === null ? ".15" : ".85"} strokeWidth="18"/>
-            {p !== null && <circle cx="120" cy="120" r="84" fill="none" stroke="var(--horizon-yes)" strokeWidth="18" pathLength="100" strokeDasharray={`${p * 100} ${100 - p * 100}`} transform="rotate(-90 120 120)" />}
-            <circle cx="120" cy="120" r="65" fill="none" stroke="currentColor" strokeOpacity=".08" />
-          </svg>
-          <div className="horizon-dial-text"><span>YES estimate</span><strong>{probabilityLabel(p)}</strong><small>{p === null ? "Unavailable" : forecast.modelValidated ? "Model estimate" : "Not validated"}</small></div>
-        </div>
-        <div className="horizon-probability-key">
-          <div><span className="horizon-legend horizon-yes" /> YES <strong>{probabilityLabel(p)}</strong></div>
-          <div><span className="horizon-legend horizon-no" /> NO <strong>{probabilityLabel(no)}</strong></div>
-        </div>
-        <p>{p === null ? "No estimate is not the same as 50/50." : "An estimate is not a signal. Horizon checks the odds, fees, and timing separately."}</p>
+      <div className="forecast-summary-decision" data-qualified={qualified ? "true" : "false"}>
+        <h2>{heading}</h2>
+        <p>{reason}</p>
       </div>
+      <dl className="forecast-summary-grid" aria-label="Current contract">
+        <div><dt>Target price</dt><dd>{verifiedContract && market.reference !== null && Number.isFinite(market.reference) ? fmtUsd(market.reference, decimals) : "Unavailable"}</dd></div>
+        <div><dt>Closes (Central)</dt><dd>{verifiedContract ? fmtEt(market.windowEnd) : "Unavailable"}</dd></div>
+      </dl>
+      <div className="forecast-summary-estimate">
+        <h3>Model estimate</h3>
+        {p === null ? <p>Unavailable. That does not mean 50/50.</p> :
+          <>
+            <dl className="forecast-summary-grid" aria-label="Estimated outcome probabilities">
+              <div><dt>YES</dt><dd>{probabilityLabel(p)}</dd></div>
+              <div><dt>NO</dt><dd>{probabilityLabel(1 - p)}</dd></div>
+            </dl>
+            <p>{forecast.modelValidated ? "An estimate is not a signal." : "Unvalidated estimate. Not a signal."}</p>
+          </>}
+      </div>
+      <dl className="forecast-summary-health" aria-label="Data and model status">
+        <div><dt>Kalshi contract quote</dt><dd>{quoteStatus === "Fresh" && !hasQuotedPrice ? "No price offered" : quoteStatus}</dd></div>
+        <div><dt>Exchange price feeds</dt><dd>{spotHealth.label}</dd></div>
+        <div><dt>Model validation</dt><dd>{forecast.modelValidated ? "Validated" : "Not validated"}</dd></div>
+      </dl>
+      <details className="forecast-summary-evidence">
+        <summary>Evidence and contract details</summary>
+        <dl className="forecast-summary-health">
+          <div><dt>Contract</dt><dd className="break-all">{verifiedContract ? market.ticker : "Unavailable"}</dd></div>
+          <div><dt>Settlement index</dt><dd>{verifiedContract ? market.settlementIndex : "Unavailable"}</dd></div>
+          <div><dt>Model version</dt><dd>{forecast.modelVersion}</dd></div>
+        </dl>
+        {p !== null && reason !== forecast.reason && <p>Decision detail: {forecast.reason}</p>}
+        <p>Exchange prices are separate from Kalshi quotes and the official settlement index.</p>
+      </details>
     </section>
   );
 }
