@@ -178,9 +178,29 @@ it("shows an on-time call as research and never promotes a late capture as a liv
     scheduled_at:new Date(open+360_000).toISOString(),captured_at:new Date(open+366_000).toISOString()}),
  ]);
  view();
- const strip=await screen.findByLabelText("Live checkpoint research signals");
- expect(within(strip).getByText("Up · research")).toBeVisible();
+ const strip=await screen.findByLabelText("Saved forecasts for the current window");
+ expect(within(strip).getByText("Forecast: Up")).toBeVisible();
  expect(within(strip).getByText("Model YES 60.0%")).toBeVisible();
- expect(within(strip).queryByText("Down · research")).not.toBeInTheDocument();
- expect(within(strip).getByText("Capture was late")).toBeVisible();
+ expect(within(strip).queryByText("Forecast: Down")).not.toBeInTheDocument();
+ expect(within(strip).getByText("Late capture")).toBeVisible();
+});
+
+it("separates an on-time forecast from a missing estimate, an explicit miss, and a paper trade", async () => {
+ const open=end-900_000;
+ vi.mocked(getPublicAssetCheckpoints).mockResolvedValue([
+  row("CURRENT",end,{missed:false,direction:"DOWN",spot:100,probability:.35,captured_at:new Date(open+180_800).toISOString()}),
+  row("CURRENT",end,{minute:6,missed:false,scheduled_at:new Date(open+360_000).toISOString(),
+    captured_at:new Date(open+361_000).toISOString(),skip_reason:"Spot feed stale or incomplete"}),
+  row("CURRENT",end,{minute:9,scheduled_at:new Date(open+540_000).toISOString(),captured_at:new Date(open+573_000).toISOString()}),
+ ]);
+ const client=new QueryClient({defaultOptions:{queries:{retry:false}}});
+ render(<QueryClientProvider client={client}><CheckpointTimeline asset="BTC" market={currentMarket} now={open+750_000} marketOnly={false}/></QueryClientProvider>);
+ const strip=await screen.findByRole("region",{name:"Saved forecasts for the current window"});
+ expect(within(strip).getByText("Forecast: Down")).toBeVisible();
+ expect(within(strip).getByText("No forecast")).toBeVisible();
+ expect(within(strip).getByText("Checkpoint missed")).toBeVisible();
+ expect(within(strip).getByText("No saved check")).toBeVisible();
+ expect(within(strip).queryByText("No signal")).not.toBeInTheDocument();
+ expect(within(strip).getByText("Paper trading is checked separately.")).toBeVisible();
+ expect(within(strip).getByRole("link",{name:"See paper trade results"})).toHaveAttribute("href","/desk/track-record?asset=BTC");
 });

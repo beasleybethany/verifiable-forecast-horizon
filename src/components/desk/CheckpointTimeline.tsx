@@ -65,9 +65,9 @@ function WindowMarks({asset,window,rows,now,closed,source,historical=false}:{ass
     <p className="text-xs break-all">{window.ticker} · {closed ? "Closed" : "Closes"} <DeskTime ms={window.end}/></p>
     {source && <p className="text-xs text-muted-foreground">Window source: {source}. This does not establish a fresh quote.</p>}
     <p className="text-xs text-muted-foreground">{marks.filter(mark => mark.row).length} of {MARKS.length} checkpoints have a record for this window.</p>
-    {!closed && <div className="grid gap-2 rounded-lg border border-border p-2" role="region" aria-label="Live checkpoint research signals">
-      <div><h5 className="font-semibold">Live checkpoint calls</h5>
-        <p className="text-xs text-muted-foreground">Paper research only. Updates from saved checks about every 30 seconds.</p></div>
+    {!closed && <div className="grid gap-2 rounded-lg border border-border p-2" role="region" aria-label="Saved forecasts for the current window">
+      <div><h5 className="font-semibold">Checkpoint forecasts</h5>
+        <p className="text-xs text-muted-foreground">Saved research estimates, refreshed about every 30 seconds.</p></div>
       <ol className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         {marks.map(({minute, scheduled, row}) => {
           const delay = row ? captureDelayMs(row) : null;
@@ -75,20 +75,26 @@ function WindowMarks({asset,window,rows,now,closed,source,historical=false}:{ass
           const forecast = row ? checkpointForecast(row) : null;
           const call = delay !== null && delay <= GRACE && t < window.end && forecast?.yes != null
             ? forecast?.direction : null;
-          const status = call === "UP" ? "Up · research" : call === "DOWN" ? "Down · research"
-            : now < scheduled ? "Upcoming" : row?.missed ? "Recorded miss"
-            : row ? "No signal" : now - scheduled <= GRACE ? "Waiting for capture" : "No saved check";
+          const late = delay !== null && (delay > GRACE || t >= window.end);
+          const status = call === "UP" ? "Forecast: Up" : call === "DOWN" ? "Forecast: Down"
+            : now < scheduled ? "Upcoming" : row?.missed ? "Checkpoint missed"
+            : late ? "Late capture" : row ? "No forecast"
+            : now - scheduled <= GRACE ? "Waiting for capture" : "No saved check";
           const blockReason = row ? publicPaperSkipLabel(row.skip_reason) : null;
           return <li key={minute} className="min-w-0 rounded border border-border bg-secondary/30 p-2">
             <p className="desk-num text-xs">{minute} min</p>
             <p className="text-sm font-semibold">{status}</p>
             <p className="text-xs text-muted-foreground">{call && forecast?.yes != null
               ? `Model YES ${(forecast.yes * 100).toFixed(1)}%`
-              : row && !row.missed ? (delay !== null && delay > GRACE ? "Capture was late" : blockReason === "No specific reason recorded." ? "Reason unavailable" : blockReason)
+              : row && !row.missed ? (late ? "Too late to use for this checkpoint." : blockReason === "No specific reason recorded." ? "Reason unavailable" : blockReason)
               : <DeskTime ms={scheduled} />}</p>
           </li>;
         })}
       </ol>
+      <div className="border-t border-border pt-2 text-xs">
+        <p><strong>Paper trading is checked separately.</strong> A forecast here does not mean a simulated trade qualified.</p>
+        <a className="inline-flex min-h-11 items-center underline" href={`/desk/track-record?asset=${encodeURIComponent(asset)}`}>See paper trade results</a>
+      </div>
     </div>}
     <ol className="grid grid-cols-1 gap-2 min-[360px]:grid-cols-2 sm:grid-cols-4">
       {marks.map(({minute,scheduled,row}) => {
