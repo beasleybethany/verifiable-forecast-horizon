@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { hasFreshMarketQuote } from "@/lib/desk/forecast";
-import { capturePracticeTrade, practiceCost, practiceOutcome, parsePracticeTrades, type PracticeSide, type PracticeTrade } from "@/lib/desk/practice-trades";
+import { capturePracticeTrade, practiceCost, practiceOutcome, parsePracticeTrades, mergePracticeBackup, serializePracticeBackup, PRACTICE_BACKUP_BYTES, PRACTICE_LOG_LIMIT, type PracticeSide, type PracticeTrade } from "@/lib/desk/practice-trades";
 import type { MarketView } from "@/lib/desk/types";
 import type { PublicRecord } from "@/lib/desk/public-research";
 
@@ -14,6 +14,35 @@ export function PracticeTrades({ market, now, enabled, feeVerified, records, rec
   const [trades, setTrades] = useState<PracticeTrade[]>([]);
   const [storage, setStorage] = useState<"loading" | "ready" | "unavailable">("loading");
   const [message, setMessage] = useState("");
+  const [backupMessage, setBackupMessage] = useState("");
+  const [importing, setImporting] = useState(false);
+  function saveBackup() {
+    try {
+      const current = parsePracticeTrades(localStorage.getItem(STORAGE));
+      if (!current.length) { setBackupMessage("There are no practice entries to back up."); return; }
+      const url = URL.createObjectURL(new Blob([serializePracticeBackup(current)], { type: "application/json" }));
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "horizon-practice-backup.json";
+      document.body.append(link);
+      try { link.click(); } finally { link.remove(); setTimeout(() => URL.revokeObjectURL(url), 60_000); }
+      setBackupMessage("Check your downloads for the practice backup.");
+    } catch { setBackupMessage("Couldn’t create the backup."); }
+  }
+  async function importBackup(file: File | undefined) {
+    if (!file || importing) return;
+    setImporting(true);
+    try {
+      if (file.size > PRACTICE_BACKUP_BYTES) { setBackupMessage("This file is too large for a practice backup. Nothing was changed."); return; }
+      const raw = await file.text();
+      const result = mergePracticeBackup(raw, localStorage.getItem(STORAGE));
+      if ("error" in result) { setBackupMessage(result.error); return; }
+      if (result.added) localStorage.setItem(STORAGE, JSON.stringify(result.entries));
+      setTrades(result.entries);
+      setBackupMessage(`Added ${result.added} · Skipped ${result.skipped} matching contracts. Existing entries kept.`);
+    } catch { setBackupMessage("Couldn’t import the backup. Nothing was changed."); }
+    finally { setImporting(false); }
+  }
   useEffect(() => {
     try { setTrades(parsePracticeTrades(localStorage.getItem(STORAGE))); setStorage("ready"); }
     catch { setStorage("unavailable"); }
@@ -21,7 +50,7 @@ export function PracticeTrades({ market, now, enabled, feeVerified, records, rec
   const yes = enabled ? capturePracticeTrade(market, "YES", now, feeVerified) : null;
   const no = enabled ? capturePracticeTrade(market, "NO", now, feeVerified) : null;
   const already = trades.some(t => t.ticker === market?.ticker);
-  const logFull = trades.length >= 50;
+  const logFull = trades.length >= PRACTICE_LOG_LIMIT;
   const pauseReason = blockedReason ?? (!market ? "No current Kalshi contract quote for this asset."
     : !market.mappingVerified || !market.rulesSha256 ? "Horizon hasn’t verified this contract’s YES and NO rules."
     : !["active", "open"].includes(market.status) || !(market.windowStart <= now && now < market.windowEnd) ? "This contract is not open. Wait for the next one."
@@ -36,7 +65,7 @@ export function PracticeTrades({ market, now, enabled, feeVerified, records, rec
     try {
       const current = parsePracticeTrades(localStorage.getItem(STORAGE));
       if (current.some(row => row.ticker === t.ticker)) { setTrades(current); setMessage("A practice trade is already saved for this contract."); return; }
-      if (current.length >= 50) { setMessage("This browser’s practice log is full. Existing entries were kept."); return; }
+      if (current.length >= PRACTICE_LOG_LIMIT) { setMessage("This browser’s practice log is full. Existing entries were kept."); return; }
       const next = [t, ...current];
       localStorage.setItem(STORAGE, JSON.stringify(next));
       setTrades(next);
@@ -67,6 +96,18 @@ export function PracticeTrades({ market, now, enabled, feeVerified, records, rec
     </div>
     {storage === "ready" && <section aria-label="Saved practice entries" className="space-y-2">
       <h4 className="font-semibold">Saved in this browser</h4>
+      <details className="rounded-md border border-border px-3 text-sm">
+        <summary className="min-h-11 cursor-pointer py-3 font-medium">Back up or move your practice log</summary>
+        <p className="text-muted-foreground">Safari and the Home Screen app may have separate logs. Save a file here, then open it from the other copy of Horizon. Horizon doesn’t upload the file or replace existing entries. Imported entries aren’t verified live captures.</p>
+        <div className="my-2 flex flex-wrap gap-2">
+          <button type="button" className="min-h-11 rounded-md border border-border px-3 disabled:opacity-50" disabled={!trades.length} onClick={saveBackup}>Download backup</button>
+          <label className="relative inline-flex min-h-11 items-center rounded-md border border-border px-3 focus-within:outline focus-within:outline-2">
+            {importing ? "Reading backup…" : "Import backup"}
+            <input type="file" aria-label="Import practice backup" disabled={importing} accept=".json,application/json" className="absolute inset-0 w-full cursor-pointer opacity-0" onChange={event => { const file = event.currentTarget.files?.[0]; event.currentTarget.value = ""; void importBackup(file); }} />
+          </label>
+        </div>
+        <p role="status" className="mb-2">{backupMessage}</p>
+      </details>
       {entries.length === 0 ? <p className="text-sm text-muted-foreground">No practice trades saved.</p> : <>
         {recordsStatus === "success"
           ? <p className="text-sm">{scored} scored · {awaiting} waiting for an official result</p>
@@ -79,7 +120,7 @@ export function PracticeTrades({ market, now, enabled, feeVerified, records, rec
               : recordsStatus === "pending" ? "Checking official result…"
               : "Waiting for a matching official result";
             return <li key={t.ticker} className="rounded-md border border-border p-3 text-sm">
-              <p className="font-medium">{t.asset} · Practice {t.side}</p>
+              <p className="font-medium">{t.asset} · Practice {t.side}{t.imported ? " · Imported" : ""}</p>
               <p>{label}</p>
               <details className="mt-2 text-xs text-muted-foreground">
                 <summary className="cursor-pointer py-2">Entry details</summary>

@@ -5,7 +5,7 @@ import type { MarketView } from "./types";
 export type PracticeSide = "YES" | "NO";
 export type PracticeTrade = {
   ticker: string; asset: string; rules: string; start: number; end: number;
-  captured: number; side: PracticeSide; price: number; fee: number; allowance: number;
+  captured: number; side: PracticeSide; price: number; fee: number; allowance: number; imported?: true;
 };
 
 export function capturePracticeTrade(market: MarketView | undefined, side: PracticeSide, now: number, feeVerified: boolean): PracticeTrade | null {
@@ -35,19 +35,64 @@ export function practiceOutcome(trade: PracticeTrade, records: readonly PublicRe
 
 export function practiceCost(t: PracticeTrade): number { return t.price + t.fee + t.allowance; }
 
+export const PRACTICE_LOG_LIMIT = 50;
+export const PRACTICE_BACKUP_BYTES = 128 * 1024;
+
+function validatedEntry(v: unknown): PracticeTrade | null {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return null;
+  const { ticker, asset, rules, start, end, captured, side, price, fee, allowance, imported } = v as PracticeTrade;
+  if (![ticker, asset, rules].every(s => typeof s === "string" && s.trim().length > 0 && s.length < 200) ||
+      (side !== "YES" && side !== "NO") ||
+      ![start, end, captured].every(t => Number.isSafeInteger(t) && t >= 0 && t <= 8.64e15) ||
+      ![price, fee, allowance].every(Number.isSafeInteger) ||
+      !(start <= captured && captured < end) ||
+      price <= 0 || fee < 0 || allowance < 0 || price + fee + allowance > 100) return null;
+  return { ticker, asset, rules, start, end, captured, side, price, fee, allowance, ...(imported === true ? { imported: true } : {}) };
+}
+
 export function parsePracticeTrades(raw: string | null): PracticeTrade[] {
   if (!raw) return [];
   try {
     const entries: unknown = JSON.parse(raw);
-    if (!Array.isArray(entries)) return [];
-    return entries.slice(0, 50).filter((v): v is PracticeTrade => {
-      if (!v || typeof v !== "object") return false;
-      const t = v as PracticeTrade;
-      return [t.ticker, t.asset, t.rules].every(s => typeof s === "string" && s.length > 0 && s.length < 200) &&
-        (t.side === "YES" || t.side === "NO") &&
-        [t.start, t.end, t.captured, t.price, t.fee, t.allowance].every(Number.isSafeInteger) &&
-        t.start <= t.captured && t.captured < t.end &&
-        t.price > 0 && t.fee >= 0 && t.allowance >= 0 && practiceCost(t) <= 100;
-    });
+    return Array.isArray(entries) ? entries.slice(0, PRACTICE_LOG_LIMIT).map(validatedEntry).filter(t => t !== null) : [];
   } catch { return []; }
+}
+
+export function serializePracticeBackup(entries: readonly PracticeTrade[]): string {
+  return JSON.stringify({ format: "horizon-practice-backup", version: 1, entries }, null, 2);
+}
+
+export function mergePracticeBackup(raw: string, currentRaw: string | null):
+  { entries: PracticeTrade[]; added: number; skipped: number } | { error: string } {
+  const invalid = { error: "This file isn’t a supported Horizon practice backup. Nothing was changed." };
+  if (raw.length > PRACTICE_BACKUP_BYTES) return invalid;
+  let parsed: unknown;
+  try { parsed = JSON.parse(raw); } catch { return invalid; }
+  if (!parsed || typeof parsed !== "object") return invalid;
+  const { format, version, entries } = parsed as Record<string, unknown>;
+  if (format !== "horizon-practice-backup" || version !== 1 || !Array.isArray(entries) ||
+      entries.length > PRACTICE_LOG_LIMIT) return invalid;
+  const incoming = entries.map(validatedEntry);
+  if (incoming.some(t => t === null)) return invalid;
+
+  // Fail closed if the current store can't be safely round-tripped.
+  const existing = parsePracticeTrades(currentRaw);
+  if (currentRaw !== null) {
+    try {
+      const stored: unknown = JSON.parse(currentRaw);
+      if (!Array.isArray(stored) || stored.length !== existing.length ||
+          new Set(existing.map(t => t.ticker)).size !== existing.length) throw new Error();
+    } catch { return { error: "The current log couldn’t be read safely. Nothing was changed." }; }
+  }
+  const merged = [...existing];
+  const seen = new Set(existing.map(t => t.ticker));
+  let skipped = 0;
+  for (const row of incoming) {
+    if (!row) continue;
+    if (seen.has(row.ticker)) { skipped++; continue; }
+    merged.push({ ...row, imported: true });
+    seen.add(row.ticker);
+  }
+  if (merged.length > PRACTICE_LOG_LIMIT) return { error: "This backup would exceed the 50-entry limit. Nothing was changed." };
+  return { entries: merged, added: merged.length - existing.length, skipped };
 }
