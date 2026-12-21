@@ -326,3 +326,24 @@ it("opens older records instead of silently cutting the log off at 200", () => {
   expect(screen.getByTitle("BTC-204")).toBeTruthy();
   expect(screen.queryByRole("button", { name: /older records/ })).toBeNull();
 });
+
+it("groups public skip reasons for unique automatic checks without counting missed records", () => {
+  const base = {kind:"paper",minute:11,direction:null} as const;
+  const missing = "Fresh market or exchange data was missing.";
+  const validation = "Model validation or its checks were unavailable.";
+  const rows = [
+    row({...base,ticker:"A",skip_reason:missing}),
+    row({...base,ticker:"A",skip_reason:validation,captured_at:"2026-11-26T12:11:01.000Z"}),
+    row({...base,ticker:"B",skip_reason:validation}),
+    row({...base,ticker:"C",skip_reason:missing}),
+    row({...base,ticker:"D",skip_reason:"provider diagnostic that must not be displayed"}),
+    row({...base,ticker:"E",skip_reason:missing,missed:true}),
+    row({kind:"prediction",skip_reason:missing}),
+  ];
+  expect(summarize(rows)).toMatchObject({paperChecks:5,paperSkipped:4,paperMissed:1,paperSkipReasons:[
+    {reason:validation,count:2},{reason:missing,count:1},{reason:"No specific reason recorded.",count:1},
+  ]});
+  const html = renderToStaticMarkup(createElement(TrackRecord,{rows,asset:null,onClear:()=>{},clearedAt:null}));
+  expect(html).toContain("Why Horizon skipped entries");
+  expect(html).not.toContain("provider diagnostic that must not be displayed");
+});

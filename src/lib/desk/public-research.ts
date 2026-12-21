@@ -20,6 +20,12 @@ export function paperSkipReason(gate: string | null): string | undefined {
   return gate && Object.hasOwn(SKIP_LABELS, gate) ? SKIP_LABELS[gate as keyof typeof SKIP_LABELS] : undefined;
 }
 
+/** Only group approved public labels, never an internal or historical raw reason. */
+export function publicPaperSkipLabel(reason: string | undefined): string {
+  return Object.values<string>(SKIP_LABELS).some(label => label === reason) && reason
+    ? reason : "No specific reason recorded.";
+}
+
 // Keep the displayed/exported fields, but never send provider input payloads,
 // internal model features, or arbitrary extra fields to the browser.
 export function projectRecord(row: Omit<SelectedRecord, "gate"> & { gate?: string | null }): PublicRecord {

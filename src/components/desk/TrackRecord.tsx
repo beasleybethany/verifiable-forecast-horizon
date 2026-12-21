@@ -1,5 +1,5 @@
 import { useMemo, useState, type ReactNode } from "react";
-import { captureDelayMs, checkpointCorrect, hasRecordedPosition, recordedPaperPnl, recordPUp, trackRecordCsv, type PublicRecord } from "@/lib/desk/public-research";
+import { captureDelayMs, checkpointCorrect, hasRecordedPosition, publicPaperSkipLabel, recordedPaperPnl, recordPUp, trackRecordCsv, type PublicRecord } from "@/lib/desk/public-research";
 import { fmtEt } from "@/lib/desk/format";
 import { cn } from "@/lib/utils";
 import { PAPER_ENTRY_MINUTE } from "@/lib/desk/paper-schedule";
@@ -94,7 +94,14 @@ export function summarize(rows: RecordRow[], asOf = Date.now()) {
     if (!previous || Date.parse(r.captured_at) > Date.parse(previous.captured_at)) paperChecks.set(key, r);
   }
   const paperMissed = [...paperChecks.values()].filter(r => r.missed).length;
-  const paperSkipped = [...paperChecks.values()].filter(r => !r.missed && !hasRecordedPosition(r)).length;
+  const skips = [...paperChecks.values()].filter(r => !r.missed && !hasRecordedPosition(r));
+  const skipCounts = new Map<string, number>();
+  for (const row of skips) {
+    const reason = publicPaperSkipLabel(row.skip_reason);
+    skipCounts.set(reason, (skipCounts.get(reason) ?? 0) + 1);
+  }
+  const paperSkipReasons = [...skipCounts].map(([reason, count]) => ({reason, count}))
+    .sort((a,b) => b.count - a.count || a.reason.localeCompare(b.reason));
   const eligibleTradeRows = completeEntries.filter(r => recordedPaperPnl(r) !== null);
   // Count one final settled paper position per contract/checkpoint. Retries or
   // duplicate captures must not inflate trade count, win rate, or aggregate PnL.
@@ -122,7 +129,8 @@ export function summarize(rows: RecordRow[], asOf = Date.now()) {
     pendingPaper,
     paperChecks: paperChecks.size,
     paperMissed,
-    paperSkipped,
+    paperSkipped: skips.length,
+    paperSkipReasons,
     tradeLosses: tradeRows.filter(r => r.net_pnl! < 0).length,
     tradeBreakEven: tradeRows.filter(r => r.net_pnl === 0).length,
     tradeWinRate: trades ? tradeWins / trades : null,
@@ -212,6 +220,13 @@ export function TrackRecord({ rows, asset, onClear, onRestore, clearedAt }: {
             <h4 className="font-semibold">Horizon model paper results</h4>
             <p className="mt-1 text-sm">{latestPaperTime ? `Latest recorded check: ${latestPaperTime}` : "No paper check recorded in this view."}</p>
             {s.paperChecks > 0 && <p className="mt-1 text-sm">{s.paperChecks} automatic checks · {s.paperSkipped} without entry · {s.paperMissed} missed.</p>}
+            {s.paperSkipReasons.length > 0 && <details className="mt-1">
+              <summary className="min-h-11 cursor-pointer py-2 text-sm">Why Horizon skipped entries</summary>
+              <p className="text-xs text-muted-foreground">One recorded reason per check in this view. Missed checks, losses and the market-favorite benchmark are separate.</p>
+              <dl className="mt-2 space-y-1 text-sm">{s.paperSkipReasons.map(({reason,count}) =>
+                <div key={reason} className="flex justify-between gap-2"><dt>{reason}</dt><dd className="desk-num">{count}</dd></div>
+              )}</dl>
+            </details>}
             <p className="mt-1 text-sm">{s.pendingPaper} waiting for an official result. No Kalshi orders are sent.</p>
             {s.trades === 0 ? <p className="mt-1 text-sm">No qualifying paper trades have been scored in this view. Win rate and profit or loss are unavailable.</p>
               : <dl className="desk-num mt-2 space-y-2 text-sm">
@@ -286,7 +301,7 @@ export function TrackRecord({ rows, asset, onClear, onRestore, clearedAt }: {
                     <td role="cell"><span aria-hidden="true" className="desk-responsive-label">Asset</span><div className="desk-responsive-value">{r.asset}</div></td>
                     <td role="cell"><span aria-hidden="true" className="desk-responsive-label">Direction bias</span><div className="desk-responsive-value">{r.direction ? <span className={r.direction === "UP" ? "text-up" : "text-dn"}>{r.direction}</span> : "—"}</div></td>
                     <td role="cell"><span aria-hidden="true" className="desk-responsive-label">Decision</span><div className="desk-responsive-value"><span className={r.signal.startsWith("ENTER") ? "text-up" : r.signal === "NO EDGE" ? "text-wa" : "text-muted-foreground"}>{rowDecision(r)}</span>
-                      {!r.missed && (!r.side || !r.signal.startsWith("ENTER")) && r.skip_reason && <p className="text-xs text-muted-foreground">{r.skip_reason}</p>}
+                      {!r.missed && (!r.side || !r.signal.startsWith("ENTER")) && r.skip_reason && <p className="text-xs text-muted-foreground">{publicPaperSkipLabel(r.skip_reason)}</p>}
                       {hasRecordedPosition(r) && <p className="text-xs text-muted-foreground">Simulated {r.side}</p>}
                     </div></td>
                     <td role="cell"><span aria-hidden="true" className="desk-responsive-label">P(up)</span><div className="desk-responsive-value">{p == null ? "—" : `${(p * 100).toFixed(1)}%`}</div></td>
