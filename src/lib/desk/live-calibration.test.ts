@@ -13,3 +13,33 @@ describe("observed calibration",()=>{
     expect(x.n).toBe(1);
   });
 });
+
+describe("same-checkpoint market comparison", () => {
+  it("scores the forecast and market on identical quote-matched records only", () => {
+    const x=liveCalibration([
+      {...row,yes_ask:.6,no_ask:.5},
+      {...row,ticker:"B",probability:.2,official_result:"NO",yes_ask:.45,no_ask:.60},
+      {...row,ticker:"HUGE-ERROR-WITHOUT-QUOTE",probability:1,official_result:"NO"},
+      {...row,ticker:"CROSSED",yes_ask:.4,no_ask:.5},
+      {...row,ticker:"OTHER-MARK",minute:11,yes_ask:.5,no_ask:.5},
+      {...row,ticker:"DUPLICATE",yes_ask:.5,no_ask:.5},
+      {...row,ticker:"DUPLICATE",yes_ask:.6,no_ask:.5},
+    ],"BTC");
+    expect(x.n).toBe(4);
+    expect(x.paired).toMatchObject({n:2,missing:2});
+    expect(x.paired.forecastBrier).toBeCloseTo(.04);
+    expect(x.paired.marketBrier).toBeCloseTo((.45**2+.425**2)/2);
+    expect(x.paired.forecastBrier).not.toBeCloseTo(x.brier!);
+  });
+
+  it("does not replace missing, one-sided, nonfinite, or out-of-range quotes with 50/50", () => {
+    const x=liveCalibration([
+      {...row,yes_ask:.5},
+      {...row,ticker:"BAD",yes_ask:NaN,no_ask:.5},
+      {...row,ticker:"ZERO",yes_ask:1,no_ask:0},
+      {...row,ticker:"OTHER-ASSET",asset:"ETH",yes_ask:.5,no_ask:.5},
+      {...row,ticker:"LATE",captured_at:iso(start+726000),yes_ask:.5,no_ask:.5},
+    ],"BTC");
+    expect(x.paired).toEqual({n:0,missing:3,forecastBrier:null,marketBrier:null});
+  });
+});
