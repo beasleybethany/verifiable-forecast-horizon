@@ -179,7 +179,7 @@ export function ResearchDesk({ section }: { section: Exclude<Workspace, "methodo
   const title = WORKSPACES.find(item => item.id === section)!;
   const quoteFresh = market != null && hasFreshMarketQuote(market.fetchedAt, now);
   const current = stream.status === "healthy" && market != null && market.mappingVerified && quoteFresh && f.quality !== "LOW" && !preview && manualYes === null;
-  const quoteCooldown = stream.state && (stream.state.marketCooldownMs ?? 0) > 0;
+  const quoteCooldown = (stream.state?.marketCooldownMs ?? 0) > 0;
   const blocker = quoteCooldown ? "Kalshi is limiting quote requests. Horizon will retry after the cooldown." : estimateBlocker({ preview: preview || manualYes !== null, stream: stream.status,
     hasMarket: market != null, mappingVerified: market?.mappingVerified === true, quoteFresh, current, reason: f.reason });
   const quoteStatus: QuoteStatus = quoteCooldown ? "Cooling down" : stream.status === "connecting" ? "Connecting"
@@ -196,15 +196,17 @@ export function ResearchDesk({ section }: { section: Exclude<Workspace, "methodo
   const forecastSummary = <CurrentDecision asset={cfg.label} decimals={cfg.decimals} market={market} now={now}
     quoteStatus={quoteStatus} hasQuote={hasQuote} marketOnly={cfg.kind === "commodity"} evidence={dataStatus} forecast={f}
     preview={preview || manualYes !== null} live={current && !quoteCooldown} blocker={blocker} />;
-  const verifiedTarget = currentContract(market, now, quoteStatus) && market.reference != null &&
-    Number.isFinite(market.reference) && market.reference > 0 ? market.reference : null;
+  const verifiedMarket = currentContract(market, now, quoteStatus) ? market : undefined;
+  const currentEstimate = Boolean(verifiedMarket && current && !quoteCooldown);
+  const verifiedTarget = verifiedMarket && verifiedMarket.reference != null &&
+    Number.isFinite(verifiedMarket.reference) && verifiedMarket.reference > 0 ? verifiedMarket.reference : null;
   const exchangeChart = <CandleChart candles={chartCandles} reference={verifiedTarget} decimals={cfg.decimals}
     compact={section === "home"} note={cfg.kind === "commodity" ? "No exchange price chart is connected for this asset." : null}
     now={now} status={cfg.kind === "commodity" ? "success" : chartQuery?.status ?? "pending"}
     error={chartQuery?.data?.error ?? (chartQuery?.isError ? "1-minute candle request failed." : null)}
     retrying={chartQuery?.isFetching ?? false} onRetry={() => { if (chartQuery) void chartQuery.refetch(); }} />;
   const experience = <ExperiencePanel preferences={preferences} onChange={changePreferences} summary={researchSummary(asset, current ? f.pYes : null, f.modelValidated)} />;
-  const telemetry = <TelemetryGrid asset={cfg} spot={spots[asset]} market={market} now={now} />;
+  const telemetry = <TelemetryGrid asset={cfg} spot={spots[asset]} market={verifiedMarket} now={now} />;
   const decision = <DecisionBanner f={f} market={market} preview={preview} onPreview={setPreview} />;
   const sizing = <MarketSizingCard market={market} f={f} manual={manual} onManual={setManual} bankroll={bankroll} onBankroll={setBankroll} />;
   const resultModelSupported = resultAsset === null || CRYPTO.some(a=>a.id===resultAsset);
@@ -253,7 +255,9 @@ export function ResearchDesk({ section }: { section: Exclude<Workspace, "methodo
                 ? "Connecting to the market feed…"
                 : stream.status === "stale"
                   ? "Market feed delayed. Displayed quotes may be stale."
-                  : markets.length === 0
+                  : quoteCooldown
+                    ? "Kalshi is limiting quote requests. The table shows earlier snapshots, not current prices."
+                    : markets.length === 0
                     ? "No verified active contracts returned. Checking for new windows automatically."
                     : `${markets.length} of ${ASSETS.length} configured assets returned a contract.`}
             {stream.status !== "healthy" && markets.length > 0 && <p className="text-muted-foreground">Last received snapshot only; not live quotes.</p>}
@@ -262,16 +266,20 @@ export function ResearchDesk({ section }: { section: Exclude<Workspace, "methodo
           <section className="desk-card"><h3 className="desk-label">{cfg.label} · data sources</h3>{dataStatus}</section>
           {telemetry}
           {exchangeChart}
-          <IndicatorsCard asset={cfg} spot={spots[asset]} market={market} f={f} />
-          <ContractsTable markets={markets} forecasts={canonicalForecasts} now={now} onSelect={chooseAsset} selected={asset} />
+          <IndicatorsCard asset={cfg} spot={spots[asset]} market={verifiedMarket} pUp={currentEstimate ? f.pUp : null} />
+          <ContractsTable markets={markets} forecasts={canonicalForecasts} quotesUsable={stream.status === "healthy" && !quoteCooldown} now={now} onSelect={chooseAsset} selected={asset} />
           <p className="text-xs text-muted-foreground">Gold, silver and WTI have no Horizon model forecast. Where quotes qualify, their market-favorite simulations are tracked separately in Results. These snapshots aren’t a continuous order book.</p>
         </>}
         {section === "prediction-engine" && <>
           {forecastSummary}
-          {decision}
-          <IndicatorsCard asset={cfg} spot={spots[asset]} market={market} f={f} />
+          <details className="desk-card">
+            <summary className="min-h-11 cursor-pointer py-2 font-medium">Research preview (not a signal)</summary>
+            <p className="text-sm text-muted-foreground">Preview tests the calculation outside the normal time window. It does not record entries.</p>
+            {preview ? decision : <button type="button" className="min-h-11 underline" onClick={() => setPreview(true)}>Turn on research preview</button>}
+          </details>
+          <IndicatorsCard asset={cfg} spot={spots[asset]} market={verifiedMarket} pUp={currentEstimate ? f.pUp : null} />
           <section className="desk-card text-sm"><h3 className="desk-label">Decision evidence</h3><dl className="mt-3 grid gap-2 sm:grid-cols-2">
-            <div><dt>Blocking gate</dt><dd>{cfg.kind === "commodity" ? "Market data only" : !current || f.gate ? blocker : "No blocker reported for this snapshot"}</dd></div>
+            <div><dt>Blocking gate</dt><dd>{cfg.kind === "commodity" ? "Market data only" : !currentEstimate || f.gate ? blocker : "No blocker reported for this snapshot"}</dd></div>
             <div><dt>Model version</dt><dd>{f.modelVersion}</dd></div>
             <div><dt>Contract quote received</dt><dd>{market?.fetchedAt != null && Number.isFinite(market.fetchedAt) ? fmtCentralTimestamp(market.fetchedAt) : "—"}</dd></div>
             <div><dt>Measured uncertainty interval</dt><dd>Unavailable</dd></div>
