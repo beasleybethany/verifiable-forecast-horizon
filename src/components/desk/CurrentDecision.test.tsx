@@ -1,6 +1,6 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { ComponentProps } from "react";
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { DEFAULT_CONFIG, forecast, NO_GUARDS } from "@/lib/desk/forecast";
 import type { MarketView } from "@/lib/desk/types";
 import { CurrentDecision, currentContract } from "./CurrentDecision";
@@ -47,4 +47,14 @@ it("does not label a commodity or preview estimate as an eligible signal",()=>{
   rerender(<CurrentDecision {...props} preview/>);
   expect(screen.getByRole("heading",{name:"No signal"})).toBeVisible();
   expect(screen.queryByText("YES 31.0%")).not.toBeInTheDocument();
+});
+
+it("keeps the canonical reason visible in preview and exits with one tap",()=>{
+ const exit=vi.fn();
+ render(<CurrentDecision {...props} preview live={false} sharedReason="The last market update is out of date." onReturnLive={exit}/>);
+ expect(screen.getByText("The last market update is out of date.")).toBeVisible();
+ expect(screen.getByRole("heading",{name:"No signal"})).toBeVisible();
+ fireEvent.click(screen.getByRole("button",{name:"Return to live inputs"}));
+ expect(exit).toHaveBeenCalledOnce();
+ expect(screen.queryByText(/simulate NO/)).not.toBeInTheDocument();
 });
