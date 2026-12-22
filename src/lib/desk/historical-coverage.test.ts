@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { projectHistoricalCoverage } from "./historical-coverage";
+import { projectHistoricalCoverage, closedCandleLagMs, TRAINING_STORE_LAG_WARNING_MS } from "./historical-coverage";
 
 const now = Date.parse("2026-12-02T18:00:03Z");
 
@@ -28,4 +28,13 @@ describe("public historical coverage", () => {
     expect(projectHistoricalCoverage({ candles: [] }, now)).toBe(null);
     expect(projectHistoricalCoverage({ candles: {} }, NaN)).toBe(null);
   });
+});
+
+it("measures persistence lag from the close, not the candle opening time",()=>{
+  expect(closedCandleLagMs("2026-12-02T17:58:00Z","2026-12-02T18:00:12Z")).toBe(72_000);
+  expect(closedCandleLagMs("2026-12-02T17:58:00Z","2026-12-02T18:00:30Z")).toBe(TRAINING_STORE_LAG_WARNING_MS);
+  expect(closedCandleLagMs("2026-12-02T17:58:00Z","2026-12-02T18:00:30.001Z")).toBeGreaterThan(TRAINING_STORE_LAG_WARNING_MS);
+  expect(closedCandleLagMs("2026-12-02T18:00:00Z","2026-12-02T18:00:30Z")).toBeNull();
+  expect(closedCandleLagMs(null,"2026-12-02T18:00:30Z")).toBeNull();
+  expect(closedCandleLagMs("bad timestamp","2026-12-02T18:00:30Z")).toBeNull();
 });
