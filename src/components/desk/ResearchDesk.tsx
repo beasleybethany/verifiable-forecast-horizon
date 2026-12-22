@@ -50,10 +50,12 @@ function toLive(spot: SpotView | undefined, closed: Candle[] | undefined, now: n
     bars: closed && hasFreshLookback(closed, now) ? closed : [] };
 }
 
-export function ResearchDesk({ section, resultAsset = null, onResultAsset }: {
+export function ResearchDesk({ section, resultAsset = null, onResultAsset, evidenceTicker = "", onEvidenceTicker }: {
   section: Exclude<Workspace, "methodology">;
   resultAsset?: string | null;
   onResultAsset?: (asset: string | null) => void;
+  evidenceTicker?: string;
+  onEvidenceTicker?: (ticker: string) => void;
 }) {
   const [asset, setAsset] = useState<AssetId>("BTC");
   const [preferences, setPreferences] = useState<ExperiencePreferences>(DEFAULT_PREFERENCES);
@@ -321,7 +323,7 @@ export function ResearchDesk({ section, resultAsset = null, onResultAsset }: {
           <details className="desk-card"><summary className="cursor-pointer py-2 font-medium">Forecast and cost details</summary><div className="mt-2 grid gap-3">{decision}{sizing}</div></details>
           <p className="text-sm text-muted-foreground">The <a className="underline" href="/desk/track-record">Results page</a> shows Horizon’s model record, not your practice entries.</p>
         </>}
-        {section === "evidence-archive" && <SettlementEvidence rows={evidence.data ?? []} status={evidence.status} retrying={evidence.isFetching} onRetry={()=>void evidence.refetch()}/>}
+        {section === "evidence-archive" && <SettlementEvidence tickerFilter={evidenceTicker} onTickerFilter={ticker=>onEvidenceTicker?.(ticker.trim())} rows={evidence.data ?? []} status={evidence.status} retrying={evidence.isFetching} onRetry={()=>void evidence.refetch()}/>}
         {section === "system-health" && <>
           <PaperHealth />
           <section className="desk-card space-y-2 text-sm" aria-label="Pipeline health">

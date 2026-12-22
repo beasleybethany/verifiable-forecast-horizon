@@ -122,14 +122,31 @@ export function trackRecordCsv(rows: PublicRecord[]): string {
 }
 
 export type PublicIncident = Pick<Tables<"incidents">, "id" | "occurred_at" | "source" | "message">;
-export type PublicAudit = Pick<Tables<"oracle_audit">, "id" | "ticker" | "received_at" | "result" | "rules_sha256" | "source_url">;
+export type PublicAudit = Pick<Tables<"oracle_audit">, "id" | "ticker" | "received_at" | "result" | "rules_sha256" | "source_url"> & { close_at?: string };
+
+export function auditCloseAt(row: PublicAudit, response: unknown): string | undefined {
+  if (!response || typeof response !== "object" || Array.isArray(response)) return;
+  const data = response as Record<string, unknown>;
+  const timestamp = (value: unknown) => typeof value === "string" && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/.test(value) ? Date.parse(value) : NaN;
+  const start = timestamp(data["open_time"]);
+  const end = timestamp(data["close_time"]);
+  const received = Date.parse(row.received_at);
+  if (data["ticker"] !== row.ticker || data["market_type"] !== "binary" || data["status"] !== "finalized" ||
+      !["YES", "NO"].includes(row.result ?? "") || data["result"] !== row.result?.toLowerCase() ||
+      ![start,end,received].every(Number.isFinite) || end-start !== 900_000 || received < end) return;
+  return new Date(end).toISOString();
+}
+export function auditReceiptDelayMs(row: PublicAudit): number | null {
+  const delay = Date.parse(row.received_at) - Date.parse(row.close_at ?? "");
+  return Number.isFinite(delay) && delay >= 0 ? delay : null;
+}
 
 // Legacy incident messages can contain arbitrary internal/provider details.
 export function projectIncident(row: Pick<Tables<"incidents">, "id" | "occurred_at">): PublicIncident {
   return { id: row.id, occurred_at: row.occurred_at, source: "Research desk", message: "Incident recorded; internal details withheld" };
 }
 
-export function projectAudit(row: PublicAudit): PublicAudit {
+export function projectAudit(row: PublicAudit & { response?: unknown }): PublicAudit {
   let source_url = "";
   try {
     const url = new URL(row.source_url);
@@ -137,5 +154,6 @@ export function projectAudit(row: PublicAudit): PublicAudit {
       source_url = url.origin + url.pathname;
     }
   } catch { /* A malformed or untrusted URL is not public evidence. */ }
-  return { id: row.id, ticker: row.ticker, received_at: row.received_at, result: row.result, rules_sha256: row.rules_sha256, source_url };
+  const close_at = auditCloseAt(row, row.response);
+  return { id: row.id, ticker: row.ticker, received_at: row.received_at, result: row.result, rules_sha256: row.rules_sha256, source_url, ...(close_at ? { close_at } : {}) };
 }
