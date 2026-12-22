@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { projectRecord, projectIncident, projectAudit, type PublicRecord } from "./public-research";
+import { projectRecord, projectIncident, projectAudit, auditReceiptDelayMs, type PublicRecord } from "./public-research";
 
 const row: PublicRecord = {
   id: "test", asset: "BTC", ticker: "TEST", kind: "prediction", minute: 3,
@@ -46,4 +46,19 @@ it("projects only allowlisted venue failure codes from actual saved source evide
   expect(JSON.stringify(projected)).not.toContain("private");
   expect(projectRecord({...row,gate:"feed"}).feed_faults).toBeUndefined();
   expect(projectRecord({...row,gate:"missed",missed:true}).feed_faults).toBeUndefined();
+});
+
+it("projects only verified finalized market close and never returns raw audit response", () => {
+  const row = { id: 1, ticker: "KXETH15M-EXACT", received_at: "2026-12-22T04:20:33Z", result: "YES", rules_sha256: "test", source_url: "https://external-api.kalshi.com/trade-api/v2/markets/EXACT" };
+  const response = { ticker: row.ticker, market_type: "binary", status: "finalized", result: "yes", open_time: "2026-12-22T04:00:00Z", close_time: "2026-12-22T04:15:00Z", private_value: "should-not-leak" };
+  const projected = projectAudit({ ...row, response });
+  expect(projected.close_at).toBe("2026-12-22T04:15:00.000Z");
+  expect(auditReceiptDelayMs(projected)).toBe(333000);
+  expect(JSON.stringify(projected)).not.toContain("should-not-leak");
+  for (const patch of [{ ticker: "OTHER" }, { result: "no" }, { status: "open" }, { close_time: "bad" }, { close_time: "2026-12-22T04:10:00Z" }]) {
+    const invalid = projectAudit({ ...row, response: { ...response, ...patch } });
+    expect(invalid.close_at).toBeUndefined();
+    expect(auditReceiptDelayMs(invalid)).toBeNull();
+  }
+  expect(projectAudit({ ...row, received_at: "2026-12-22T04:10:00Z", response }).close_at).toBeUndefined();
 });

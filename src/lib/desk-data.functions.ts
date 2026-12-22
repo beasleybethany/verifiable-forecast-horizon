@@ -114,7 +114,7 @@ export const getPublicSettlementEvidence = createServerFn({method:"GET"}).handle
   try {
     const {getAdmin} = await import("./desk/server/admin");
     const {data,error} = await (await getAdmin()).from("oracle_audit")
-      .select("id,ticker,received_at,result,rules_sha256,source_url")
+      .select("id,ticker,received_at,result,rules_sha256,source_url,response")
       .order("received_at",{ascending:false}).order("id",{ascending:false}).limit(40)
       .abortSignal(AbortSignal.timeout(8000));
     if (error || !data) throw new Error("Archive unavailable");
