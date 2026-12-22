@@ -3,6 +3,7 @@
 import { loadMarkets, type MarketSnapshot } from "./markets.server";
 import { loadGuards } from "./guards.server";
 import { isPreciseCheckpointRequest, paperSchedule } from "./paper-schedule";
+import { ordinaryPaperAlreadyRecorded } from "./paper-checkpoint-receipts.server";
 import { recordCheckpoints } from "./checkpoint.server";
 import { minuteBucket } from "./minute-signals";
 import { settlePending } from "./settle.server";
@@ -54,6 +55,9 @@ export async function runDeskWorker(trigger = "cron", scope: "full" | "spot" | "
         ? new Map<string,MarketSnapshot>() : undefined;
       if (precise || plan.capture) await run("paper_checkpoint", async () => {
         if (precise && !isPreciseCheckpointRequest(targetAt ?? NaN, Date.now())) throw new Error("Precise run started after the checkpoint grace period");
+        if (!precise && !plan.favorite && await ordinaryPaperAlreadyRecorded(admin,startedAt)) {
+          return { markets: 0, written: 0, marketErrors: [], alreadyRecorded: true };
+        }
         const errors: string[] = [];
         const [loaded, guards] = await Promise.all([loadMarkets(Date.now(), errors, "crypto",
           benchmarkSnapshots ? (series,snapshot)=>benchmarkSnapshots.set(series,snapshot) : undefined), loadGuards(admin, 0)]);

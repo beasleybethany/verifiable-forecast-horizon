@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { runDeskWorker } from "./worker.server";
+import { ordinaryPaperAlreadyRecorded } from "./paper-checkpoint-receipts.server";
 import { recordCheckpoints } from "./checkpoint.server";
 import { loadMarkets } from "./markets.server";
 import { settlePending } from "./settle.server";
@@ -9,6 +10,7 @@ import { runIngest } from "./ingest.server";
 
 vi.mock("./markets.server", () => ({ loadMarkets: vi.fn(() => ({ views: [{}] })) }));
 vi.mock("./guards.server", () => ({ loadGuards: vi.fn(() => ({})) }));
+vi.mock("./paper-checkpoint-receipts.server", () => ({ ordinaryPaperAlreadyRecorded: vi.fn(async () => false) }));
 vi.mock("./checkpoint.server", () => ({ recordCheckpoints: vi.fn(() => ({ written: 0, checks: [] })) }));
 vi.mock("./settle.server", () => ({ settlePending: vi.fn(() => ({ settled: 0, checks: [] })) }));
 vi.mock("./ingest.server", () => ({ runIngest: vi.fn(() => ({ candles: 5, health: { healthy: true }, checks: [] })) }));
@@ -66,4 +68,14 @@ it("rejects a 33-second late precision request before fetching any markets", asy
   expect(await runDeskWorker("test", "precise", target)).toMatchObject({ status: "missed", scope: "precise" });
   expect(loadMarkets).not.toHaveBeenCalled();
   expect(recordCheckpoints).not.toHaveBeenCalled();
+});
+
+it("ordinary fallback with all marks already recorded avoids redundant Kalshi calls but still ingests",async()=>{
+ vi.spyOn(Date,"now").mockReturnValue(Date.parse("2026-12-21T02:03:33Z"));
+ vi.mocked(ordinaryPaperAlreadyRecorded).mockResolvedValueOnce(true);
+ const result=await runDeskWorker("test","paper");
+ expect(result.status).toBe("ok");
+ expect(loadMarkets).not.toHaveBeenCalled();
+ expect(recordCheckpoints).not.toHaveBeenCalled();
+ expect(runIngest).toHaveBeenCalledOnce();
 });
