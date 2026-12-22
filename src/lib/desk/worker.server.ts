@@ -1,6 +1,6 @@
 // Server-only orchestration for the unattended research pipeline.
 // Every stage is recorded independently so partial failures remain visible.
-import { loadMarkets } from "./markets.server";
+import { loadMarkets, type MarketSnapshot } from "./markets.server";
 import { loadGuards } from "./guards.server";
 import { isPreciseCheckpointRequest, paperSchedule } from "./paper-schedule";
 import { recordCheckpoints } from "./checkpoint.server";
@@ -50,10 +50,13 @@ export async function runDeskWorker(trigger = "cron", scope: "full" | "spot" | "
   try {
     if (scope === "paper" || precise) {
       const plan = paperSchedule(startedAt);
+      const benchmarkSnapshots = !precise && plan.favorite && process.env["PAPER_MARKET_FAVORITE"] === "on"
+        ? new Map<string,MarketSnapshot>() : undefined;
       if (precise || plan.capture) await run("paper_checkpoint", async () => {
         if (precise && !isPreciseCheckpointRequest(targetAt ?? NaN, Date.now())) throw new Error("Precise run started after the checkpoint grace period");
         const errors: string[] = [];
-        const [loaded, guards] = await Promise.all([loadMarkets(Date.now(), errors, "crypto"), loadGuards(admin, 0)]);
+        const [loaded, guards] = await Promise.all([loadMarkets(Date.now(), errors, "crypto",
+          benchmarkSnapshots ? (series,snapshot)=>benchmarkSnapshots.set(series,snapshot) : undefined), loadGuards(admin, 0)]);
         if (!loaded.views.length) throw new Error(errors.join("; ") || "No active Kalshi crypto contracts");
         const cp = await recordCheckpoints(admin, loaded.views, Date.now(), guards, undefined, true, targetAt);
         await logChecks(admin, cp.checks);
@@ -70,7 +73,7 @@ export async function runDeskWorker(trigger = "cron", scope: "full" | "spot" | "
       if (scope === "paper" && (plan.favorite || plan.settle) && process.env["PAPER_MARKET_FAVORITE"] === "on") {
         const { captureMarketFavorites, settleMarketFavorites } = await import("./market-favorite.server");
         // Separate receipts and independent persistence; never send to an execution path.
-        if (plan.favorite) await run("paper_favorite_capture", () => captureMarketFavorites(admin, startedAt));
+        if (plan.favorite) await run("paper_favorite_capture", () => captureMarketFavorites(admin, startedAt, benchmarkSnapshots));
         if (plan.settle) await run("paper_favorite_settle", () => settleMarketFavorites(admin, Date.now()));
       }
     }

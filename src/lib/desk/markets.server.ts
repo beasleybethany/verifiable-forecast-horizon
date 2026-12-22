@@ -81,7 +81,10 @@ async function toView(m: RawMarket, asset: AssetConfig, url: string, fetchedAt: 
   };
 }
 
-export async function loadMarkets(now: number, errors: string[], scope: "all" | "crypto" = "all"): Promise<{ views: MarketView[]; signed: boolean }> {
+export type MarketSnapshot = Readonly<{market: RawMarket; fetchedAt: number}>;
+
+export async function loadMarkets(now: number, errors: string[], scope: "all" | "crypto" = "all",
+  onSnapshot?: (series: string, snapshot: MarketSnapshot) => void): Promise<{ views: MarketView[]; signed: boolean }> {
   const assets = scope === "crypto" ? ASSETS.filter(a => a.kind === "crypto") : ASSETS;
   const cached = assets.map((a) => tickerCache.get(a.series)).filter((c): c is { ticker: string; windowEnd: number } => !!c && c.windowEnd > now);
   const raws = new Map<string, { m: RawMarket; url: string; fetchedAt: number }>();
@@ -129,5 +132,11 @@ export async function loadMarkets(now: number, errors: string[], scope: "all" | 
     errors.push(`${view.series}: contract closed while quotes were loading`);
     return false;
   });
+  if (onSnapshot) {
+    for (const view of currentViews) {
+      const raw = raws.get(view.series);
+      if (raw && view.mappingVerified) onSnapshot(view.series, {market:raw.m,fetchedAt:raw.fetchedAt});
+    }
+  }
   return { views: currentViews, signed };
 }
