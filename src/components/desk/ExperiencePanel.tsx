@@ -69,8 +69,9 @@ export function ExperiencePanel({ preferences, onChange, summary }: {
         <button type="button" className="min-h-11 rounded border border-border px-3 text-sm disabled:opacity-50" disabled={!supported} onClick={() => { window.speechSynthesis.cancel(); setStatus("Speech stopped."); }}>Stop speech</button>
       </div>
       <div className="flex flex-wrap items-center gap-2 border-t border-border pt-3">
-        <button type="button" className="min-h-11 rounded border border-border px-3 text-sm" onClick={() => { if (preferences.quiet && isQuietTime(Date.now())) { setAudioStatus("Quiet hours active."); return; } void playResearchChime().then(ok => setAudioStatus(ok ? "Neutral research cue played." : "Audio unavailable or blocked by browser.")); }}>Preview research audio</button>
+        <button type="button" onClick={() => { if (preferences.quiet && isQuietTime(Date.now())) { setAudioStatus("Quiet hours active; sound test muted."); return; } setAudioStatus("Testing local audio…"); void playResearchChime().then(ok => setAudioStatus(ok ? "Test chime played on this device." : "Audio unavailable or blocked by browser.")); }} disabled={preferences.quiet && quietNow} aria-describedby="horizon-audio-test-note" className="min-h-11 rounded border border-border px-3 text-sm disabled:opacity-50">Test chime</button>
         <span className="text-xs text-muted-foreground" role="status">{audioStatus}</span>
+        <p id="horizon-audio-test-note" className="w-full text-xs text-muted-foreground">{preferences.quiet && quietNow ? "Quiet hours active; test muted." : "Tap to test one neutral chime. This tests local audio only and does not enable background alerts or change your sound preference."}</p>
       </div>
       <p role="status" className="text-sm text-muted-foreground">{supported ? status : "Speech is unavailable in this browser."}</p>
     </section>
