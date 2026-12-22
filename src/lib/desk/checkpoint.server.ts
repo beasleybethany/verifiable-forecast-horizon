@@ -1,5 +1,6 @@
 // Records checkpoint predictions server-side at the documented 3, 6, 9 and 12 minute marks with full evidence.
 import { getAsset } from "./assets";
+import { recordedSpotFaults } from "./feed-health";
 import { classifyCheckpointCapture } from "./checkpoint-status";
 import { DEFAULT_CONFIG, MARKS, dueMark, dueMarksForCapture, forecast, hasFreshMarketQuote, type Guards } from "./forecast";
 import type { MarketView } from "./types";
@@ -146,7 +147,7 @@ export async function recordCheckpoints(admin: Admin, views: MarketView[], now: 
         model_id: f.modelId, model_version: f.modelVersion, model_validated: f.modelValidated === true,
         features: f.features ? { ...f.features, contrib: f.contrib } : null,
         regime_vol: f.regimeVol, regime_liq: f.regimeLiq, would_side: f.side, would_edge: f.netEdge,
-        inputs: { sources: e.quotes, secondsLeft: f.secondsLeft, pUp: f.pUp, bars: e.live.bars.length, lastBarT: e.live.bars.at(-1)?.t ?? null, feeSource: f.feeSource, slippageAllowance: f.extraCost },
+        inputs: { sources: e.quotes, feedFaults: recordedSpotFaults(e.quotes, capturedAt), secondsLeft: f.secondsLeft, pUp: f.pUp, bars: e.live.bars.length, lastBarT: e.live.bars.at(-1)?.t ?? null, feeSource: f.feeSource, slippageAllowance: f.extraCost },
       });
     }
   }
