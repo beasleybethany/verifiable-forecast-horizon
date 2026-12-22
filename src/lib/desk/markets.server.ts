@@ -2,7 +2,7 @@
 import { ASSETS, type AssetConfig } from "./assets";
 import type { MarketView } from "./types";
 import { verifyRules } from "./forecast";
-import { kalshiGet, sha256Hex } from "../kalshi.server";
+import { assertPublicAvailable, kalshiGet, sha256Hex } from "../kalshi.server";
 import { pool } from "./pool";
 import { selectCurrentMarket } from "./market-identity";
 
@@ -48,11 +48,52 @@ const tickerCache = new Map<string, { ticker: string; windowEnd: number }>();
 type MarketRead = { body: { markets: RawMarket[] }; url: string; signed: boolean; fetchedAt: number };
 const inFlightMarketReads = new Map<string, Promise<MarketRead>>();
 
-// The desk and worker can request the same public listing concurrently. Share
-// only an identical in-flight read within this runtime, never a completed quote.
+// Exact-path, process-local reuse only. Does not refresh the original receipt time.
+const COMPLETED_QUOTE_TTL_MS = 1_000;
+const COMPLETED_QUOTE_MAX_KEYS = 32;
+const completedMarketReads = new Map<string, { result: MarketRead; expiresAt: number }>();
+
+function cacheExpiry(result: MarketRead): number | null {
+  if (!Array.isArray(result.body?.markets) || result.body.markets.length === 0) return null;
+  let expiresAt = result.fetchedAt + COMPLETED_QUOTE_TTL_MS;
+  for (const market of result.body.markets) {
+    // A cache hit must never cross a returned market's opening or closing.
+    // Reject malformed or expired listings instead of guessing its validity.
+    if (!market || typeof market.ticker !== "string" || !market.ticker ||
+        !["open", "active"].includes(market.status)) return null;
+    const open = Date.parse(market.open_time), close = Date.parse(market.close_time);
+    if (!Number.isFinite(open) || !Number.isFinite(close) || close <= open || close <= result.fetchedAt) return null;
+    expiresAt = Math.min(expiresAt, close);
+    if (open > result.fetchedAt) expiresAt = Math.min(expiresAt, open);
+    else {
+      // Do not reuse pre-checkpoint quotes across any market-minute boundary.
+      const nextMinute = open + (Math.floor((result.fetchedAt - open) / 60_000) + 1) * 60_000;
+      expiresAt = Math.min(expiresAt, nextMinute);
+    }
+  }
+  return expiresAt;
+}
+
+function pruneCompleted(now: number) {
+  for (const [key, saved] of completedMarketReads) {
+    if (now < saved.result.fetchedAt || now >= saved.expiresAt) completedMarketReads.delete(key);
+  }
+}
+
+// The desk and worker share identical in-flight and very recent completed
+// quote reads within this runtime. Different paths never share a result.
 export function readMarkets(path: string): Promise<MarketRead> {
+  try {
+    assertPublicAvailable(); // Rate-limit AND network backoff take precedence over reuse.
+  } catch (error) {
+    completedMarketReads.clear();
+    return Promise.reject(error);
+  }
+  pruneCompleted(Date.now());
   const existing = inFlightMarketReads.get(path);
   if (existing) return existing;
+  const saved = completedMarketReads.get(path);
+  if (saved) return Promise.resolve(saved.result);
 
   let timer: ReturnType<typeof setTimeout> | undefined;
   const request = Promise.race([
@@ -60,7 +101,27 @@ export function readMarkets(path: string): Promise<MarketRead> {
     new Promise<never>((_, reject) => {
       timer = setTimeout(() => reject(new Error("Kalshi market read timed out")), 20_000);
     }),
-  ]).finally(() => {
+  ]).then(result => {
+    // Do not populate the cache if another public request triggered a cooldown
+    // while this read was in flight. Preserve the actual response as received.
+    try {
+      assertPublicAvailable();
+      const now = Date.now();
+      const expiresAt = cacheExpiry(result);
+      if (expiresAt !== null && now >= result.fetchedAt && now < expiresAt) {
+        pruneCompleted(now);
+        while (completedMarketReads.size >= COMPLETED_QUOTE_MAX_KEYS) {
+          const oldest = completedMarketReads.keys().next().value;
+          if (oldest === undefined) break;
+          completedMarketReads.delete(oldest);
+        }
+        completedMarketReads.set(path, { result, expiresAt });
+      }
+    } catch {
+      completedMarketReads.clear();
+    }
+    return result;
+  }).finally(() => {
     clearTimeout(timer);
     if (inFlightMarketReads.get(path) === request) inFlightMarketReads.delete(path);
   });
