@@ -42,7 +42,7 @@ export function TelegramDelivery(){
     {d?.configured&&<p>Automatic alerts: {d.automatic?"enabled":"off"}. Server quiet hours: {d.quietHours?"10 PM–7 AM Central":"off"}; critical sound override {d.criticalOverride?"on":"off"}. An explicit test requests sound even during quiet hours.</p>}
     <p className="text-muted-foreground">Telegram can deliver with Horizon closed. Sound depends on your phone and Telegram notification settings; delivery acceptance does not verify sound.</p>
     <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-      <a href="https://t.me/kalshisignalllbot" target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center justify-center rounded border border-border px-3">Open Telegram bot</a>
+      <a href="https://t.me/HorizonObservatoryAlertsBot" target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center justify-center rounded border border-border px-3">Open Telegram bot</a>
       <button type="button" className="min-h-11 rounded border border-border px-3 disabled:opacity-50" disabled={!owner||busy||!d?.configured||!d.ledgerReady} onClick={()=>void send()}>{busy?"Sending test…":"Send test Telegram alert"}</button>
     </div>
     {!owner&&<a href="/desk/owner-administration#owner-sign-in" className="underline">Owner sign-in required to send a test.</a>}

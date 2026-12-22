@@ -15,6 +15,7 @@ it("shows actual configured-but-unverified status and prevents signed-out test",
   expect(await screen.findByText(/Configured; delivery not yet verified/)).toBeVisible();
   expect(screen.getByRole("button",{name:"Send test Telegram alert"})).toBeDisabled();
   expect(screen.getByText("Owner sign-in required to send a test.")).toBeVisible();
+  expect(screen.getByRole("link",{name:"Open Telegram bot"})).toHaveAttribute("href","https://t.me/HorizonObservatoryAlertsBot");
   expect(fetcher).toHaveBeenCalledTimes(1);
 });
 it("verified owner tap sends only the authenticated test and reports acceptance, not sound",async()=>{
