@@ -1,9 +1,10 @@
 // Isolated bounded research pilot, disabled by default. No trading or Supabase writes.
 import { PublicKalshiPilot, PublicSpotPilot, type PilotSocket } from "../../src/lib/desk/market-stream-pilot";
+import { runInternalTrial } from "./internal-trial";
 
 type State = { storage: { get<T>(key:string):Promise<T|undefined>;put(key:string,value:unknown):Promise<void> } };
 type Namespace = { idFromName(name:string):unknown;get(id:unknown):{fetch(req:Request):Promise<Response>} };
-type Env = { STREAM:Namespace;MARKET_STREAM_PILOT_SECRET?:string;MARKET_STREAM_PILOT_ENABLED?:string };
+type Env = { STREAM:Namespace;MARKET_STREAM_PILOT_SECRET?:string;MARKET_STREAM_PILOT_ENABLED?:string;MARKET_STREAM_PILOT_RUN_AT?:string };
 const json=(body:unknown,status=200)=>Response.json(body,{status,headers:{"Cache-Control":"no-store","X-Content-Type-Options":"nosniff"}});
 async function authorized(request:Request,env:Env){
   if(env.MARKET_STREAM_PILOT_ENABLED!=="on"||!env.MARKET_STREAM_PILOT_SECRET||env.MARKET_STREAM_PILOT_SECRET.length<32)return false;
@@ -66,6 +67,7 @@ export class MarketStreamPilot {
 }
 
 export default {
+  scheduled(controller:{scheduledTime:number},env:Env,ctx:{waitUntil(task:Promise<void>):void}){ctx.waitUntil(runInternalTrial(env,controller.scheduledTime));},
   async fetch(request:Request,env:Env):Promise<Response>{
     if(!await authorized(request,env))return json({error:"Pilot unavailable"},404);
     // Authenticated eligible calls alone invoke one Durable Object namespace.

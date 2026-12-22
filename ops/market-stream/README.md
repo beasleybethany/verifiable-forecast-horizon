@@ -79,3 +79,22 @@ A separate integration PR is required after a successful live trial. It must kee
 the existing four-second freshness, official rule verification, entry-window,
 fee, model-validation and paper execution locks. Independent official settlement
 and trained-model evidence remain mandatory.
+
+### Private, one-shot fallback if workers.dev ingress is inaccessible
+
+The optional `scheduled` handler is disabled unless an approved stage has an
+absolute `MARKET_STREAM_PILOT_RUN_AT` UTC millisecond timestamp. It accepts only
+that exact scheduled occurrence within 60 seconds of the specified time, with
+the isolated secret and enabled flag present. It invokes the same fixed Durable
+Object by an internal service binding, with no public URL. It reserves the same
+single daily pilot and does not restart if denied. While active, it records up
+to ten bounded, sanitized samples of actual feed health/ages and duplicate
+same-series quote requests, without logging secret values or market prices.
+It stops and checks the stage after five minutes. Keep this handler off at
+all other times, and explicitly remove the temporary cron after the trial.
+An accidentally retained cron cannot authorize another date or occurrence.
+
+A single explicitly approved test may enable stage-only Worker Logs (no log
+destinations beyond Cloudflare), under the free account allowance. The
+read-only telemetry verifier should filter to this stage and this trial window.
+A scheduled-trigger receipt alone is not evidence of upstream connections.
