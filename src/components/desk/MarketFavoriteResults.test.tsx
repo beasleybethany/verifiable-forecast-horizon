@@ -2,7 +2,7 @@ import { cleanup, render, screen, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach,expect,it,vi } from "vitest";
 import { getPublicMarketFavorite } from "@/lib/desk-data.functions";
-import { benchmarkCashflow,benchmarkCsv } from "@/lib/desk/benchmark-readout";
+import { benchmarkAssetCoverage,benchmarkAttribution,benchmarkCashflow,benchmarkCsv } from "@/lib/desk/benchmark-readout";
 import { MarketFavoriteResults } from "./MarketFavoriteResults";
 
 vi.mock("@/lib/desk-data.functions",()=>({getPublicMarketFavorite:vi.fn()}));
@@ -37,4 +37,22 @@ it("recomputes the ledger and exports numeric negative values without treating s
   expect(skipped).toContain('"Other recorded reason"');
   expect(skipped).not.toContain("private raw reason");
   expect(benchmarkCashflow([{...rows[42]!,pnl_units:7998}],1)).toBeNull();
+});
+
+it("attributes costs and groups simultaneous outcomes without inventing fill slippage",()=>{
+  const a={...rows[0]!,window_end:"2026-12-21T00:15:00Z",series:"A",ask_units:6000,fee_units:200,yes_bid_units:5800,pnl_units:3800};
+  const b={...rows[0]!,window_end:"2026-12-21T00:15:00Z",series:"B",ask_units:9000,fee_units:100,yes_bid_units:8800,official_result:"NO",pnl_units:-9100};
+  const c={...a,window_end:"2026-12-21T00:30:00Z"};
+  expect(benchmarkAttribution([c,b,a],3)).toMatchObject({payout:20000,ask:21000,fees:500,net:-1500,beforeFee:-1000,midpointGross:-700,spreadDrag:300,spreadN:3,avgGain:3800,avgLoss:-9100,drawdown:5300,total:{correct:2,n:3},hit30:{correct:2,n:3}});
+  expect(benchmarkAttribution([a,{...b,yes_bid_units:null}],2)).toMatchObject({spreadDrag:null,midpointGross:null,spreadN:1});
+  expect(benchmarkAttribution([a,a],2)).toBeNull();
+  expect(benchmarkAttribution([a,{...b,pnl_units:0}],2)).toBeNull();
+});
+it("distinguishes recorded skips, incomplete records and simulated entries in the export and coverage",()=>{
+  const skip={...rows[0]!,asset:"BNB",side:null,pnl_units:null,official_result:null,skip_reason:"Kalshi quote unavailable or cooling down",ask_units:null,fee_units:null};
+  expect(benchmarkAssetCoverage([rows[0]!,skip])).toEqual([{asset:"BNB",checks:1,entries:0,skipped:1,incomplete:0},{asset:"BTC",checks:1,entries:1,skipped:0,incomplete:0}]);
+  const csv=benchmarkCsv([rows[0]!,skip]);
+  expect(csv).toContain("record_state,check_recorded_utc,yes_bid_usd,no_bid_usd");
+  expect(csv).toContain('"recorded_skip"');
+  expect(csv).toContain('"settled_simulation"');
 });
