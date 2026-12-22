@@ -93,11 +93,11 @@ export function useSpotFeeds(candlesByAsset: Partial<Record<AssetId, Candle[]>>)
       setFeeds((prev) => prev.map((f) => (f.source === source ? { ...f, connected, reconnects: f.reconnects + (bump ? 1 : 0) } : f)));
 
     const onTick = (t: Tick) => {
-      if (!Number.isFinite(t.price) || t.price <= 0 || !Number.isFinite(t.qty) || t.qty < 0) return;
+      if (!Number.isFinite(t.price) || t.price <= 0 || !Number.isFinite(t.qty) || t.qty < 0) return false;
       const s = get(t.symbol);
       const now = Date.now();
-      if (!isFreshExchangeEvent({ ageMs: 0, latencyMs: now - t.eventAt }, LIVE_MS)) return;
-      if (t.eventAt < (s.last[t.source]?.at ?? -Infinity) || s.trades.some(v => v.source === t.source && v.id === t.id)) return;
+      if (!isFreshExchangeEvent({ ageMs: 0, latencyMs: now - t.eventAt }, LIVE_MS)) return false;
+      if (t.eventAt < (s.last[t.source]?.at ?? -Infinity) || s.trades.some(v => v.source === t.source && v.id === t.id)) return false;
       s.last[t.source] = { price: t.price, at: t.eventAt, recvAt: now };
       s.trades.push(t);
       const live = Object.values(s.last).filter((x) => x && isFreshExchangeEvent({ ageMs: now - x.recvAt, latencyMs: x.recvAt - x.at }, LIVE_MS)).map((x) => x!.price);
@@ -114,10 +114,12 @@ export function useSpotFeeds(candlesByAsset: Partial<Record<AssetId, Candle[]>>)
           s.emaAt = now;
         }
       }
+      return true;
     };
 
     const disconnect = FEEDS.map(f => startResilientSocket({
       url: f.url,
+      watchValidExchangeEvents: true,
       subscribe: ws => {
         if (f.source === "bitstamp") {
           for (const a of CRYPTO) if (a.bitstamp) ws.send(JSON.stringify({ event: "bts:subscribe", data: { channel: `live_trades_${a.bitstamp}` } }));
@@ -130,8 +132,10 @@ export function useSpotFeeds(candlesByAsset: Partial<Record<AssetId, Candle[]>>)
       onMessage: ev => {
         try {
           const m = JSON.parse(String(ev.data));
-          for (const t of normalize(f.source, m, f.map)) onTick(t);
-        } catch { /* ignore malformed frames */ }
+          let accepted = false;
+          for (const t of normalize(f.source, m, f.map)) if (onTick(t)) accepted = true;
+          return accepted;
+        } catch { return false; /* malformed frames are not valid market events */ }
       },
     }));
 

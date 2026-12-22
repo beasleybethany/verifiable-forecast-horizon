@@ -35,3 +35,13 @@ it("uses one labeled native asset picker in the compact masthead",()=>{
   fireEvent.change(selector,{target:{value:"GOLD"}});
   expect(choose).toHaveBeenCalledWith("GOLD");
 });
+
+it("links stale backend status to System Health with the last snapshot time",()=>{
+  render(<DeskHeader asset="ETH" onAsset={()=>{}} status="stale" lastSnapshotAt={Date.parse("2026-12-22T04:41:33Z")} auth="authenticated"
+    sound={false} onSound={()=>{}} notifications={false} notificationPermission="denied" onNotifications={()=>{}} />);
+  fireEvent.click(screen.getByText("Connections & alerts"));
+  const link=screen.getByRole("link",{name:/Backend status: Backend stale/});
+  expect(link).toHaveAttribute("href","/desk/system-health");
+  expect(link).toHaveTextContent("last snapshot");
+  expect(link).toHaveTextContent("10:41:33 PM");
+});

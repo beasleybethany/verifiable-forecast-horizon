@@ -1,3 +1,4 @@
+import { KalshiMarketReview } from "./KalshiMarketReview";
 import { EXPANDED_SERIES } from "@/lib/desk/expanded-coverage";
 import { CurrentDecision, currentContract } from "@/components/desk/CurrentDecision";
 import { PaperResultsPreview } from "@/components/desk/PaperResultsPreview";
@@ -6,7 +7,7 @@ import { backendSnapshotLabel } from "@/lib/desk/connection-copy";
 import { DeskNavigation } from "@/components/desk/DeskNavigation";
 import { WORKSPACES, type Workspace } from "@/lib/desk/workspaces";
 import { useQueries, useQuery } from "@tanstack/react-query";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ASSETS, getAsset, type AssetId } from "@/lib/desk/assets";
 import { DEFAULT_CONFIG, NO_GUARDS, forecast, hasFreshMarketQuote, type ForecastResult, type LiveInput } from "@/lib/desk/forecast";
 import type { Candle, MarketView } from "@/lib/desk/types";
@@ -34,9 +35,13 @@ import { TrackRecord, TrackRecordAvailability } from "@/components/desk/TrackRec
 import { FooterPanels } from "@/components/desk/FooterPanels";
 import { useSignalNotifier } from "@/hooks/useSignalNotifier";
 import { evaluateForecastPair } from "@/lib/desk/forecast-pair";
+import { observedDeskFaults } from "@/lib/desk/desk-faults";
+import { explainRecordedLiveReason, displayedQuoteAge, cooldownDetail } from "@/lib/desk/live-display-diagnostics";
+import { projectPaperDecision } from "@/components/desk/PaperDecisionSummary";
 import { estimateBlocker } from "@/lib/desk/observatory-display";
 import { DataTimes, quoteLabel, type QuoteStatus } from "@/components/desk/DataStatus";
 import { fmtCentralTimestamp } from "@/lib/desk/format";
+import { DeliveryPreferences } from "@/components/desk/DeliveryPreferences";
 import { ExperiencePanel } from "@/components/desk/ExperiencePanel";
 import { DEFAULT_PREFERENCES, parsePreferences, researchSummary, type ExperiencePreferences } from "@/lib/desk/experience-preferences";
 
@@ -57,6 +62,17 @@ export function ResearchDesk({ section, resultAsset = null, onResultAsset, evide
   evidenceTicker?: string;
   onEvidenceTicker?: (ticker: string) => void;
 }) {
+  const printTime = useRef<HTMLTimeElement>(null);
+  useEffect(() => {
+    const stamp = () => {
+      if (!printTime.current) return;
+      const now = new Date();
+      printTime.current.dateTime = now.toISOString();
+      printTime.current.textContent = `${fmtCentralTimestamp(now.getTime())} · ${now.toISOString().slice(0, 19)} UTC`;
+    };
+    window.addEventListener("beforeprint", stamp);
+    return () => window.removeEventListener("beforeprint", stamp);
+  }, []);
   const [asset, setAsset] = useState<AssetId>("BTC");
   const [preferences, setPreferences] = useState<ExperiencePreferences>(DEFAULT_PREFERENCES);
   const sound = preferences.sound;
@@ -67,6 +83,7 @@ export function ResearchDesk({ section, resultAsset = null, onResultAsset, evide
   const [alerts, setAlerts] = useState(false);
   const [notificationPermission, setNotificationPermission] = useState<NotificationPermission | "unsupported">("default");
   const [preview, setPreview] = useState(false);
+  const [expandedOpen,setExpandedOpen]=useState(false);
   const [manual, setManual] = useState("");
   const [bankroll, setBankroll] = useState("100");
   const [clearedAt, setClearedAt] = useState<number | null>(null);
@@ -183,25 +200,39 @@ export function ResearchDesk({ section, resultAsset = null, onResultAsset, evide
 
   const title = WORKSPACES.find(item => item.id === section)!;
   const quoteFresh = market != null && hasFreshMarketQuote(market.fetchedAt, now);
-  const current = stream.status === "healthy" && market != null && market.mappingVerified && quoteFresh && f.quality !== "LOW" && !preview && manualYes === null;
+  const canonical = canonicalForecasts[asset] ?? f;
   const quoteCooldown = (stream.state?.marketCooldownMs ?? 0) > 0;
-  const blocker = quoteCooldown ? "Kalshi is limiting quote requests. Horizon will retry after the cooldown." : estimateBlocker({ preview: preview || manualYes !== null, stream: stream.status,
-    hasMarket: market != null, mappingVerified: market?.mappingVerified === true, quoteFresh, current, reason: f.reason });
+  const cooldownNote = quoteCooldown ? cooldownDetail(stream.state?.serverNow, stream.state?.marketCooldownMs, now) : "";
+  // Derive all presentation decisions from this same snapshot and clock.
   const quoteStatus: QuoteStatus = quoteCooldown ? "Cooling down" : stream.status === "connecting" ? "Connecting"
     : stream.status === "stale" ? "Stale" : !market ? "Unavailable" : !quoteFresh ? "Stale"
-    : !market.mappingVerified ? "Rules unverified"
-    : market.windowEnd <= now || !["active", "open"].includes(market.status) ? "Contract closed" : "Fresh";
+    : !market.mappingVerified || !["UP", "DOWN"].includes(market.yesDirection ?? "") ||
+      !Number.isFinite(market.windowStart) || !Number.isFinite(market.windowEnd) ||
+      market.windowEnd - market.windowStart !== 900_000 ? "Rules unverified"
+    : market.windowEnd <= now || !["active", "open"].includes(market.status) ? "Contract closed"
+    : market.windowStart > now ? "Unavailable" : "Fresh";
+  const verifiedMarket = currentContract(market, now, quoteStatus) ? market : undefined;
+  const current = Boolean(verifiedMarket && f.quality !== "LOW" && !preview && manualYes === null);
+  const blocker = quoteCooldown ? ("Kalshi is limiting quote requests. " + cooldownNote)
+    : quoteStatus === "Contract closed" ? "This contract has closed. Waiting for the next verified window."
+    : quoteStatus === "Rules unverified" ? "The contract’s YES and NO rules haven’t been verified."
+    : quoteStatus === "Unavailable" ? "No current Kalshi contract quote is available for this asset."
+    : estimateBlocker({ preview: false, stream: stream.status,
+      hasMarket: market != null, mappingVerified: market?.mappingVerified === true, quoteFresh, current: Boolean(verifiedMarket && canonical.quality !== "LOW"), reason: explainRecordedLiveReason(canonical, spots[asset]) });
+  const canonicalCurrent = currentContract(market, now, quoteStatus) && canonical.quality !== "LOW";
+  const projected = projectPaperDecision({forecast:canonical,market,now,live:canonicalCurrent,blocker});
+  const sharedReason = cfg.kind === "commodity" ? "Market data only" : projected.why;
+  const activeFaults = observedDeskFaults({now,cooldownNote,healthySnapshot:stream.status==="healthy",market,spot:spots[asset],forecast:canonical,guards:guards[asset],guardEvidenceAvailable:!!stream.state&&stream.status==="healthy"&&!stream.state.errors.includes("Safety guard data unavailable")&&!!guards[asset],marketOnly:cfg.kind==="commodity"});
   const practicePauseReason = preview || manualYes !== null ? "Preview is on. Turn it off to save a practice entry."
     : cfg.kind !== "crypto" ? "Practice is only available on supported crypto contracts."
     : quoteCooldown ? blocker : stream.status === "connecting" ? "Waiting to connect to Kalshi market data."
     : stream.status === "stale" ? "The market feed is out of date. Wait for a fresh Kalshi quote." : undefined;
   const hasQuote = market?.yesAsk != null || market?.noAsk != null;
-  const dataStatus = <DataTimes asset={asset} now={now} quote={quoteLabel(quoteStatus, hasQuote)} quoteAt={market?.fetchedAt}
+  const dataStatus = <DataTimes asset={asset} now={now} quote={quoteLabel(quoteStatus, hasQuote) + (quoteStatus === "Stale" ? displayedQuoteAge(now,market?.fetchedAt) : quoteCooldown && cooldownNote ? " · "+cooldownNote : "")} quoteAt={market?.fetchedAt}
     spot={spots[asset]} spotAt={spots[asset]?.lastTickAt} marketOnly={cfg.kind === "commodity"} />;
   const forecastSummary = <CurrentDecision asset={cfg.label} decimals={cfg.decimals} market={market} now={now}
-    quoteStatus={quoteStatus} hasQuote={hasQuote} marketOnly={cfg.kind === "commodity"} evidence={dataStatus} forecast={f}
-    preview={preview || manualYes !== null} live={current && !quoteCooldown} blocker={blocker} />;
-  const verifiedMarket = currentContract(market, now, quoteStatus) ? market : undefined;
+    quoteStatus={quoteStatus} cooldownNote={cooldownNote} hasQuote={hasQuote} marketOnly={cfg.kind === "commodity"} evidence={dataStatus} forecast={f}
+    preview={preview || manualYes !== null} live={current && !quoteCooldown} blocker={blocker} sharedReason={sharedReason} onReturnLive={()=>{setPreview(false);setManual("");}} showReview={section !== "home"} />;
   const currentEstimate = Boolean(verifiedMarket && current && !quoteCooldown);
   const verifiedTarget = verifiedMarket && verifiedMarket.reference != null &&
     Number.isFinite(verifiedMarket.reference) && verifiedMarket.reference > 0 ? verifiedMarket.reference : null;
@@ -212,7 +243,7 @@ export function ResearchDesk({ section, resultAsset = null, onResultAsset, evide
     retrying={chartQuery?.isFetching ?? false} onRetry={() => { if (chartQuery) void chartQuery.refetch(); }} />;
   const experience = <ExperiencePanel preferences={preferences} onChange={changePreferences} summary={researchSummary(asset, current ? f.pYes : null, f.modelValidated)} />;
   const telemetry = <TelemetryGrid asset={cfg} spot={spots[asset]} market={verifiedMarket} now={now} />;
-  const decision = <DecisionBanner f={f} market={market} preview={preview} onPreview={setPreview} />;
+  const decision = <DecisionBanner f={f} market={market} preview={preview} onPreview={setPreview} sharedReason={sharedReason} />;
   const sizing = <MarketSizingCard market={market} f={f} manual={manual} onManual={setManual} bankroll={bankroll} onBankroll={setBankroll} />;
   const resultModelSupported = resultAsset === null || CRYPTO.some(a=>a.id===resultAsset);
   const history = !resultModelSupported ? <section className="desk-card space-y-1" aria-label="Horizon model coverage">
@@ -225,18 +256,25 @@ export function ResearchDesk({ section, resultAsset = null, onResultAsset, evide
   </TrackRecordAvailability>;
   const model = guards[asset]?.model;
   return (
-    <div className="horizon-workspace" data-density={preferences.density} data-reduced-motion={preferences.reducedMotion ? "true" : "false"}>
+    <div className="horizon-workspace" data-theme={preferences.theme} data-density={preferences.density} data-reduced-motion={preferences.reducedMotion ? "true" : "false"}>
       <DeskNavigation active={section} />
       <main id="workspace-main" className={`horizon-desk workspace-content${section === "home" ? " decision-workspace" : ""}`}>
-        {section !== "track-record" && <DeskHeader compact={section === "home"} asset={asset} onAsset={chooseAsset} status={stream.status} auth={stream.state?.kalshiAuth ?? null} sound={sound}
+        {section !== "track-record" && <DeskHeader compact={section === "home"} asset={asset} onAsset={chooseAsset} status={stream.status} lastSnapshotAt={stream.state?.serverNow} auth={stream.state?.kalshiAuth ?? null} sound={sound}
           onSound={() => changePreferences({ ...preferences, sound: !sound })}
           notifications={alerts} notificationPermission={notificationPermission} onNotifications={() => void toggleNotifications()} />}
+        <div className="instrument-print-header" aria-hidden="true">
+          <strong>Horizon Observatory · {section === "track-record" ? "Results" : section === "home" ? "Forecast" : title.label}</strong>
+          <p>Exported at <time ref={printTime} /></p>
+        </div>
+        {section !== "home" && <p className="observatory-strip"><span>Read-only research</span><span>Official Kalshi settlement</span><span>No live or demo orders</span></p>}
         <PreviewNotice />
         {section !== "home" && <header className="workspace-page-heading">{section === "track-record" ? <h1>Results</h1> : <h2>{section === "paper-trading-ev" ? "Manual Practice" : title.label}</h2>}<p>{section === "paper-trading-ev" ? "Optional pretend trades saved on this device" : title.description}</p></header>}
         {section === "home" && <>
           <div className="decision-hero">{forecastSummary}{exchangeChart}</div>
+          {cfg.kind !== "commodity" && !preview && manualYes === null && <div className="home-market-review"><KalshiMarketReview contract={verifiedMarket ?? null} now={now} /></div>}
+          <p className="observatory-strip"><span>Read-only research</span><span>Official Kalshi settlement</span><span>No live or demo orders</span></p>
           <PaperResultsPreview rows={records.data ?? []} status={records.status} />
-          <details className="desk-card decision-research">
+          <details className="desk-card decision-research" onToggle={event=>setExpandedOpen(event.currentTarget.open)}>
             <summary>Forecast evidence and comparison</summary>
             <div className="mt-3 grid gap-3">
               <p className="text-sm text-muted-foreground">Check how captures are timed, compare forecast probabilities with Kalshi, or inspect the data sources.</p>
@@ -247,13 +285,13 @@ export function ResearchDesk({ section, resultAsset = null, onResultAsset, evide
               </div>
               {records.status === "success" ? <LiveCalibrationPanel rows={records.data ?? []} asset={asset} />
                 : <p role="status">{records.status === "error" ? "Comparison history unavailable." : "Loading comparison history…"}</p>}
-              <ExpandedCryptoCoverage now={now} />
+              <ExpandedCryptoCoverage now={now} open={expandedOpen} primaryPaused={quoteCooldown || stream.status !== "healthy"} />
             </div>
           </details>
-          <p className="decision-footer">Market research only. No live or demo orders. <a href="/methodology" className="underline">How Horizon works</a></p>
+          <p className="decision-footer"><a href="/methodology" className="underline">How Horizon works</a></p>
         </>}
         {section === "markets" && <>
-          <section className="desk-card text-sm" role="status" aria-label="Market feed status">
+          <section className="px-2 text-xs text-muted-foreground" role="status" aria-label="Market feed status">
             {stream.lastError
               ? "Market feed unavailable. Reconnecting automatically."
               : stream.status === "connecting"
@@ -264,15 +302,20 @@ export function ResearchDesk({ section, resultAsset = null, onResultAsset, evide
                     ? "Kalshi is limiting quote requests. The table shows earlier snapshots, not current prices."
                     : markets.length === 0
                     ? "No verified active contracts returned. Checking for new windows automatically."
-                    : `${markets.length} of ${ASSETS.length} configured assets returned a contract.`}
+                    : `${markets.length}/${ASSETS.length} configured assets returned a contract.`}
             {stream.status !== "healthy" && markets.length > 0 && <p className="text-muted-foreground">Last received snapshot only; not live quotes.</p>}
             {stream.state?.errors.length ? <p className="text-muted-foreground">Some data sources reported errors. See System Health for details.</p> : null}
           </section>
-          <section className="desk-card"><h3 className="desk-label">{cfg.label} · data sources</h3>{dataStatus}</section>
           {telemetry}
+          <ContractsTable markets={markets} forecasts={canonicalForecasts} quotesUsable={stream.status === "healthy" && !quoteCooldown} now={now} onSelect={chooseAsset} selected={asset} spots={spots} />
           {exchangeChart}
-          <IndicatorsCard asset={cfg} spot={spots[asset]} market={verifiedMarket} pUp={currentEstimate ? f.pUp : null} />
-          <ContractsTable markets={markets} forecasts={canonicalForecasts} quotesUsable={stream.status === "healthy" && !quoteCooldown} now={now} onSelect={chooseAsset} selected={asset} />
+          <details className="desk-card decision-research">
+            <summary>{cfg.label} data sources and indicators</summary>
+            {dataStatus}
+            <div className="mt-3 grid gap-3">
+              <IndicatorsCard asset={cfg} spot={spots[asset]} market={verifiedMarket} pUp={currentEstimate ? f.pUp : null} />
+            </div>
+          </details>
           <p className="text-xs text-muted-foreground">Gold, silver and WTI have no Horizon model forecast. Where quotes qualify, their market-favorite simulations are tracked separately in Results. These snapshots aren’t a continuous order book.</p>
         </>}
         {section === "prediction-engine" && <>
@@ -284,14 +327,14 @@ export function ResearchDesk({ section, resultAsset = null, onResultAsset, evide
           </details>
           <IndicatorsCard asset={cfg} spot={spots[asset]} market={verifiedMarket} pUp={currentEstimate ? f.pUp : null} />
           <section className="desk-card text-sm"><h3 className="desk-label">Decision evidence</h3><dl className="mt-3 grid gap-2 sm:grid-cols-2">
-            <div><dt>Blocking gate</dt><dd>{cfg.kind === "commodity" ? "Market data only" : !currentEstimate || f.gate ? blocker : "No blocker reported for this snapshot"}</dd></div>
-            <div><dt>Model version</dt><dd>{f.modelVersion}</dd></div>
+            <div><dt>Blocking gate</dt><dd>{sharedReason}</dd></div>
+            <div className="flex justify-between gap-2"><dt>Model version</dt><dd className="text-right">{f.modelVersion}</dd></div>
             <div><dt>Contract quote received</dt><dd>{market?.fetchedAt != null && Number.isFinite(market.fetchedAt) ? fmtCentralTimestamp(market.fetchedAt) : "—"}</dd></div>
-            <div><dt>Measured uncertainty interval</dt><dd>Unavailable</dd></div>
+            <div className="flex justify-between gap-2"><dt>Measured uncertainty interval</dt><dd>Unavailable</dd></div>
           </dl></section>
         </>}
         {section === "minute-intelligence" && <>
-          <PaperHealth />
+          <PaperHealth compact />
           <CheckpointTimeline asset={asset} market={market} now={now} marketOnly={cfg.kind === "commodity"} />
         </>}
         {section === "track-record" && <>
@@ -331,23 +374,20 @@ export function ResearchDesk({ section, resultAsset = null, onResultAsset, evide
             <p role="status" className="font-medium">{backendSnapshotLabel(stream.status,stream.state!=null,stream.state?.errors.length??0)}</p>
             <p className="text-xs text-muted-foreground">This is the website’s data connection, not the automatic paper worker. A completed worker run doesn’t clear stale quotes, mapping errors, or feed problems.</p>
             {stream.state && <p className="text-xs">Last snapshot: {fmtCentralTimestamp(stream.state.serverNow)}</p>}
-            {stream.status === "healthy" && quoteCooldown ? <p className="text-xs text-wa">Kalshi quote requests are cooling down. This is separate from the price collector.</p> : null}
+            {stream.status === "healthy" && quoteCooldown ? <p className="text-xs text-wa">{cooldownNote}. This is separate from the price collector.</p> : null}
             {stream.status === "healthy" && stream.state?.errors.length ? <p className="text-xs text-wa">{stream.state.errors.length} input issue(s) reported in this snapshot. See source status below.</p> : null}
           </section>
           <section className="desk-card"><h3 className="desk-label">{cfg.label} · data sources</h3>{dataStatus}</section>
+          <section className="desk-card space-y-2 text-sm" aria-label="Observed input faults"><h3 className="desk-label">{cfg.label} · Concurrent observed issues</h3><p>Current decision: {sharedReason}</p>{activeFaults.length ? <ul className="space-y-1">{activeFaults.map((fault,index)=><li key={fault.code+":"+index}><strong className="text-xs">{fault.code}</strong> · {fault.message}</li>)}</ul> : <p>No listed issue in this snapshot. This is not proof a signal qualifies.</p>}<p className="text-xs text-muted-foreground">These diagnostic labels are ordered for review; the recorded decision uses the existing engine gate order. Training-candle warning appears separately below.</p></section>
           <HistoricalCoveragePanel />
           <FooterPanels state={stream.state} spot={spots[asset]} feeds={feeds} clockOffset={stream.clockOffset} retry={stream.retry} lastError={stream.lastError}
             incidents={diagnostics.data?.incidents ?? []} audits={diagnostics.data?.audits ?? []} diagnosticsUnavailable={diagnostics.isError} />
         </>}
-        {section === "ai-research-assistant" && <AssistantPanel />}
+        {section === "ai-research-assistant" && <AssistantPanel asset={asset} />}
         {section === "alerts-notifications" && <>
-          <section className="desk-card space-y-3 text-sm"><h3 className="desk-label">Delivery preferences</h3>
-            <p>{notificationPermission === "granted" ? "This browser allows Horizon alerts." : notificationPermission === "denied" ? "This browser has blocked notifications." : notificationPermission === "unsupported" ? "Browser alerts are unavailable here." : "This browser hasn’t granted notification permission."} Keep Horizon open to receive browser alerts.</p>
-            <button type="button" className="min-h-11 rounded border border-border px-3" disabled={!alerts && (notificationPermission === "unsupported" || notificationPermission === "denied")} onClick={() => void toggleNotifications()}>{alerts ? "Disable browser alerts" : "Enable browser alerts"}</button>
-            <div className="border-t pt-2"><p>Telegram is separate. Opening the bot does not enable automatic delivery.</p><a className="inline-flex min-h-11 items-center underline" href="https://t.me/kalshisignalllbot" target="_blank" rel="noreferrer">Open Telegram bot</a></div>
-          </section>{experience}
+          <DeliveryPreferences alerts={alerts} permission={notificationPermission} onToggle={() => void toggleNotifications()} />{experience}
         </>}
-        {section === "settings" && <>{experience}<section className="desk-card text-sm"><h3 className="desk-label">Owner tools</h3><a className="inline-flex min-h-11 items-center underline" href="/desk/owner-administration#owner-sign-in">Owner Administration</a></section></>}
+        {section === "settings" && <>{experience}<a href="/desk/alerts-notifications" className="inline-flex min-h-11 items-center text-sm underline">Manage delivery &amp; Telegram in Alerts &amp; Notifications →</a><section className="desk-card text-sm"><h3 className="desk-label">Owner tools</h3><p className="mt-1 text-muted-foreground">Protected owner access and research controls. Sign-in required.</p><span className="mt-2 inline-block rounded border border-border px-2 py-0.5 text-xs">Owner sign-in</span><a className="inline-flex min-h-11 items-center underline" href="/desk/owner-administration#owner-sign-in">Owner Administration</a></section></>}
         {section === "owner-administration" && <OwnerResearchConsole markets={markets} />}
       </main>
     </div>

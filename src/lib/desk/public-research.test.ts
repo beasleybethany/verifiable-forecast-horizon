@@ -36,6 +36,18 @@ it("maps only known gate values to fixed, safe public explanations", () => {
   expect(projectRecord({ ...row, gate: "private provider error" }).skip_reason).toBeUndefined();
 });
 
+it("projects only allowlisted venue failure codes from actual saved source evidence",()=>{
+  const now=Date.parse(row.captured_at);
+  const projected=projectRecord({...row,gate:"feed",inputs:{pUp:.7,sources:[
+    {source:"coinbase",price:1,eventAt:now-8000,receivedAt:now,latencyMs:10,token:"private"},
+    {source:"kraken",price:1,eventAt:now-100,receivedAt:now,latencyMs:10}
+  ]}});
+  expect(projected.feed_faults).toEqual([{venue:"coinbase",required:true,code:"FEED_STALE",ageMs:8000},{venue:"bitstamp",required:false,code:"FEED_RESPONSE_UNAVAILABLE"}]);
+  expect(JSON.stringify(projected)).not.toContain("private");
+  expect(projectRecord({...row,gate:"feed"}).feed_faults).toBeUndefined();
+  expect(projectRecord({...row,gate:"missed",missed:true}).feed_faults).toBeUndefined();
+});
+
 it("projects only verified finalized market close and never returns raw audit response", () => {
   const row = { id: 1, ticker: "KXETH15M-EXACT", received_at: "2026-12-22T04:20:33Z", result: "YES", rules_sha256: "test", source_url: "https://external-api.kalshi.com/trade-api/v2/markets/EXACT" };
   const response = { ticker: row.ticker, market_type: "binary", status: "finalized", result: "yes", open_time: "2026-12-22T04:00:00Z", close_time: "2026-12-22T04:15:00Z", private_value: "should-not-leak" };

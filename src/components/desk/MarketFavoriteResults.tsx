@@ -1,11 +1,43 @@
-import { benchmarkCashflow, benchmarkCsv, benchmarkReadout, benchmarkSkipLabel } from "@/lib/desk/benchmark-readout";
+import { type BenchmarkExportRow, benchmarkAssetCoverage, benchmarkAttribution, benchmarkCashflow, benchmarkCsv, benchmarkReadout, benchmarkSkipLabel } from "@/lib/desk/benchmark-readout";
 import { useQuery } from "@tanstack/react-query";
 import { getPublicMarketFavorite } from "@/lib/desk-data.functions";
+import { BenchmarkVisuals } from "./BenchmarkVisuals";
 import { NetPaperResult, ResultReadout } from "./ResultReadout";
-import { fmtEt } from "@/lib/desk/format";
+import { fmtCentralTimestamp, fmtEt } from "@/lib/desk/format";
 
 function dollars(units: number | null) {
   return units == null ? "—" : new Intl.NumberFormat("en-US",{style:"currency",currency:"USD",maximumFractionDigits:4}).format(units/10_000);
+}
+
+function BenchmarkRow({ row }: { row: BenchmarkExportRow }) {
+  return <li className="py-2">
+    <strong>{row.asset}</strong>
+    <p>{row.side ? `Simulated ${row.side} at ${dollars(row.ask_units)} + ${dollars(row.fee_units)} estimated fee · ${row.official_result ? `Official: ${row.official_result} · ${row.pnl_units === null ? "score unavailable" : `net ${dollars(row.pnl_units)}`}` : "Waiting for official result"}` : row.skip_reason ? `Skipped: ${benchmarkSkipLabel(row.skip_reason)}` : "Incomplete check"}</p>
+    {row.ticker && <p className="break-all text-xs text-muted-foreground">{row.ticker}{row.quote_at && ` · quote observed ${fmtEt(Date.parse(row.quote_at))}`}</p>}
+  </li>;
+}
+
+function BenchmarkWindows({ rows }: { rows: readonly BenchmarkExportRow[] }) {
+  const windows = new Map<string, BenchmarkExportRow[]>();
+  for (const row of rows.slice(0, 24)) {
+    const window = windows.get(row.window_end);
+    if (window) window.push(row);
+    else windows.set(row.window_end, [row]);
+  }
+  return <div className="grid gap-3">
+    {[...windows].map(([close, checks]) => {
+      const skipped = checks.filter(row => row.side === null && row.skip_reason);
+      const visible = checks.filter(row => row.side !== null || !row.skip_reason);
+      return <section className="rounded-lg border px-3" key={close}>
+        <h4 className="border-b py-2 text-sm font-semibold">Closes {fmtCentralTimestamp(Date.parse(close))}</h4>
+        {!!visible.length && <ul className="divide-y">{visible.map(row => <BenchmarkRow key={row.series} row={row} />)}</ul>}
+        {!!skipped.length && <details>
+          <summary className="min-h-11 cursor-pointer py-3 text-sm">+ {skipped.length} skipped</summary>
+          <ul className="divide-y">{skipped.map(row => <BenchmarkRow key={row.series} row={row} />)}</ul>
+        </details>}
+      </section>;
+    })}
+  </div>;
 }
 
 export function MarketFavoriteResults({ compact = false, asset = null }: { compact?: boolean; asset?: string | null } = {}) {
@@ -14,6 +46,8 @@ export function MarketFavoriteResults({ compact = false, asset = null }: { compa
   const {rows,pending,skipped,settled,wins,losses,netUnits,incomplete,reasons} = benchmarkReadout(q.data?.rows ?? [],asset);
   const net = settled ? netUnits/10_000 : null;
   const flow = !compact ? benchmarkCashflow(rows,settled) : null;
+  const attribution = !compact ? benchmarkAttribution(rows,settled) : null;
+  const coverage = !compact ? benchmarkAssetCoverage(rows) : [];
   const exportBenchmark = () => {
     const url = URL.createObjectURL(new Blob([benchmarkCsv(rows)],{type:"text/csv;charset=utf-8"}));
     const link = document.createElement("a");
@@ -36,8 +70,35 @@ export function MarketFavoriteResults({ compact = false, asset = null }: { compa
     {q.isPending ? <p>Loading benchmark results…</p> : q.isError ? <p>Benchmark unavailable. <button type="button" onClick={()=>void q.refetch()}>Retry</button></p> : rows.length === 0 ? <p>No benchmark checks for {asset ?? "any asset"} in the loaded history.</p> : <>
       <p>{rows.length} latest recorded checks · {wins} won · {losses} lost · {settled-wins-losses} break-even · {pending} waiting · {skipped} skipped.</p>
       <NetPaperResult net={net} precision={4} />
+      {attribution && <dl className="instrument-payoff" aria-label="Average simulated result after costs">
+        <div><dt>Average gain</dt><dd className="desk-num text-up">{attribution.avgGain !== null ? `+${dollars(attribution.avgGain)}` : "—"}</dd></div>
+        <div><dt>Average loss</dt><dd className="desk-num text-dn">{attribution.avgLoss !== null ? `−${dollars(-attribution.avgLoss)}` : "—"}</dd></div>
+      </dl>}
       {flow && <p className="text-sm text-muted-foreground">Settled only: {dollars(flow.payout)} gross payout − {dollars(flow.cost)} in simulated prices and estimated fees.</p>}
       {settled > 0 && !flow && <p role="status" className="text-sm text-muted-foreground">Some settled rows could not be independently reconciled from saved prices and fees.</p>}
+      {attribution && <details className="rounded-md border border-border px-3">
+        <summary className="min-h-11 cursor-pointer py-3 text-sm font-medium">Costs, hit rate and drawdown</summary>
+        <dl className="grid grid-cols-2 gap-x-2 gap-y-1 pb-2 text-sm">
+          <dt>Result at saved asking prices, before fees</dt><dd>{dollars(attribution.beforeFee)}</dd>
+          <dt>Estimated fees</dt><dd>{dollars(attribution.fees)}</dd>
+          <dt>Net result after estimated fees</dt><dd>{dollars(attribution.net)}</dd>
+          <dt>Theoretical midpoint result</dt><dd>{dollars(attribution.midpointGross)}</dd>
+          <dt>Estimated ask-to-midpoint cost</dt><dd>{dollars(attribution.spreadDrag)}</dd>
+          <dt>Average positive net outcome</dt><dd>{dollars(attribution.avgGain)}</dd>
+          <dt>Average negative net outcome</dt><dd>{dollars(attribution.avgLoss)}</dd>
+          <dt>Maximum drawdown by window close</dt><dd>{dollars(attribution.drawdown)}</dd>
+          <dt>Correct favorite direction</dt><dd>{attribution.total.correct}/{attribution.total.n}</dd>
+          <dt>Last up to 30 settled directions</dt><dd>{attribution.hit30.correct}/{attribution.hit30.n}</dd>
+          <dt>Last up to 100 settled directions</dt><dd>{attribution.hit100.correct}/{attribution.hit100.n}</dd>
+        </dl>
+        <p className="decision-muted pb-3">Midpoint comparison is hypothetical; not a measured fill or slippage. Bid coverage: {attribution.spreadN}/{settled}. Rolling counts use close time, then series to break ties. Drawdown groups simultaneous closes. Directional correctness is not profit; correlated windows and limited loaded history do not establish a reliable advantage.</p>
+      </details>}
+      {coverage.length > 0 && <details className="rounded-md border border-border px-3">
+        <summary className="min-h-11 cursor-pointer py-3 text-sm font-medium">Recorded coverage by asset</summary>
+        <ul className="space-y-2 pb-3 text-sm">{coverage.map(c=><li key={c.asset}><strong>{c.asset}</strong> · {c.entries}/{c.checks} simulated entries · {c.skipped} recorded skips{c.incomplete > 0 && ` · ${c.incomplete} incomplete`}{c.entries === 0 && " · No simulated entry"}</li>)}</ul>
+        <p className="decision-muted pb-3">All recorded checks remain visible. A recorded skip is not a missing row or simulated loss. Coverage is limited to the loaded history.</p>
+      </details>}
+      <BenchmarkVisuals key={asset ?? "all"} rows={rows} asset={asset} />
       <button type="button" className="min-h-11 rounded border border-border px-3 text-sm" onClick={exportBenchmark}>Export market-favorite CSV</button>
       {incomplete > 0 && <p className="text-sm text-muted-foreground">{incomplete} incomplete checks excluded from scores.</p>}
       {reasons.length > 0 && <details className="rounded-md border border-border px-3">
@@ -45,11 +106,7 @@ export function MarketFavoriteResults({ compact = false, asset = null }: { compa
         <ul className="space-y-1 pb-3 text-sm">{reasons.map(([reason,n])=><li key={reason} className="flex justify-between gap-2"><span>{reason}</span><strong>{n}</strong></li>)}</ul>
       </details>}
       <p className="text-sm text-muted-foreground">Showing {Math.min(24,rows.length)} of {rows.length} matching checks, from the latest 500 across all assets.</p>
-      <ul className="divide-y">{rows.slice(0,24).map(row=><li key={`${row.series}:${row.window_end}`} className="py-2">
-        <strong>{row.asset}</strong> · closes {fmtEt(Date.parse(row.window_end))}
-        <p>{row.side ? `Simulated ${row.side} at ${dollars(row.ask_units)} + ${dollars(row.fee_units)} estimated fee · ${row.official_result ? `Official: ${row.official_result} · ${row.pnl_units===null?"score unavailable":`net ${dollars(row.pnl_units)}`}` : "Waiting for official result"}` : row.skip_reason ? `Skipped: ${benchmarkSkipLabel(row.skip_reason)}` : "Incomplete check"}</p>
-        {row.ticker && <p className="text-sm break-all">{row.ticker}{row.quote_at && ` · quote observed ${fmtEt(Date.parse(row.quote_at))}`}</p>}
-      </li>)}</ul>
+      <BenchmarkWindows rows={rows} />
     </>}
   </section>;
 }

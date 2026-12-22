@@ -14,5 +14,7 @@ it("labels the baseline separately from the market and does not claim validation
   expect(html).toContain("Kalshi price midpoint");
   expect(html).toContain("0.1700");
   expect(html).toContain("0.1900");
+  expect(html).toContain("10.5%");
+  expect(html).toContain("Brier skill vs. Kalshi");
   expect(html).toContain("not a fill or a measure of profit");
 });
