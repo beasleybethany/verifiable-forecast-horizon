@@ -53,3 +53,12 @@ it("uses a target pill wholly outside the candle plotting area",()=>{
   expect(Number(pill.getAttribute("x"))).toBeGreaterThan(Number(candle.getAttribute("x"))+Number(candle.getAttribute("width")));
   expect(svg.querySelector("[data-target-pill]")?.textContent).toContain("TARGET");
 });
+
+it("names the actual chart source and distinguishes stored candles from live event feeds", ()=>{
+  const t=Date.parse("2026-12-22T08:34:00Z");
+  const candle={t,o:10,h:12,l:9,c:11,v:5};
+  const {rerender}=render(<CandleChart candles={[candle]} reference={null} decimals={2} note={null} compact now={t+60_000} source="Kraken 1m"/>);
+  expect(screen.getByText(/Kraken 1m candles/)).toHaveTextContent("Separate from live trade feeds.");
+  rerender(<CandleChart candles={[candle]} reference={null} decimals={2} note={null} compact now={t+180_000} source="Stored Coinbase 1m"/>);
+  expect(screen.getByText(/Stored Coinbase 1m candles/)).toHaveTextContent("Historical; not current");
+});

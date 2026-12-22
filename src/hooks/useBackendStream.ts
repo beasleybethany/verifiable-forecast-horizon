@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { getDeskState } from "@/lib/desk.functions";
 import type { DeskState } from "@/lib/desk/types";
 
-export type StreamStatus = "connecting" | "healthy" | "stale";
+export type StreamStatus = "connecting" | "healthy" | "stale" | "paused";
 const POLL_MS = 2000;
 const STALE_MS = 4000;
 const MAX_TIMER_MS = 2_147_483_647;
@@ -30,18 +30,30 @@ export function marketPollDelay(cooldownMs: number | undefined): number {
  * Backend heartbeat: polls the server snapshot (live Kalshi data, signed with the account key).
  * Marks the stream stale when no snapshot arrives within 4s and backs off exponentially on failures.
  */
-export function useBackendStream() {
+export function useBackendStream(enabled = true) {
   const [snapshot, setSnapshot] = useState<{ state: DeskState | null; lastReceived: number | null; clockOffset: number; clientNow: number }>({ state: null, lastReceived: null, clockOffset: 0, clientNow: 0 });
   const { state, lastReceived, clockOffset, clientNow } = snapshot;
   const [retry, setRetry] = useState(0);
   const [lastError, setLastError] = useState<string | null>(null);
   const retryRef = useRef(0);
   const acceptedRef = useRef<DeskState | null>(null);
+  const nextAllowedAt = useRef(0);
   const [rejectedSnapshots, setRejectedSnapshots] = useState(0);
 
   useEffect(() => {
+    if (!enabled) {
+      setSnapshot({ state: null, lastReceived: null, clockOffset: 0, clientNow: Date.now() });
+      setLastError(null);
+      retryRef.current = 0;
+      setRetry(0);
+      return;
+    }
     let cancelled = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    const schedule = (delay: number) => {
+      nextAllowedAt.current = Date.now() + delay;
+      timer = setTimeout(tick, delay);
+    };
     const tick = async () => {
       const sent = Date.now();
       try {
@@ -53,7 +65,7 @@ export function useBackendStream() {
           setLastError("Older market snapshot ignored; waiting for newer evidence.");
           // Do not reset receipt time, refresh stale quote ages, or add requests
           // beyond the normal cadence. Honor either reported cooldown.
-          timer = setTimeout(tick, Math.max(marketPollDelay(s.marketCooldownMs),
+          schedule(Math.max(marketPollDelay(s.marketCooldownMs),
             marketPollDelay(acceptedRef.current?.marketCooldownMs)));
           return;
         }
@@ -64,19 +76,22 @@ export function useBackendStream() {
         setLastError(null);
         retryRef.current = 0;
         setRetry(0);
-        timer = setTimeout(tick, marketPollDelay(s.marketCooldownMs));
+        schedule(marketPollDelay(s.marketCooldownMs));
       } catch (e) {
         if (cancelled) return;
         setLastError((e as Error).message);
         const wait = Math.min(30000, 1000 * 2 ** retryRef.current);
         retryRef.current += 1;
         setRetry(retryRef.current);
-        timer = setTimeout(tick, wait);
+        schedule(wait);
       }
     };
-    void tick();
+    // Pausing and resuming this hook does not reset a known cooldown.
+    const remaining = nextAllowedAt.current - Date.now();
+    if (remaining > 0) timer = setTimeout(tick, remaining);
+    else void tick();
     return () => { cancelled = true; if (timer) clearTimeout(timer); };
-  }, []);
+  }, [enabled]);
 
   useEffect(() => {
     const updateClock = () => setSnapshot(previous => ({ ...previous, clientNow: Date.now() }));
@@ -86,9 +101,9 @@ export function useBackendStream() {
   }, []);
 
   const receiptAge = lastReceived === null ? Infinity : clientNow - lastReceived;
-  const backendHealthy = receiptAge >= 0 && receiptAge < STALE_MS;
-  const status: StreamStatus = lastReceived == null ? "connecting" : backendHealthy ? "healthy" : "stale";
+  const backendHealthy = enabled && receiptAge >= 0 && receiptAge < STALE_MS;
+  const status: StreamStatus = !enabled ? "paused" : lastReceived == null ? "connecting" : backendHealthy ? "healthy" : "stale";
   const serverNow = useCallback(() => Date.now() + clockOffset, [clockOffset]);
 
-  return { state, status, backendHealthy, lastReceived, clockOffset, retry, lastError, rejectedSnapshots, now: clientNow + clockOffset, serverNow };
+  return { state: enabled ? state : null, status, backendHealthy, lastReceived: enabled ? lastReceived : null, clockOffset, retry, lastError, rejectedSnapshots, now: clientNow + clockOffset, serverNow };
 }

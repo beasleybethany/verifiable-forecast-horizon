@@ -65,3 +65,43 @@ describe("app-session snapshot ordering", () => {
     expect(result.current.state?.serverNow).toBe(start);
   });
 });
+
+describe("pausing passive workspace polling", () => {
+  it("makes no desk requests until live demand resumes; pauses again without retaining fresh state", async () => {
+    vi.useFakeTimers();
+    const now = 1_800_000_000_000; vi.setSystemTime(now);
+    vi.mocked(getDeskState).mockResolvedValue({serverNow:now,markets:[],marketCooldownMs:30_000} as unknown as DeskState);
+    const {result,rerender}=renderHook(({enabled})=>useBackendStream(enabled),{initialProps:{enabled:false}});
+    expect(result.current.status).toBe("paused");
+    await act(async()=>{await vi.advanceTimersByTimeAsync(2_000);});
+    expect(getDeskState).not.toHaveBeenCalled();
+    rerender({enabled:true});
+    await act(async()=>{await Promise.resolve();});
+    expect(getDeskState).toHaveBeenCalledTimes(1);
+    expect(result.current.status).toBe("healthy");
+    rerender({enabled:false});
+    expect(result.current.state).toBeNull();
+    expect(result.current.backendHealthy).toBe(false);
+    expect(result.current.status).toBe("paused");
+    await act(async()=>{await vi.advanceTimersByTimeAsync(3_000);});
+    rerender({enabled:true});
+    expect(result.current.status).toBe("connecting");
+    await act(async()=>{await vi.advanceTimersByTimeAsync(26_000);});
+    expect(getDeskState).toHaveBeenCalledTimes(1);
+    await act(async()=>{await vi.advanceTimersByTimeAsync(2_000);});
+    expect(getDeskState).toHaveBeenCalledTimes(2);
+  });
+  it("ignores a quote response received after polling is paused", async () => {
+    vi.useFakeTimers();
+    const now=Date.now();
+    let resolve!: (state:DeskState)=>void;
+    vi.mocked(getDeskState).mockReturnValue(new Promise<DeskState>(r=>{resolve=r;}));
+    const {result,rerender}=renderHook(({enabled})=>useBackendStream(enabled),{initialProps:{enabled:true}});
+    rerender({enabled:false});
+    await act(async()=>{resolve({serverNow:now,markets:[]} as unknown as DeskState);});
+    expect(result.current.status).toBe("paused");
+    expect(result.current.state).toBeNull();
+    await act(async()=>{await vi.advanceTimersByTimeAsync(10_000);});
+    expect(getDeskState).toHaveBeenCalledTimes(1);
+  });
+});
