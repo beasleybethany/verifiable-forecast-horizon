@@ -1,4 +1,4 @@
-import { recordedFeedFaultLabel } from "@/lib/desk/feed-health";
+import { LiveCalibrationPanel } from "./LiveCalibrationPanel";
 import { useMemo, useState, type ReactNode } from "react";
 import { captureDelayMs, checkpointCorrect, hasRecordedPosition, publicPaperSkipLabel, recordedPaperPnl, recordPUp, trackRecordCsv, type PublicRecord } from "@/lib/desk/public-research";
 import { fmtEt } from "@/lib/desk/format";
@@ -306,7 +306,6 @@ export function TrackRecord({ rows, asset, onClear, onRestore, clearedAt }: {
                     <td role="cell"><span aria-hidden="true" className="desk-responsive-label">Direction bias</span><div className="desk-responsive-value">{r.direction ? <span className={r.direction === "UP" ? "text-up" : "text-dn"}>{r.direction}</span> : "—"}</div></td>
                     <td role="cell"><span aria-hidden="true" className="desk-responsive-label">Decision</span><div className="desk-responsive-value"><span className={r.signal.startsWith("ENTER") ? "text-up" : r.signal === "NO EDGE" ? "text-wa" : "text-muted-foreground"}>{rowDecision(r)}</span>
                       {!r.missed && (!r.side || !r.signal.startsWith("ENTER")) && r.skip_reason && <p className="text-xs text-muted-foreground">{publicPaperSkipLabel(r.skip_reason)}</p>}
-                      {r.feed_faults?.length ? <ul className="mt-1 space-y-0.5 text-xs text-muted-foreground">{r.feed_faults.map(fault=><li key={fault.venue+":"+fault.code}>{recordedFeedFaultLabel(fault)}</li>)}</ul> : null}
                       {hasRecordedPosition(r) && <p className="text-xs text-muted-foreground">Simulated {r.side}</p>}
                     </div></td>
                     <td role="cell"><span aria-hidden="true" className="desk-responsive-label">P(up)</span><div className="desk-responsive-value">{p == null ? "—" : `${(p * 100).toFixed(1)}%`}</div></td>
@@ -322,6 +321,9 @@ export function TrackRecord({ rows, asset, onClear, onRestore, clearedAt }: {
         {visibleRows.length < view.length && <button type="button" onClick={() => setVisibleLimit(n => n + 200)} className="m-3 min-h-11 rounded-md border border-border px-3 text-sm hover:bg-secondary">
           Show {Math.min(200, view.length - visibleRows.length)} older records
         </button>}
+      </div>
+      <div className="lg:col-span-3">
+        {asset ? <LiveCalibrationPanel rows={view} asset={asset} /> : <p className="desk-card text-sm text-muted-foreground">Choose an individual crypto asset above to inspect its probability calibration and matched market scores. Different assets and model versions are not pooled.</p>}
       </div>
     </section>
   );
