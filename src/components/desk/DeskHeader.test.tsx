@@ -10,6 +10,8 @@ it("keeps the asset visible and collapses connection and alert controls by defau
     sound={false} onSound={toggleSound} notifications={false} notificationPermission="default" onNotifications={() => {}} />);
   expect(screen.getByRole("heading", {name:"Horizon Observatory"})).toBeVisible();
   expect(screen.getByRole("button",{name:"BTC"})).toHaveAttribute("aria-current","true");
+  expect(screen.getByRole("button",{name:"BTC"})).toHaveAttribute("aria-pressed","true");
+  expect(screen.getByRole("button",{name:"ETH"})).toHaveAttribute("aria-pressed","false");
   fireEvent.click(screen.getByRole("button",{name:"ETH"}));
   expect(select).toHaveBeenCalledWith("ETH");
   const disclosure = container.querySelector("details")!;

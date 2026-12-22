@@ -1,0 +1,52 @@
+/** Shared display copy; never interprets raw provider messages or changes engine gates.
+ * Dynamic numbers and status facts belong to the existing measured evidence. */
+export const SITE_COPY = {
+  brand:{name:"Horizon Observatory",subtitle:"15-minute market research",paperBadge:"Practice only"},
+  workspaces:{
+    home:{label:"Home",description:"Live overview and market intelligence"},
+    markets:{label:"Live Markets",description:"See current prices, active rounds, quick trend clues"},
+    "prediction-engine":{label:"How This Guess Works",description:"See how the app makes a forecast and why it waits"},
+    "minute-intelligence":{label:"Minute-by-Minute Check-Ins",description:"See the app’s guesses at minutes 3, 6, 9, and 12, and whether they were right"},
+    "track-record":{label:"Past Results",description:"See how well the app’s saved guesses actually did"},
+    "research-laboratory":{label:"Testing Lab",description:"Check whether the model has enough evidence to trust"},
+    "paper-trading-ev":{label:"Practice Mode",description:"Hypothetical estimates and recorded paper research"},
+    "evidence-archive":{label:"History Log",description:"Official settlement records and evidence"},
+    "system-health":{label:"Is Everything Working?",description:"Check price sources, background checks and delays"},
+    "ai-research-assistant":{label:"Ask AI",description:"Ask questions about the research and its recorded evidence"},
+    "alerts-notifications":{label:"Alerts",description:"Browser alerts, audio and Telegram"},
+    methodology:{label:"How the App Works",description:"Research rules and limitations"},
+    settings:{label:"Settings",description:"Local accessibility and display preferences"},
+    "owner-administration":{label:"Owner Administration",description:"Restricted research controls"},
+  },
+  nav:{more:"More",groups:["Learn & History","Practice Tools","App & Settings"],disclosure:"Read-only research · no real orders"},
+  home:{
+    waitTitle:"Wait — no signal",marketOnly:"Market data only",goal:"Goal price",ends:"Ends at (Central)",estimate:"App’s estimate",
+    whyWait:"Why is it saying wait?",whySignal:"Why this signal?",seeResults:"See Past Results",marketDetails:"Market details",
+    noEstimate:"No estimate doesn’t mean 50/50.",earlyEstimate:"Early estimate; not validated and not a signal.",
+    comparison:"Is the app’s math ready yet?",roundProgress:"Round progress",
+    timerUnknown:"Waiting for a verified round timer.",windowOpen:"The time window is open. All other safety checks still need to pass.",
+    windowEarly:"Waiting for the 3:00–5:30 practice-entry window.",windowLate:"The practice-entry window has passed.",
+    preview:"Preview settings are on.",returnLive:"Return to live inputs",
+    ask:"Kalshi asking prices · before fees",lastPrices:"Last seen prices — not current",waitingPrices:"Waiting for Kalshi prices",
+  },
+  results:{
+    guessRecord:"App’s Guess Record",favorite:"Simple Comparison Test",pastGuesses:"Every Past Guess",download:"Download Spreadsheet (CSV)",
+    table:{window:"Round Ends",checkpoint:"Time Checked",asset:"Coin",pick:"App’s Pick",decision:"What It Did",chanceUp:"Chance of Going Up",outcome:"Actual Winner",right:"Right?",profit:"Practice Profit/Loss (¢)"},
+  },
+  markets:{rounds:"Open Kalshi Rounds",livePrice:"Live Price",distance:"Distance to Goal",clues:"Quick Price Clues",chart:"Recent Price Trend (1-Minute Chart)"},
+  health:{
+    stages:{spot_ingest:"Price Updates",paper_checkpoint:"Practice Checks",paper_settle:"App Score Checks",paper_favorite_capture:"Favorite Comparison",paper_favorite_settle:"Favorite Score Checks"},
+    labels:{"never-recorded":"No run recorded",running:"Running",healthy:"Recent run completed",failed:"Last run failed",stale:"No recent run",unavailable:"Status unavailable"},
+    failures:{
+      "kalshi-rate-limit":"Kalshi is limiting requests or a cooldown blocked this check.",
+      "capture-window-expired":"The worker reached the checkpoint after its capture window.",
+      "no-active-market":"No active Kalshi crypto contract was available.",
+      "capture-incomplete":"Some required market data did not pass the capture checks.",
+      "spot-ingestion-integrity":"Saved price history failed freshness or integrity checks.",
+      "settlement-integrity":"Official settlement evidence failed an integrity check.",
+      "checkpoint-storage":"Checkpoint storage or its diagnostics did not complete normally.",
+      unknown:"A failure was recorded, but its cause could not be confirmed.",
+    },
+  },
+  minute:{current:"Current 15-Minute Round",last:"Last Finished Round",earlier:"Earlier Finished Round",scorecard:"Accuracy by Check-In Time",background:"Background Checks",refresh:"Refresh"},
+} as const;

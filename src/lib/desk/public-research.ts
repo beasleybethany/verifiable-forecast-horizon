@@ -101,11 +101,21 @@ export function recordedPaperPnl(row: PublicRecord): number | null {
   return row.net_pnl;
 }
 
+/** Export only known public reasons. A recorded miss is not proof of its upstream cause. */
+export function publicRecordTimingReason(row: PublicRecord): string {
+  if (row.missed) return row.kind === "paper" && row.minute === 11
+    ? "Paper check marked missed; upstream cause unverified."
+    : "Forecast checkpoint marked missed; upstream cause unverified.";
+  if (hasRecordedPosition(row)) return "";
+  const label = publicPaperSkipLabel(row.skip_reason);
+  return label;
+}
+
 export function trackRecordCsv(rows: PublicRecord[]): string {
   const head = [
     "window_end", "ticker", "minute", "asset", "missed", "called", "signal", "p_up", "p_yes",
     "edge", "yes_ask", "no_ask", "spot", "reference", "official_result", "right", "paper_cents",
-    "rules_sha256", "model_version", "captured_at", "scheduled_at", "capture_delay_ms", "settled_at",
+    "rules_sha256", "model_version", "captured_at", "scheduled_at", "capture_delay_ms", "settled_at", "kind", "reason",
   ];
   const lines = rows.map((row) => {
     const correct = checkpointCorrect(row);
@@ -117,7 +127,7 @@ export function trackRecordCsv(rows: PublicRecord[]): string {
       recordPUp(row) ?? "", row.probability ?? "", row.edge ?? "", row.yes_ask ?? "", row.no_ask ?? "",
       row.spot ?? "", row.reference ?? "", row.official_result, right, paperCents,
       row.rules_sha256 ?? "", row.model_version, row.captured_at,
-      row.scheduled_at, captureDelayMs(row) ?? "", row.settled_at ?? "",
+      row.scheduled_at, captureDelayMs(row) ?? "", row.settled_at ?? "", row.kind, publicRecordTimingReason(row),
     ]
       .map((value) => `"${String(value).replace(/"/g, '""')}"`)
       .join(",");

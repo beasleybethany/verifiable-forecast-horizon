@@ -1,5 +1,6 @@
 // Descriptive out-of-sample calibration on stored, official settled predictions.
 // Keep one fixed checkpoint per window and one model version per asset.
+export const MIN_DESCRIPTIVE_WINDOWS=30;
 export type CalibrationRecord = {
   asset: string; ticker: string; kind: string; minute: number; missed: boolean;
   probability: number | null; official_result: string; model_version: string;
@@ -18,7 +19,7 @@ export function recordedMarketMidpoint(yesAsk: number | null | undefined, noAsk:
 
 /** Descriptive matched-sample skill; zero market error makes the ratio undefined. */
 export function matchedBrierSkill(n: number, model: number | null, market: number | null): number | null {
-  if (!Number.isSafeInteger(n) || n < 30 || model === null || market === null ||
+  if (!Number.isSafeInteger(n) || n < MIN_DESCRIPTIVE_WINDOWS || model === null || market === null ||
       !Number.isFinite(model) || !Number.isFinite(market) || model < 0 || model > 1 || market <= 0 || market > 1) return null;
   return 1 - model / market;
 }

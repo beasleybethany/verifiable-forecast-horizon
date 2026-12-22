@@ -1,3 +1,4 @@
+import { SITE_COPY } from "@/lib/desk/site-copy";
 import { useState } from "react";
 import { PairedCheckpointChart } from "./PairedCheckpointChart";
 import { useQuery } from "@tanstack/react-query";
@@ -6,6 +7,7 @@ import { MARKS } from "@/lib/desk/forecast";
 import { fmtCentralTimestamp } from "@/lib/desk/format";
 import { captureGraceMs } from "@/lib/desk/paper-schedule";
 import { captureDelayMs, publicPaperSkipLabel, type PublicRecord } from "@/lib/desk/public-research";
+import { recordedFeedFaultLabel } from "@/lib/desk/feed-health";
 import { checkpointForecast, checkpointScorecard } from "@/lib/desk/checkpoint-scorecard";
 import type { AssetId } from "@/lib/desk/assets";
 import type { MarketView } from "@/lib/desk/types";
@@ -59,8 +61,8 @@ function WindowMarks({asset,window,rows,now,closed,source,historical=false}:{ass
       .reduce<PublicRecord|undefined>((last,item) => !last || Date.parse(item.captured_at) > Date.parse(last.captured_at) ? item : last,undefined);
     return {minute,scheduled,row};
   });
-  const heading = closed ? historical ? "Earlier recorded closed window" : "Latest recorded closed window" : "Current window";
-  return <section className="space-y-2" aria-label={closed ? heading : "Current window checkpoints"}>
+  const heading = closed ? historical ? SITE_COPY.minute.earlier : SITE_COPY.minute.last : SITE_COPY.minute.current;
+  return <section className="space-y-2" aria-label={heading}>
     <h4 className="font-medium">{heading}</h4>
     <p className="text-xs break-all">{window.ticker} · {closed ? "Closed" : "Closes"} <DeskTime ms={window.end}/></p>
     {source && <p className="text-xs text-muted-foreground">Window source: {source}. This does not establish a fresh quote.</p>}
@@ -86,10 +88,10 @@ function WindowMarks({asset,window,rows,now,closed,source,historical=false}:{ass
           const call = delay !== null && delay <= GRACE && t < window.end && forecast?.yes != null
             ? forecast?.direction : null;
           const late = delay !== null && (delay > GRACE || t >= window.end);
-          const status = call === "UP" ? "Forecast: Up" : call === "DOWN" ? "Forecast: Down"
-            : now < scheduled ? "Upcoming" : row?.missed ? "Checkpoint missed"
-            : late ? "Late capture" : row ? "No forecast"
-            : now - scheduled <= GRACE ? "Waiting for capture" : "No saved check";
+          const status = call === "UP" ? "Guess saved: Up" : call === "DOWN" ? "Guess saved: Down"
+            : now < scheduled ? "Coming up" : row?.missed ? "Recorded miss"
+            : late ? "Late capture" : row ? "Checked; no guess saved"
+            : now - scheduled <= GRACE ? "Waiting for capture" : "Not recorded";
           const blockReason = row ? publicPaperSkipLabel(row.skip_reason) : null;
           return <li key={minute} className="min-w-0 rounded border border-border bg-secondary/30 p-2">
             <p className="desk-num text-xs">{minute} min</p>
@@ -118,8 +120,8 @@ function WindowMarks({asset,window,rows,now,closed,source,historical=false}:{ass
           : row?.official_result === "PENDING" ? "Awaiting official result"
           : row?.official_result === "YES" || row?.official_result === "NO" ? "Official result recorded; direction not scorable"
           : "No scorable official result";
-        const label = row?.missed ? "Missed: outside 5s grace" : direction ? (correct !== null ? "Scored" : "Forecast recorded")
-          : row ? "Checked; no forecast" : now < scheduled ? "Scheduled" : closed ? "Not recorded" : "No record yet";
+        const label = row?.missed ? "Recorded miss" : direction ? (correct !== null ? "Graded" : "Guess saved")
+          : row ? "Checked; no guess saved" : now < scheduled ? "Coming up" : closed ? "Not recorded" : now - scheduled <= GRACE ? "Waiting for capture" : "Not recorded";
         return <li key={minute} className="min-w-0 rounded border p-2 text-sm">
           <strong>{minute} min</strong><p>{label}</p>
           <p className="text-xs text-muted-foreground">Due <DeskTime ms={scheduled}/></p>
@@ -136,7 +138,8 @@ function WindowMarks({asset,window,rows,now,closed,source,historical=false}:{ass
           {result?.yes != null && <p className="text-xs">Horizon estimate: YES {(result.yes*100).toFixed(1)}%</p>}
           {result?.midpoint != null && <p className="text-xs">Recorded Kalshi midpoint: YES {(result.midpoint*100).toFixed(1)}% · {result.favorite ? `favored ${result.favorite}` : "no favorite"}</p>}
           {settlement && <p className="text-xs">{settlement}{correct !== null ? ` · Kalshi settled ${row!.official_result}` : ""}</p>}
-          {row && !row.missed && !direction && <p className="text-xs">{publicPaperSkipLabel(row.skip_reason)}</p>}
+          {row?.missed && <p className="text-xs text-muted-foreground">Cause not confirmed by this record. The time it was logged is not the capture time.</p>}
+          {row && !row.missed && !direction && <><p className="text-xs">{publicPaperSkipLabel(row.skip_reason)}</p>{(row.feed_faults??[]).map((fault,index)=><p key={index} className="text-xs text-muted-foreground">{recordedFeedFaultLabel(fault)}</p>)}</>}
         </li>;
       })}
     </ol>
@@ -182,9 +185,9 @@ function ClosedWindowBrowser({ asset, windows, rows, now }: {
 
 function Scorecard({rows,now}:{rows:PublicRecord[];now:number}) {
   const marks = checkpointScorecard(rows,now);
-  return <section aria-label="Checkpoint scorecard" className="space-y-2 border-t pt-3">
-    <h4 className="font-medium">Checkpoint scorecard</h4>
-    <p className="text-sm text-muted-foreground">Recent saved checks for this asset. Forecasts are research only. The grade uses Kalshi’s official outcome for the same contract, not an exchange’s spot price.</p>
+  return <section aria-label={SITE_COPY.minute.scorecard} className="space-y-2 border-t pt-3">
+    <h4 className="font-medium">{SITE_COPY.minute.scorecard}</h4>
+    <p className="text-sm text-muted-foreground">Recent saved checks for this asset. Missing records are not counted as recorded misses. Forecasts are research only. The grade uses Kalshi’s official outcome for the same contract, not an exchange’s spot price.</p>
     <ul className="grid grid-cols-1 gap-2 min-[360px]:grid-cols-2 sm:grid-cols-4">
       {marks.map(m => {
         const recorded = m.forecasts + m.noForecast + m.missed;
@@ -211,14 +214,15 @@ export function CheckpointTimeline({asset,market,now,marketOnly}:{asset:AssetId;
   });
   const {current,closed,relevant,source,ambiguous} = selectCheckpointWindows(asset,market,now,q.data??[]);
   return <section className="desk-card space-y-4" aria-label="Checkpoint progress">
-    <h3 className="desk-label">{asset} · recorded checkpoints</h3>
+    <h3 className="desk-label">{asset} · Minute-by-Minute Check-Ins</h3>
+    <p className="text-xs text-muted-foreground">See the app’s saved guesses at minutes 3, 6, 9, and 12, and whether they were right. Research estimates, not trade advice.</p>
     {marketOnly ? <p className="text-sm">Market data only. Horizon does not record model checkpoints for this asset.</p>
       : q.isPending ? <p role="status">Loading recorded checkpoints…</p>
       : q.isError ? <p role="alert">Checkpoint history unavailable. <button type="button" className="min-h-11 underline" disabled={q.isFetching} onClick={()=>void q.refetch()}>{q.isFetching ? "Retrying…" : "Retry history"}</button></p>
       : <>
         <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs text-muted-foreground">
           <p>History last loaded <DeskTime ms={q.dataUpdatedAt}/>. This is not the capture time.</p>
-          <button type="button" className="min-h-11 underline" disabled={q.isFetching} onClick={()=>void q.refetch()}>{q.isFetching ? "Refreshing…" : "Refresh history"}</button>
+          <button type="button" className="min-h-11 underline" disabled={q.isFetching} onClick={()=>void q.refetch()}>{q.isFetching ? "Refreshing…" : SITE_COPY.minute.refresh}</button>
         </div>
         {current ? <WindowMarks asset={asset} window={current} rows={relevant} now={now} closed={false} source={source}/>
           : <p className="text-sm">{ambiguous ? "Stored records disagree about the current window. Waiting for verified contract metadata." : "No current contract verified or recorded yet."}</p>}
@@ -226,6 +230,6 @@ export function CheckpointTimeline({asset,market,now,marketOnly}:{asset:AssetId;
         <Scorecard rows={relevant} now={now}/>
       </>}
     {!marketOnly && <p className="text-xs text-muted-foreground">Shows the current window and lets you review loaded closed windows. No record isn’t proof of a missed check. A capture or correct call is not a simulated entry.</p>}
-    <a className="inline-flex min-h-11 items-center text-sm underline" href={`/desk/track-record?asset=${encodeURIComponent(asset)}`}>See {asset} Results</a>
+    <a className="inline-flex min-h-11 items-center text-sm underline" href={`/desk/track-record?asset=${encodeURIComponent(asset)}`}>See All {asset} Results</a>
   </section>;
 }

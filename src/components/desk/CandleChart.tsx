@@ -1,3 +1,4 @@
+import { SITE_COPY } from "@/lib/desk/site-copy";
 import { useEffect, useMemo, useState } from "react";
 import type { Candle } from "@/lib/desk/types";
 import { ema } from "@/lib/desk/forecast";
@@ -10,7 +11,7 @@ export function targetLabelY(target: number, ticks: readonly number[], min: numb
   return candidates.filter(y=>ticks.every(t=>Math.abs(t-y)>=22)).sort((a,b)=>Math.abs(a-center)-Math.abs(b-center))[0] ?? center;
 }
 
-export function CandleChart({ candles, reference, decimals, note, status = "success", error = null, retrying = false, onRetry, compact = false, now }: {
+export function CandleChart({ candles, reference, decimals, note, status = "success", error = null, retrying = false, onRetry, compact = false, beginner = false, now }: {
   candles: Candle[];
   reference: number | null;
   decimals: number;
@@ -20,6 +21,7 @@ export function CandleChart({ candles, reference, decimals, note, status = "succ
   retrying?: boolean;
   onRetry?: () => void;
   compact?: boolean;
+  beginner?: boolean;
   now?: number;
 }) {
   const [el, setEl] = useState<HTMLDivElement | null>(null);
@@ -31,7 +33,7 @@ export function CandleChart({ candles, reference, decimals, note, status = "succ
     ro.observe(el);
     return () => ro.disconnect();
   }, [el]);
-  const H = W < 500 ? (compact ? 176 : 220) : 280;
+  const H = W < 500 ? (compact ? 152 : 220) : 280;
   const data = useMemo(() => {
     const limit = W < 500 ? 30 : 45;
     const latest = candles.at(-1)?.t;
@@ -68,8 +70,8 @@ export function CandleChart({ candles, reference, decimals, note, status = "succ
     return (
       <section className="desk-card instrument-price-chart" aria-label="Price chart availability">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className={compact ? "decision-chart-heading" : "desk-label"}>{compact ? "Exchange price" : "Price & indicator chart · 1m"}</div>
-          <span className="instrument-proxy">Exchange proxy<span className="sr-only">, not settlement</span></span>
+          <div className={compact ? "decision-chart-heading" : "desk-label"}>{beginner ? SITE_COPY.markets.chart : compact ? "Exchange price" : "Price & indicator chart · 1m"}</div>
+          <span className="instrument-proxy">{beginner ? "Exchange price · not official settlement" : <>Exchange proxy<span className="sr-only">, not settlement</span></>}</span>
         </div>
         <div ref={setEl} className="instrument-chart-body mt-2 flex flex-col items-center justify-center gap-3 text-center text-xs text-muted-foreground">
           <p role={unavailable ? "alert" : "status"}>{message}</p>
@@ -99,17 +101,17 @@ export function CandleChart({ candles, reference, decimals, note, status = "succ
   return (
     <section className="desk-card instrument-price-chart">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className={compact ? "decision-chart-heading" : "desk-label"}>{compact ? "Exchange price" : "Price & indicator chart · 1m"}</div>
+        <div className={compact ? "decision-chart-heading" : "desk-label"}>{beginner ? SITE_COPY.markets.chart : compact ? "Exchange price" : "Price & indicator chart · 1m"}</div>
         <div className="flex flex-wrap gap-3 text-[11px] text-muted-foreground">
-          <span className="instrument-proxy">Exchange proxy<span className="sr-only">, not settlement</span></span>
+          <span className="instrument-proxy">{beginner ? "Exchange price · not official settlement" : <>Exchange proxy<span className="sr-only">, not settlement</span></>}</span>
           <>
-            <span className="flex items-center gap-1"><span className="h-0.5 w-3 bg-wa" />EMA 9</span>
-            <span className="flex items-center gap-1"><span className="h-0.5 w-3 bg-chart-2" />EMA 21</span>
+            <span className="flex items-center gap-1"><span className="h-0.5 w-3 bg-wa" />{beginner ? "Fast average (EMA 9)" : "EMA 9"}</span>
+            <span className="flex items-center gap-1"><span className="h-0.5 w-3 bg-chart-2" />{beginner ? "Slow average (EMA 21)" : "EMA 21"}</span>
           </>
           {reference !== null && <span className="flex items-center gap-1"><span className="h-0 w-3 border-t border-dashed border-foreground" />Verified contract target</span>}
         </div>
       </div>
-      {compact && <p className="decision-muted">1-minute exchange candles · {chartIsStale || status === "error" || error ? "Historical; not current" : "Last candle"} {fmtEt(last.t)} Central.</p>}
+      {(compact || beginner) && <p className="decision-muted">1-minute exchange candles · {chartIsStale || status === "error" || error ? "Historical; not current" : "Last candle"} {fmtEt(last.t)} Central.</p>}
       <div ref={setEl} className="instrument-chart-body mt-2 w-full">
       <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} className="block h-auto max-w-full" role="img" aria-label={compact ? `1-minute exchange price candles${reference === null ? "" : " with verified contract target"}` : "1-minute candlestick chart with EMA 9, EMA 21 and window reference"}>
         {ticks.map((t) => (

@@ -36,3 +36,18 @@ it("applies the same cost cap as the decision card and exposes a native asset bu
   expect(screen.getByRole("button",{name:"TEST-CONTRACT",pressed:true})).toBeVisible();
   expect(screen.queryByText(/simulate/i)).not.toBeInTheDocument();
 });
+
+it("uses beginner labels and distinguishes absent rounds from missing data", () => {
+  const props = { markets: [], forecasts: {}, now, selected: "BTC" as const, onSelect: () => {} };
+  const { rerender } = render(<ContractsTable {...props} quotesUsable={true} />);
+  expect(screen.getByRole("heading", { name: "Open Kalshi Rounds" })).toBeVisible();
+  expect(screen.getByRole("columnheader", { name: "Cost for YES" })).toBeVisible();
+  expect(screen.getByRole("columnheader", { name: "Estimated Edge (after costs)" })).toBeVisible();
+  expect(screen.getByText("No active rounds found right now.")).toBeVisible();
+  rerender(<ContractsTable {...props} quotesUsable={true} emptyEvidenceKnown={false} />);
+  expect(screen.queryByText("No active rounds found right now.")).not.toBeInTheDocument();
+  expect(screen.getByText("Round information is unavailable right now. Waiting for a fresh update.")).toBeVisible();
+  rerender(<ContractsTable {...props} quotesUsable={false} />);
+  expect(screen.queryByText("No active rounds found right now.")).not.toBeInTheDocument();
+  expect(screen.getByText("Round information is unavailable right now. Waiting for a fresh update.")).toBeVisible();
+});

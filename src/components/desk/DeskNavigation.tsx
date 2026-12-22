@@ -1,18 +1,19 @@
 import { Link } from "@tanstack/react-router";
 import type { MouseEvent } from "react";
+import { SITE_COPY } from "@/lib/desk/site-copy";
 import { WORKSPACES, type Workspace } from "@/lib/desk/workspaces";
 import { Orbit, LayoutDashboard, ChartCandlestick, BrainCircuit, Timer, ChartNoAxesCombined, FlaskConical, Calculator, Archive, Activity, MessageSquare, Bell, BookOpen, Settings, Shield, Ellipsis } from "lucide-react";
 
 const icons = [LayoutDashboard, ChartCandlestick, BrainCircuit, Timer, ChartNoAxesCombined, FlaskConical, Calculator, Archive, Activity, MessageSquare, Bell, BookOpen, Settings, Shield];
 const primary = [
-  { id: "home", label: "Forecast" },
-  { id: "track-record", label: "Results" },
-  { id: "markets", label: "Markets" },
+  { id: "home", label: SITE_COPY.workspaces.home.label },
+  { id: "track-record", label: SITE_COPY.workspaces["track-record"].label },
+  { id: "markets", label: SITE_COPY.workspaces.markets.label },
 ] as const;
 const researchGroups = [
-  { label: "Markets & evidence", ids: ["prediction-engine", "minute-intelligence", "evidence-archive", "methodology"] },
-  { label: "Research tools", ids: ["paper-trading-ev", "research-laboratory", "ai-research-assistant"] },
-  { label: "Site & settings", ids: ["system-health", "alerts-notifications", "settings"] },
+  { label: SITE_COPY.nav.groups[0], ids: ["prediction-engine", "minute-intelligence", "evidence-archive", "methodology"] },
+  { label: SITE_COPY.nav.groups[1], ids: ["paper-trading-ev", "research-laboratory", "ai-research-assistant"] },
+  { label: SITE_COPY.nav.groups[2], ids: ["system-health", "alerts-notifications", "settings"] },
 ] as const satisfies readonly { label: string; ids: readonly Workspace[] }[];
 const workspace = (id: Workspace) => WORKSPACES.find(item => item.id === id)!;
 
@@ -37,16 +38,16 @@ export function DeskNavigation({ active }: { active: Workspace }) {
     return <Link key={item.id} to="/desk/$section" params={{ section: item.id }} {...props}>{children}</Link>;
   };
   const menu = (style: "desktop" | "mobile") => (
-      <details className={`workspace-more workspace-more--${style}`} data-current={researchGroups.some(group => group.ids.some(id => id === active))} onKeyDown={event => {
+      <details className={`workspace-more workspace-more--${style}`} data-current={active==="owner-administration"||researchGroups.some(group => group.ids.some(id => id === active))} onKeyDown={event => {
         if (event.key !== "Escape" || !event.currentTarget.open) return;
         event.currentTarget.open = false;
         event.currentTarget.querySelector("summary")?.focus();
       }}>
-        <summary><Ellipsis size={17} aria-hidden="true" /><span>More</span></summary>
+        <summary><Ellipsis size={17} aria-hidden="true" /><span>{SITE_COPY.nav.more}</span></summary>
         <div className="workspace-more-menu">
           {researchGroups.map(group => <div key={group.label} className="workspace-more-group">
             <p>{group.label}</p>
-            {group.ids.map(id => itemLink(workspace(id), id === "prediction-engine" ? "Forecast details" : id === "paper-trading-ev" ? "Manual Practice" : undefined))}
+            {group.ids.map(id => itemLink(workspace(id), undefined))}
           </div>)}
         </div>
       </details>
@@ -68,6 +69,6 @@ export function DeskNavigation({ active }: { active: Workspace }) {
       {primary.map(item => itemLink(workspace(item.id), item.label))}
       {menu("mobile")}
     </nav>
-    <p className="workspace-disclosure">Read-only research · no real orders</p>
+    <p className="workspace-disclosure">{SITE_COPY.nav.disclosure}</p>
   </aside>;
 }

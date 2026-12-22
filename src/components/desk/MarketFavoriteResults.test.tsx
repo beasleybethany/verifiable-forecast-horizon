@@ -24,7 +24,8 @@ it("shows the same signed, exact loss on both views for the 43-settlement ledger
   expect(within(results).getByText("−$3.3620")).toBeVisible();
   for (const section of [home,results]) expect(within(section).getByText(/Simulated loss/)).toBeVisible();
   expect(within(results).getByText(/\$31\.00 gross payout − \$34\.362/)).toBeVisible();
-  expect(within(results).getByRole("button",{name:"Export market-favorite CSV"})).toBeEnabled();
+  expect(within(results).getByText(/that is not \$1 in profit/)).toBeVisible();
+  expect(within(results).getByRole("button",{name:"Download Kalshi favorite results (CSV)"})).toBeEnabled();
 });
 
 it("recomputes the ledger and exports numeric negative values without treating skipped rows as trades",()=>{

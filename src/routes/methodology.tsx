@@ -1,4 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { useExperiencePreferences } from "@/hooks/useExperiencePreferences";
 import { DeskNavigation } from "@/components/desk/DeskNavigation";
 import { METHODOLOGY_REVISION, methodologyGateRows } from "@/lib/desk/methodology-display";
 
@@ -17,8 +18,9 @@ export const Route = createFileRoute("/methodology")({
 });
 
 function MethodologyPage() {
+  const {preferences}=useExperiencePreferences();
   return (
-    <div className="horizon-workspace"><DeskNavigation active="methodology" />
+    <div className="horizon-workspace" data-theme={preferences.theme} data-density={preferences.density} data-reduced-motion={preferences.reducedMotion ? "true" : "false"}><DeskNavigation active="methodology" />
     <main id="workspace-main" className="horizon-desk workspace-content mx-auto w-full max-w-4xl space-y-4 pb-24 sm:pb-8">
       <header id="methodology-top" className="space-y-2 border-b border-border pb-3">
         <Link to="/" className="text-sm text-muted-foreground hover:text-foreground">← Back to research desk</Link>

@@ -1,5 +1,8 @@
 import type { ReactNode } from "react";
 import { ArrowRight, ChevronDown, Clock3 } from "lucide-react";
+import { SITE_COPY } from "@/lib/desk/site-copy";
+import { RoundProgress } from "./RoundProgress";
+import { QuickUpDownBar } from "./QuickUpDownBar";
 import { KalshiMarketReview } from "./KalshiMarketReview";
 import { projectPaperDecision } from "./PaperDecisionSummary";
 import { displayedQuoteAge } from "@/lib/desk/live-display-diagnostics";
@@ -27,10 +30,10 @@ const clearReason: Partial<Record<NonNullable<ForecastResult["gate"]>, string>> 
   quotes: "A usable quote or verified fee is missing.",
 };
 
-export function CurrentDecision({ asset, decimals, market, now, quoteStatus, cooldownNote, hasQuote, forecast, live, preview, blocker, marketOnly, evidence, sharedReason, onReturnLive, showReview = true }: {
+export function CurrentDecision({ asset, decimals, market, now, quoteStatus, cooldownNote, hasQuote, forecast, live, preview, blocker, marketOnly, evidence, sharedReason, onReturnLive, showReview = true, showQuickQuotes = false, spotPrice=null, onReviewQuote }: {
   asset: string; decimals: number; market: MarketView | undefined; now: number;
   quoteStatus: QuoteStatus; cooldownNote?: string; hasQuote: boolean; forecast: ForecastResult; live: boolean; preview: boolean;
-  blocker: string; marketOnly: boolean; evidence: ReactNode; sharedReason?: string; onReturnLive?: () => void; showReview?: boolean;
+  blocker: string; marketOnly: boolean; evidence: ReactNode; sharedReason?: string; onReturnLive?: () => void; showReview?: boolean; showQuickQuotes?:boolean; spotPrice?:number|null; onReviewQuote?:()=>void;
 }) {
   const contract = currentContract(market, now, quoteStatus) ? market : null;
   const p = displayProbability(forecast.pYes, !!contract && !marketOnly && live && !preview);
@@ -49,45 +52,47 @@ export function CurrentDecision({ asset, decimals, market, now, quoteStatus, coo
   const target = contract?.reference != null && contract.reference > 0 ? fmtUsd(contract.reference, decimals) : "—";
   return <section className="desk-card decision-home-card" aria-label="Current forecast">
     <div className="decision-home-top">
-      <p className="decision-eyebrow">{asset} · 15-minute forecast</p>
+      <p className="decision-eyebrow">{asset} · Next 15 minutes</p>
       <div className="instrument-top-badges">
         {contract && <span className="instrument-clock desk-num" aria-label="Time left">{fmtClock(contract.windowEnd - now)} left</span>}
-        <span className="forecast-research-badge">Paper only</span>
+        <span className="forecast-research-badge">{SITE_COPY.brand.paperBadge}</span>
       </div>
     </div>
     <div className="decision-home-call" data-state={entry ? "qualified" : marketOnly ? "market" : "waiting"}>
-      <h2>{marketOnly ? "Market data only" : entry ? `${entry.direction === "UP" ? "Up" : "Down"} · simulate ${entry.side}` : "No signal"}</h2>
+      <h2>{marketOnly ? SITE_COPY.home.marketOnly : entry ? `${entry.direction === "UP" ? "Up" : "Down"} · simulate ${entry.side}` : SITE_COPY.home.waitTitle}</h2>
       <p>{reason}</p>
-      {preview && onReturnLive && <p className="mt-2 text-sm">Preview settings are on. <button type="button" className="min-h-11 underline" onClick={onReturnLive}>Return to live inputs</button></p>}
+      {preview && onReturnLive && <p className="mt-2 text-sm">Preview settings are on. <button type="button" className="min-h-11 underline" onClick={onReturnLive}>{SITE_COPY.home.returnLive}</button></p>}
     </div>
     <dl className="decision-home-facts" aria-label="Current contract">
-      <div><dt>Target</dt><dd>{target}</dd></div>
-      <div><dt>Closes (Central)</dt><dd>{contract ? fmtEt(contract.windowEnd) : "—"}</dd></div>
-      <div><dt>Model estimate</dt><dd>{p === null ? "—" : `YES ${probabilityLabel(p)}`}</dd>
+      <div><dt>{SITE_COPY.home.goal}</dt><dd>{target}</dd></div>
+      <div><dt>{SITE_COPY.home.ends}</dt><dd>{contract ? fmtEt(contract.windowEnd) : "—"}</dd></div>
+      <div><dt>{SITE_COPY.home.estimate}</dt><dd>{p === null ? "—" : `YES ${probabilityLabel(p)}`}</dd>
         {p !== null && <span className="decision-muted">NO {probabilityLabel(1 - p)}</span>}</div>
     </dl>
     {entry ? <div className="decision-cost">
       <strong>1 simulated contract · {fmtUsd(entry.allIn, 4).replace(/(\.\d{2})0+$/, "$1")} estimated total</strong>
       <p>Includes the observed ask, estimated fee, and price movement allowance. This card places no orders.</p>
-    </div> : <p className="decision-note">{marketOnly ? "Quotes are separate from the benchmark." : p === null ? "No estimate doesn’t mean 50/50." : forecast.modelValidated ? "An estimate alone isn’t a signal." : "Unvalidated estimate, not a signal."}</p>}
+    </div> : <p className="decision-note">{marketOnly ? "Quotes are separate from the benchmark." : p === null ? SITE_COPY.home.noEstimate : forecast.modelValidated ? "An estimate alone isn’t a signal." : SITE_COPY.home.earlyEstimate}</p>}
     {freshRemaining !== null && <div className="instrument-freshness" aria-hidden="true"><i style={{ width: `${freshRemaining * 100}%` }} /></div>}
     <p className="decision-quote" data-quote={quoteStatus}><Clock3 size={14} aria-hidden="true" /><span>Kalshi quote: <strong>{quoteText}</strong>{quoteTime !== null && <> · {fmtCentralTimestamp(quoteTime)}{quoteStatus === "Fresh" && quoteAge !== null && ` · ${(quoteAge / 1000).toFixed(1)}s old`}</>}</span></p>
+    {showQuickQuotes&&!marketOnly&&!preview&&<RoundProgress contract={contract} now={now}/> }
+    {showQuickQuotes&&!marketOnly&&!preview&&onReviewQuote&&<QuickUpDownBar key={asset} asset={asset} market={market} now={now} quoteStatus={quoteStatus} cooldownNote={cooldownNote} spotPrice={spotPrice} onReview={onReviewQuote}/>}
     <div className="decision-home-actions">
       <details className="forecast-summary-evidence">
-        <summary><ChevronDown size={16} aria-hidden="true" /> {marketOnly ? "Market details" : entry ? "Why this signal?" : "Why no signal?"}</summary>
+        <summary><ChevronDown size={16} aria-hidden="true" /> {marketOnly ? SITE_COPY.home.marketDetails : entry ? SITE_COPY.home.whySignal : SITE_COPY.home.whyWait}</summary>
         <div className="decision-expanded">
           <dl className="forecast-summary-health">
-            <div><dt>Contract</dt><dd className="break-all">{contract?.ticker ?? "Unavailable"}</dd></div>
-            <div><dt>Settlement index</dt><dd>{contract?.settlementIndex ?? "Unavailable"}</dd></div>
+            <div><dt>Round ID</dt><dd className="break-all">{contract?.ticker ?? "Unavailable"}</dd></div>
+            <div><dt>Official price tracker</dt><dd>{contract?.settlementIndex ?? "Unavailable"}</dd></div>
             {contract && <div><dt>Contract direction</dt><dd>YES = {contract.yesDirection === "UP" ? "Up" : "Down"} · NO = {contract.yesDirection === "UP" ? "Down" : "Up"}</dd></div>}
             {!marketOnly && <div><dt>Model</dt><dd>{forecast.modelValidated ? "Validated" : "Not validated"} · {forecast.modelVersion}</dd></div>}
           </dl>
-          {!marketOnly && <p>Horizon considers a paper entry only with 3:00–5:30 left and when all checks pass.</p>}
+          {!marketOnly && <p>Horizon considers a practice entry only with 3:00–5:30 left and when all safety checks pass.</p>}
           {entry && <p>Ask {fmtUsd(entry.ask, 4)} + fee estimate {fmtUsd(entry.fee)} + price movement allowance {fmtUsd(entry.slippage)}.</p>}
           {evidence}
         </div>
       </details>
-      <a href="/desk/track-record" className="decision-result-link">See Results <ArrowRight size={16} aria-hidden="true" /></a>
+      <a href="/desk/track-record" className="decision-result-link">{SITE_COPY.home.seeResults} <ArrowRight size={16} aria-hidden="true" /></a>
     </div>
     {showReview && !marketOnly && !preview && <KalshiMarketReview contract={contract} now={now} />}
   </section>;

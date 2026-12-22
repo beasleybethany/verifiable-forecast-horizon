@@ -63,9 +63,25 @@ it("marks an old unmatched practice entry unresolved and hides it reversibly wit
   rerender(<PracticeTrades market={undefined} now={market.windowEnd + 7200000} enabled={false} feeVerified records={[]} />);
   expect(screen.getByText(/Unresolved — no exact matching/)).toBeVisible();
   expect(screen.getByText(/0 scored · 0 waiting.*1 unresolved/)).toBeVisible();
-  fireEvent.click(screen.getByRole("button", { name: "Hide for this session" }));
+  fireEvent.click(screen.getByRole("button", { name: "Hide for this visit" }));
   expect(screen.queryByText(/Unresolved — no exact matching/)).not.toBeInTheDocument();
   expect(localStorage.getItem("horizon.practice-trades.v1")).toBe(storage);
   fireEvent.click(screen.getByRole("button", { name: "Show 1 hidden entry" }));
   expect(screen.getByText(/Unresolved — no exact matching/)).toBeVisible();
+});
+
+it("allows a waiting or test practice entry to be hidden and restored without deleting history or enabling a duplicate",()=>{
+  const now=Date.now();
+  const market={ticker:"TEST-NO",asset:"BTC",rulesSha256:"mock",mappingVerified:true,status:"active",windowStart:now-60_000,windowEnd:now+60_000,fetchedAt:now,yesAsk:.50,noAsk:.51} as MarketView;
+  render(<PracticeTrades market={market} now={now} enabled feeVerified records={[]}/>);
+  fireEvent.click(screen.getByRole("button",{name:/Practice NO/}));
+  const original=localStorage.getItem("horizon.practice-trades.v1");
+  expect(screen.getByText("BTC · Practice NO")).toBeVisible();
+  fireEvent.click(screen.getByRole("button",{name:"Hide for this visit"}));
+  expect(screen.queryByText("BTC · Practice NO")).not.toBeInTheDocument();
+  expect(screen.getByText("0 scored · 1 waiting for an official result")).toBeVisible();
+  expect(localStorage.getItem("horizon.practice-trades.v1")).toBe(original);
+  expect(screen.getByRole("button",{name:/Practice YES/})).toBeDisabled();
+  fireEvent.click(screen.getByRole("button",{name:"Show 1 hidden entry"}));
+  expect(screen.getByText("BTC · Practice NO")).toBeVisible();
 });

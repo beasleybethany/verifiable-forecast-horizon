@@ -45,7 +45,7 @@ export function PracticeTrades({ market, now, enabled, feeVerified, records, rec
   const scored = entries.filter(({ result }) => result !== null).length;
   const unresolvedCount = entries.filter(row => row.unresolved).length;
   const awaiting = entries.length - scored - unresolvedCount;
-  const visibleEntries = entries.filter(row => !row.unresolved || !hidden.includes(row.trade.ticker));
+  const visibleEntries = entries.filter(row => !hidden.includes(row.trade.ticker));
   const hiddenCount = entries.length - visibleEntries.length;
   function add(side: PracticeSide) {
     const t = enabled ? capturePracticeTrade(market, side, Date.now(), feeVerified) : null;
@@ -100,10 +100,9 @@ export function PracticeTrades({ market, now, enabled, feeVerified, records, rec
             return <li key={t.ticker} className="rounded-md border border-border p-3 text-sm">
               <p className="font-medium">{t.asset} · Practice {t.side}</p>
               <p>{label}</p>
-              {unresolved && <div className="mt-1 text-xs text-muted-foreground">
-                <p>This is not a loss. Horizon will score it if matching evidence appears.</p>
-                <button type="button" className="min-h-11 underline" onClick={() => setHidden(current => [...current, t.ticker])}>Hide for this session</button>
-              </div>}
+              {unresolved && <p className="mt-1 text-xs text-muted-foreground">This is not a loss. Horizon will score it if matching evidence appears.</p>}
+              <p className="text-xs text-muted-foreground">Hiding an entry only changes this view; the saved trade and summary are unchanged.</p>
+              <button type="button" className="min-h-11 underline text-xs" onClick={() => setHidden(current => [...current, t.ticker])}>Hide for this visit</button>
               <details className="mt-2 text-xs text-muted-foreground">
                 <summary className="min-h-11 cursor-pointer py-3 underline">Entry details</summary>
                 <p className="break-all">{t.ticker}</p>

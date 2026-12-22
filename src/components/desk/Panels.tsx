@@ -1,3 +1,4 @@
+import { SITE_COPY } from "@/lib/desk/site-copy";
 import type { AssetConfig } from "@/lib/desk/assets";
 import { signalLabel, type ForecastResult } from "@/lib/desk/forecast";
 import type { MarketView } from "@/lib/desk/types";
@@ -14,19 +15,21 @@ export function TelemetryGrid({ asset, spot, market, now }: { asset: AssetConfig
   const deltaPct = delta != null && market?.reference ? (delta / market.reference) * 100 : null;
   const feedDisagreement = spot?.spreadPct != null && spot.spreadPct >= 0.15;
   return (
-    <section className="grid grid-cols-1 gap-3 sm:grid-cols-3" aria-label="Telemetry">
+    <section className="grid grid-cols-1 gap-3 sm:grid-cols-3" aria-label="Market overview">
       <div className="desk-card">
-        <div className="desk-label">Composite price</div>
+        <div className="desk-label">{SITE_COPY.markets.livePrice}</div>
         <div className="desk-num mt-1 text-2xl font-semibold">{asset.kind === "commodity" ? "—" : fmtUsd(price, d)}</div>
         <div className="mt-1 text-xs text-muted-foreground">
           {asset.kind === "commodity"
-            ? `No spot feed connected · settles on ${asset.settlementIndex}`
-            : `Feed health: ${liveFeedSummary(spot)}`}
+            ? `No exchange price available · official result uses ${asset.settlementIndex}`
+            : `Price sources: ${liveFeedSummary(spot)}`}
         </div>
+        {asset.kind !== "commodity" && <p className="mt-1 text-xs text-muted-foreground">Middle price from available exchanges; Coinbase and Kraken are required for model inputs. Bitstamp supplies extra context.</p>}
+        {asset.kind !== "commodity" && price != null && !spot?.healthy && <p className="mt-1 text-xs text-wa">Price shown, but required feed checks have not passed.</p>}
         {feedDisagreement && <p role="alert" className="mt-2 text-xs text-wa">Feed disagreement exceeds 0.15%; forecasts and paper signals are blocked until sources converge.</p>}
       </div>
       <div className="desk-card">
-        <div className="desk-label">Window countdown</div>
+        <div className="desk-label">Time Left</div>
         <div className="desk-num mt-1 text-2xl font-semibold">{market ? fmtClock(market.windowEnd - now) : "--:--"}</div>
         <div className="mt-1">
           {phase ? (
@@ -36,19 +39,18 @@ export function TelemetryGrid({ asset, spot, market, now }: { asset: AssetConfig
                 phase.startsWith("Target") ? "border-wa/50 bg-wa-soft text-wa" : phase.startsWith("Settlement") ? "border-dn/50 bg-dn-soft text-dn" : "border-border text-muted-foreground",
               )}
             >
-              {phase}
+              {phase === "Target Window 3:00–5:30 left" ? "Paper check window (3:00–5:30 left)" : phase === "Settlement Lock <60s" ? "Final minute · no new paper entries" : phase === "Warmup 0–3m" ? "Collecting first 3 minutes" : phase === "Active" ? "Round open" : "Round closed"}
             </span>
           ) : (
-            <span className="text-xs text-muted-foreground">Waiting for official window</span>
+            <span className="text-xs text-muted-foreground">Waiting for a verified round</span>
           )}
         </div>
       </div>
       <div className="desk-card">
-        <div className="desk-label">Reference &amp; delta</div>
-        <div className="desk-num mt-1 text-2xl font-semibold">{fmtUsd(market?.reference ?? null, d)}</div>
-        <div className={cn("desk-num mt-1 text-xs", delta == null ? "text-muted-foreground" : delta >= 0 ? "text-up" : "text-dn")}>
-          {delta == null ? "Distance unavailable" : `${delta >= 0 ? "+" : "−"}${fmtUsd(Math.abs(delta), d)} · ${fmtPct(deltaPct, 3, true)}`}
-        </div>
+        <div className="desk-label">{SITE_COPY.markets.distance}</div>
+        <div className={cn("desk-num mt-1 text-2xl font-semibold", delta == null ? "text-muted-foreground" : delta >= 0 ? "text-up" : "text-dn")}>{delta == null ? "—" : `${delta >= 0 ? "+" : "−"}${fmtUsd(Math.abs(delta), d)}`}</div>
+        <p className="text-xs text-muted-foreground">Goal (verified target): {fmtUsd(market?.reference ?? null, d)}{deltaPct != null && ` · ${fmtPct(deltaPct, 3, true)}`}</p>
+        <p className="text-xs text-muted-foreground">{delta == null ? "Distance unavailable. " : ""}Exchange price is not official settlement.</p>
       </div>
     </section>
   );
@@ -175,29 +177,30 @@ export function MarketSizingCard(props: {
   );
 }
 
-export function IndicatorsCard({ asset, spot, market, pUp }: { asset: AssetConfig; spot: SpotView | undefined; market: MarketView | undefined; pUp: number | null }) {
+export function IndicatorsCard({ asset, spot, market, pUp, beginner = false }: { asset: AssetConfig; spot: SpotView | undefined; market: MarketView | undefined; pUp: number | null; beginner?: boolean }) {
   const d = asset.decimals;
   const trend = spot?.ema9 != null && spot?.ema21 != null ? (spot.ema9 >= spot.ema21 ? "up" : "down") : null;
   const imb = spot?.flow.imbalance ?? null;
   const mid = market?.yesBid != null && market?.yesAsk != null ? (market.yesBid + market.yesAsk) / 2 : null;
   return (
     <div className="desk-card">
-      <div className="desk-label">Indicators &amp; microstructure</div>
+      <div className="desk-label">{beginner ? SITE_COPY.markets.clues : "Indicators & microstructure"}</div>
       <ul className="desk-num mt-2 space-y-2 text-xs">
-        <li className="flex justify-between gap-2"><span className="text-muted-foreground">EMA 9</span><span>{fmtUsd(spot?.ema9 ?? null, d)}</span></li>
-        <li className="flex justify-between gap-2"><span className="text-muted-foreground">EMA 21</span><span>{fmtUsd(spot?.ema21 ?? null, d)}</span></li>
+        <li className="flex justify-between gap-2"><span className="text-muted-foreground">{beginner ? "Fast average (EMA 9)" : "EMA 9"}</span><span>{fmtUsd(spot?.ema9 ?? null, d)}</span></li>
+        <li className="flex justify-between gap-2"><span className="text-muted-foreground">{beginner ? "Slow average (EMA 21)" : "EMA 21"}</span><span>{fmtUsd(spot?.ema21 ?? null, d)}</span></li>
         <li className="flex justify-between gap-2">
-          <span className="text-muted-foreground">Trend</span>
-          <span className={trend === "up" ? "text-up" : trend === "down" ? "text-dn" : ""}>{trend === "up" ? "EMA9 ≥ EMA21" : trend === "down" ? "EMA9 < EMA21" : "—"}</span>
+          <span className="text-muted-foreground">{beginner ? "Overall direction (averages)" : "Trend"}</span>
+          <span className={trend === "up" ? "text-up" : trend === "down" ? "text-dn" : ""}>{trend === "up" ? (beginner ? "Fast at or above slow" : "EMA9 ≥ EMA21") : trend === "down" ? (beginner ? "Fast below slow" : "EMA9 < EMA21") : "—"}</span>
         </li>
         <li className="flex justify-between gap-2">
-          <span className="text-muted-foreground">Taker flow 60s</span>
+          <span className="text-muted-foreground">{beginner ? "Who is buying or selling? (60s)" : "Taker flow 60s"}</span>
           <span className={imb == null ? "" : imb >= 0 ? "text-up" : "text-dn"}>{imb == null ? "—" : `${imb >= 0 ? "buy" : "sell"} ${fmtPct(Math.abs(imb) * 100, 0)}`}</span>
         </li>
-        <li className="flex justify-between gap-2"><span className="text-muted-foreground">Exchange 60s avg (not settlement)</span><span>{fmtUsd(spot?.settleAvg60 ?? null, d)}</span></li>
-        <li className="flex justify-between gap-2"><span className="text-muted-foreground">Kalshi YES midpoint (not a model estimate)</span><span>{mid == null ? "—" : `${(mid * 100).toFixed(1)}%`}</span></li>
-        <li className="flex justify-between gap-2"><span className="text-muted-foreground">Model P(UP)</span><span>{pUp == null || !Number.isFinite(pUp) || pUp < 0 || pUp > 1 ? "—" : `${(pUp * 100).toFixed(1)}%`}</span></li>
+        <li className="flex justify-between gap-2"><span className="text-muted-foreground">{beginner ? "1-Minute average price (not official)" : "Exchange 60s avg (not settlement)"}</span><span>{fmtUsd(spot?.settleAvg60 ?? null, d)}</span></li>
+        <li className="flex justify-between gap-2"><span className="text-muted-foreground">{beginner ? "Kalshi YES midpoint (not a model probability)" : "Kalshi YES midpoint (not a model estimate)"}</span><span>{mid == null ? "—" : `${(mid * 100).toFixed(1)}%`}</span></li>
+        <li className="flex justify-between gap-2"><span className="text-muted-foreground">{beginner ? "App’s Chance of Going Up" : "Model P(UP)"}</span><span>{pUp == null || !Number.isFinite(pUp) || pUp < 0 || pUp > 1 ? "—" : `${(pUp * 100).toFixed(1)}%`}</span></li>
       </ul>
+      {beginner && <p className="mt-2 text-xs text-muted-foreground">Fast and slow averages show recent price movement, not a forecast. Buying or selling shows net trade imbalance, not the percentage of people buying. A midpoint is halfway between Kalshi’s YES bid and ask; it is not Horizon’s probability estimate.</p>}
     </div>
   );
 }

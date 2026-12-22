@@ -49,8 +49,10 @@ export function observedDeskFaults(i:Input):DiagnosticFault[] {
         }
       }
       if(valid(i.spot.spreadPct)&&i.spot.spreadPct>=MAX_FEED_DISAGREEMENT_PCT&&!hasAgreedPrices(i.spot.spreadPct)) add("FEED_DISAGREEMENT","Venue spread "+i.spot.spreadPct.toFixed(3)+"%; must be below "+MAX_FEED_DISAGREEMENT_PCT+"%.");
+    } else {
+      add("FEED_EVIDENCE_UNAVAILABLE","No required Coinbase or Kraken exchange-event evidence was returned; freshness (maximum "+CRITICAL_FEED_MAX_AGE_SEC+"s) cannot be established.");
     }
-    if(f.gate==="feed" && !out.some(x=>["FEED_STALE","FEED_MISSING","FEED_DISAGREEMENT","QUOTE_STALE"].includes(x.code))) add("FEED_EVIDENCE_UNAVAILABLE","Required exchange or feature evidence did not pass the recorded feed check; additional cause unverified.");
+    if(f.gate==="feed" && !out.some(x=>["FEED_STALE","FEED_MISSING","FEED_DISAGREEMENT","QUOTE_STALE","FEED_EVIDENCE_UNAVAILABLE"].includes(x.code))) add("FEED_EVIDENCE_UNAVAILABLE","Required exchange or feature evidence did not pass the recorded feed check; additional cause unverified.");
     if(f.gate==="features") add("FEATURES_INCOMPLETE",f.reason);
     if(!i.guardEvidenceAvailable) add("MODEL_GUARDS_UNAVAILABLE","Current validation and safeguard evidence unavailable.");
     else if(g&&!g.modelRejected && (!g.model || !g.model.validated || g.model.status!=="current_production")) add("MODEL_UNVALIDATED","No current validated model; eligible validation count must come from recorded validation evidence.");

@@ -28,17 +28,17 @@ it("uses current stored evidence through a quote outage and keeps prior results 
   row("NOT-BTC",end,{asset:"ETH"}), row("NOT-MODEL",end,{kind:"paper"}),
  ]);
  view();
- const current=await screen.findByRole("region",{name:"Current window checkpoints"});
+ const current=await screen.findByRole("region",{name:"Current 15-Minute Round"});
  expect(within(current).getByText(/CURRENT/)).toBeVisible();
  expect(within(current).getByText(/Stored checkpoint history/)).toBeVisible();
  expect(within(current).getByText("1 of 4 checkpoints have a record for this window.")).toBeVisible();
- expect(screen.getByRole("link",{name:"See BTC Results"})).toHaveAttribute("href","/desk/track-record?asset=BTC");
- expect(within(current).getByText("Missed: outside 5s grace")).toBeVisible();
+ expect(screen.getByRole("link",{name:"See All BTC Results"})).toHaveAttribute("href","/desk/track-record?asset=BTC");
+ expect(within(current).getAllByText("Recorded miss")).toHaveLength(2);
  expect(within(current).getByText(/\+33\.1s/)).toBeVisible();
- expect(within(current).getByText("No record yet")).toBeVisible();
- expect(within(current).getAllByText("Scheduled")).toHaveLength(2);
- const previous=screen.getByRole("region",{name:"Latest recorded closed window"});
- expect(within(previous).getByText("Scored")).toBeVisible();
+ expect(within(current).getAllByText("Not recorded")).toHaveLength(2);
+ expect(within(current).getAllByText("Coming up")).toHaveLength(4);
+ const previous=screen.getByRole("region",{name:"Last Finished Round"});
+ expect(within(previous).getByText("Graded")).toBeVisible();
  expect(within(previous).getByText("Correct direction · Kalshi settled NO")).toBeVisible();
  expect(within(previous).getByText("Call: DOWN · Official: DOWN")).toBeVisible();
  expect(screen.queryByText(/NOT-BTC|NOT-MODEL/)).not.toBeInTheDocument();
@@ -48,7 +48,7 @@ it("distinguishes unavailable history from a missed checkpoint",async()=>{
  vi.mocked(getPublicAssetCheckpoints).mockRejectedValueOnce(new Error("unavailable"));
  view();
  expect(await screen.findByRole("alert")).toHaveTextContent("Checkpoint history unavailable");
- expect(screen.queryByText("Missed: outside 5s grace")).not.toBeInTheDocument();
+ expect(screen.queryByText("Recorded miss")).not.toBeInTheDocument();
 });
 it("does not fetch or imply a model forecast for gold",()=>{
  view("GOLD");
@@ -62,13 +62,13 @@ it("does not present overlapping stored windows as one contract, even when the t
  vi.mocked(getPublicAssetCheckpoints).mockResolvedValue([row("REUSED",end),row("REUSED",end+60_000)]);
  view();
  expect(await screen.findByText(/Stored records disagree/)).toBeVisible();
- expect(screen.queryByRole("region",{name:"Current window checkpoints"})).not.toBeInTheDocument();
+ expect(screen.queryByRole("region",{name:"Current 15-Minute Round"})).not.toBeInTheDocument();
 });
 
 it("uses verified open metadata when stored windows conflict and labels the source",async()=>{
  vi.mocked(getPublicAssetCheckpoints).mockResolvedValue([row("REUSED",end),row("REUSED",end+60_000)]);
  view("BTC",currentMarket);
- const section=await screen.findByRole("region",{name:"Current window checkpoints"});
+ const section=await screen.findByRole("region",{name:"Current 15-Minute Round"});
  expect(within(section).getByText(/Verified Kalshi contract metadata/)).toBeVisible();
  expect(within(section).getByText("0 of 4 checkpoints have a record for this window.")).toBeVisible();
 });
@@ -91,7 +91,7 @@ it("ignores future or impossible log timestamps, preserves a valid capture, and 
  view();
  expect(await screen.findByText("Incorrect direction · Kalshi settled NO")).toBeVisible();
  expect(screen.getByText(/1.250s · Within timing window/)).toBeVisible();
- expect(screen.queryByText("Missed: outside 5s grace")).not.toBeInTheDocument();
+ expect(screen.queryByText("Recorded miss")).not.toBeInTheDocument();
 });
 
 it("does not call unscored directions wins or unknown no-forecast rows captures",async()=>{
@@ -107,7 +107,7 @@ it("does not call unscored directions wins or unknown no-forecast rows captures"
  expect(screen.getByText("No specific reason recorded.")).toBeVisible();
  expect(screen.queryByText("private diagnostics")).not.toBeInTheDocument();
  expect(screen.getByText(/History last loaded/)).toBeVisible();
- fireEvent.click(screen.getByRole("button",{name:"Refresh history"}));
+ fireEvent.click(screen.getByRole("button",{name:"Refresh"}));
  expect(getPublicAssetCheckpoints).toHaveBeenCalledTimes(2);
 });
 
@@ -121,7 +121,7 @@ it("shows saved checkpoint forecasts, grades official outcomes and compares the 
   row("DO-NOT-GRADE",oldEnd,{...fixture,direction:"UP",probability:.7,yes_ask:.46,no_ask:.57,official_result:"PENDING",captured_at:new Date(start+181_000).toISOString()}),
  ]);
  view();
- const score=await screen.findByRole("region",{name:"Checkpoint scorecard"});
+ const score=await screen.findByRole("region",{name:"Accuracy by Check-In Time"});
  expect(within(score).getByText("1 of 1 graded forecasts correct")).toBeVisible();
  expect(within(score).getByText("0 of 1 graded forecasts correct")).toBeVisible();
  expect(within(score).getByText("Horizon 1/1 · Kalshi favorite 0/1")).toBeVisible();
@@ -138,11 +138,11 @@ it("keeps a missed or no-forecast checkpoint out of grades and never uses a late
   row("C-NONE",oldEnd,{missed:false,probability:.99,official_direction:"UP",official_result:"YES"}),
  ]);
  view();
- const last=await screen.findByRole("region",{name:"Latest recorded closed window"});
+ const last=await screen.findByRole("region",{name:"Last Finished Round"});
  expect(within(last).getByText("Horizon estimate: YES 70.0%")).toBeVisible();
  expect(within(last).getByText("Correct direction · Kalshi settled YES")).toBeVisible();
  expect(within(last).queryByText(/Recorded Kalshi midpoint/)).not.toBeInTheDocument();
- const score=screen.getByRole("region",{name:"Checkpoint scorecard"});
+ const score=screen.getByRole("region",{name:"Accuracy by Check-In Time"});
  expect(within(score).getByText("1 forecasts · 0 ungraded · 1 no forecast · 1 missed")).toBeVisible();
  expect(within(score).queryByText(/Horizon .*Kalshi favorite/)).not.toBeInTheDocument();
 });
@@ -158,15 +158,15 @@ it("pages loaded closed contracts by touch and scoped shortcuts without fetching
  const newer=within(nav).getByRole("button",{name:"Newer window"});
  expect(newer).toBeDisabled();
  fireEvent.click(older);
- expect(within(screen.getByRole("region",{name:"Earlier recorded closed window"})).getByText(/WINDOW-EARLIER/)).toBeVisible();
+ expect(within(screen.getByRole("region",{name:"Earlier Finished Round"})).getByText(/WINDOW-EARLIER/)).toBeVisible();
  fireEvent.keyDown(nav,{key:"["});
- expect(within(screen.getByRole("region",{name:"Earlier recorded closed window"})).getByText(/WINDOW-OLDEST/)).toBeVisible();
+ expect(within(screen.getByRole("region",{name:"Earlier Finished Round"})).getByText(/WINDOW-OLDEST/)).toBeVisible();
  expect(older).toBeDisabled();
  fireEvent.keyDown(nav,{key:"]",ctrlKey:true});
  expect(older).toBeDisabled();
  fireEvent.keyDown(nav,{key:"]"});
  fireEvent.click(newer);
- expect(screen.getByRole("region",{name:"Latest recorded closed window"})).toBeVisible();
+ expect(screen.getByRole("region",{name:"Last Finished Round"})).toBeVisible();
  expect(getPublicAssetCheckpoints).toHaveBeenCalledTimes(1);
 });
 
@@ -179,9 +179,9 @@ it("shows an on-time call as research and never promotes a late capture as a liv
  ]);
  view();
  const strip=await screen.findByLabelText("Saved forecasts for the current window");
- expect(within(strip).getByText("Forecast: Up")).toBeVisible();
+ expect(within(strip).getByText("Guess saved: Up")).toBeVisible();
  expect(within(strip).getByText("Model YES 60.0%")).toBeVisible();
- expect(within(strip).queryByText("Forecast: Down")).not.toBeInTheDocument();
+ expect(within(strip).queryByText("Guess saved: Down")).not.toBeInTheDocument();
  expect(within(strip).getByText("Late capture")).toBeVisible();
 });
 
@@ -196,10 +196,10 @@ it("separates an on-time forecast from a missing estimate, an explicit miss, and
  const client=new QueryClient({defaultOptions:{queries:{retry:false}}});
  render(<QueryClientProvider client={client}><CheckpointTimeline asset="BTC" market={currentMarket} now={open+750_000} marketOnly={false}/></QueryClientProvider>);
  const strip=await screen.findByRole("region",{name:"Saved forecasts for the current window"});
- expect(within(strip).getByText("Forecast: Down")).toBeVisible();
- expect(within(strip).getByText("No forecast")).toBeVisible();
- expect(within(strip).getByText("Checkpoint missed")).toBeVisible();
- expect(within(strip).getByText("No saved check")).toBeVisible();
+ expect(within(strip).getByText("Guess saved: Down")).toBeVisible();
+ expect(within(strip).getByText("Checked; no guess saved")).toBeVisible();
+ expect(within(strip).getByText("Recorded miss")).toBeVisible();
+ expect(within(strip).getByText("Not recorded")).toBeVisible();
  expect(within(strip).queryByText("No signal")).not.toBeInTheDocument();
  expect(within(strip).getByText("Paper trading is checked separately.")).toBeVisible();
  expect(within(strip).getByRole("link",{name:"See paper trade results"})).toHaveAttribute("href","/desk/track-record?asset=BTC");
@@ -211,6 +211,6 @@ it("flags frequent recorded misses without counting missing rows as misses",asyn
     return row("MISS-"+v,close,{minute:12,scheduled_at:new Date(start+720_000).toISOString(),captured_at:new Date(start+752_000).toISOString()});
   }));
   view();
-  const score=await screen.findByRole("region",{name:"Checkpoint scorecard"});
+  const score=await screen.findByRole("region",{name:"Accuracy by Check-In Time"});
   expect(within(score).getByText("Frequent recorded misses · 3/3")).toBeVisible();
 });

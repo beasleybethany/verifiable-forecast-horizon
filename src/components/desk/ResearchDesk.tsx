@@ -1,6 +1,7 @@
 import { KalshiMarketReview } from "./KalshiMarketReview";
 import { EXPANDED_SERIES } from "@/lib/desk/expanded-coverage";
 import { CurrentDecision, currentContract } from "@/components/desk/CurrentDecision";
+import { ResearchReadiness } from "./ResearchReadiness";
 import { PaperResultsPreview } from "@/components/desk/PaperResultsPreview";
 import { PreviewNotice } from "@/components/desk/PreviewNotice";
 import { backendSnapshotLabel } from "@/lib/desk/connection-copy";
@@ -43,7 +44,8 @@ import { DataTimes, quoteLabel, type QuoteStatus } from "@/components/desk/DataS
 import { fmtCentralTimestamp } from "@/lib/desk/format";
 import { DeliveryPreferences } from "@/components/desk/DeliveryPreferences";
 import { ExperiencePanel } from "@/components/desk/ExperiencePanel";
-import { DEFAULT_PREFERENCES, parsePreferences, researchSummary, type ExperiencePreferences } from "@/lib/desk/experience-preferences";
+import { researchSummary } from "@/lib/desk/experience-preferences";
+import { useExperiencePreferences } from "@/hooks/useExperiencePreferences";
 
 const CRYPTO = ASSETS.filter((a) => a.kind === "crypto");
 const EMPTY_LIVE: LiveInput = { healthy: false, median: null, feedsLive: 0, spreadPct: null, bars: [] };
@@ -63,6 +65,7 @@ export function ResearchDesk({ section, resultAsset = null, onResultAsset, evide
   onEvidenceTicker?: (ticker: string) => void;
 }) {
   const printTime = useRef<HTMLTimeElement>(null);
+  const reviewRef = useRef<HTMLDetailsElement>(null);
   useEffect(() => {
     const stamp = () => {
       if (!printTime.current) return;
@@ -74,12 +77,8 @@ export function ResearchDesk({ section, resultAsset = null, onResultAsset, evide
     return () => window.removeEventListener("beforeprint", stamp);
   }, []);
   const [asset, setAsset] = useState<AssetId>("BTC");
-  const [preferences, setPreferences] = useState<ExperiencePreferences>(DEFAULT_PREFERENCES);
+  const {preferences,changePreferences}=useExperiencePreferences();
   const sound = preferences.sound;
-  const changePreferences = (next: ExperiencePreferences) => {
-    setPreferences(next);
-    try { localStorage.setItem("desk.experience.v1", JSON.stringify(next)); } catch { /* Session-only preferences when storage is unavailable. */ }
-  };
   const [alerts, setAlerts] = useState(false);
   const [notificationPermission, setNotificationPermission] = useState<NotificationPermission | "unsupported">("default");
   const [preview, setPreview] = useState(false);
@@ -94,8 +93,6 @@ export function ResearchDesk({ section, resultAsset = null, onResultAsset, evide
       if (saved && ASSETS.some((a) => a.id === saved)) setAsset(saved as AssetId);
       const c = Number(localStorage.getItem("desk.clearedAt"));
       if (c > 0) setClearedAt(c);
-      const stored = localStorage.getItem("desk.experience.v1");
-      setPreferences(stored ? parsePreferences(stored) : { ...DEFAULT_PREFERENCES, sound: localStorage.getItem("desk.sound") === "1" });
       setAlerts(localStorage.getItem("desk.alerts") === "1");
     } catch { /* Storage may be blocked; keep session-only defaults. */ }
     setNotificationPermission(typeof Notification === "undefined" ? "unsupported" : Notification.permission);
@@ -229,15 +226,15 @@ export function ResearchDesk({ section, resultAsset = null, onResultAsset, evide
     : stream.status === "stale" ? "The market feed is out of date. Wait for a fresh Kalshi quote." : undefined;
   const hasQuote = market?.yesAsk != null || market?.noAsk != null;
   const dataStatus = <DataTimes asset={asset} now={now} quote={quoteLabel(quoteStatus, hasQuote) + (quoteStatus === "Stale" ? displayedQuoteAge(now,market?.fetchedAt) : quoteCooldown && cooldownNote ? " · "+cooldownNote : "")} quoteAt={market?.fetchedAt}
-    spot={spots[asset]} spotAt={spots[asset]?.lastTickAt} marketOnly={cfg.kind === "commodity"} />;
+    spot={spots[asset]} spotAt={spots[asset]?.lastTickAt} marketOnly={cfg.kind === "commodity"} beginner={section === "markets"} />;
   const forecastSummary = <CurrentDecision asset={cfg.label} decimals={cfg.decimals} market={market} now={now}
     quoteStatus={quoteStatus} cooldownNote={cooldownNote} hasQuote={hasQuote} marketOnly={cfg.kind === "commodity"} evidence={dataStatus} forecast={f}
-    preview={preview || manualYes !== null} live={current && !quoteCooldown} blocker={blocker} sharedReason={sharedReason} onReturnLive={()=>{setPreview(false);setManual("");}} showReview={section !== "home"} />;
+    preview={preview || manualYes !== null} live={current && !quoteCooldown} blocker={blocker} sharedReason={sharedReason} onReturnLive={()=>{setPreview(false);setManual("");}} showReview={section !== "home"} showQuickQuotes={section==="home"} spotPrice={spots[asset]?.healthy?spots[asset]?.median??null:null} onReviewQuote={()=>{const details=reviewRef.current;if(details){details.open=true;details.querySelector("summary")?.focus();details.scrollIntoView({block:"nearest"});}}} />;
   const currentEstimate = Boolean(verifiedMarket && current && !quoteCooldown);
   const verifiedTarget = verifiedMarket && verifiedMarket.reference != null &&
     Number.isFinite(verifiedMarket.reference) && verifiedMarket.reference > 0 ? verifiedMarket.reference : null;
   const exchangeChart = <CandleChart candles={chartCandles} reference={verifiedTarget} decimals={cfg.decimals}
-    compact={section === "home"} note={cfg.kind === "commodity" ? "No exchange price chart is connected for this asset." : null}
+    compact={section === "home"} beginner={section === "markets"} note={cfg.kind === "commodity" ? "No exchange price chart is connected for this asset." : null}
     now={now} status={cfg.kind === "commodity" ? "success" : chartQuery?.status ?? "pending"}
     error={chartQuery?.data?.error ?? (chartQuery?.isError ? "1-minute candle request failed." : null)}
     retrying={chartQuery?.isFetching ?? false} onRetry={() => { if (chartQuery) void chartQuery.refetch(); }} />;
@@ -268,12 +265,13 @@ export function ResearchDesk({ section, resultAsset = null, onResultAsset, evide
         </div>
         {section !== "home" && <p className="observatory-strip"><span>Read-only research</span><span>Official Kalshi settlement</span><span>No live or demo orders</span></p>}
         <PreviewNotice />
-        {section !== "home" && <header className="workspace-page-heading">{section === "track-record" ? <h1>Results</h1> : <h2>{section === "paper-trading-ev" ? "Manual Practice" : title.label}</h2>}<p>{section === "paper-trading-ev" ? "Optional pretend trades saved on this device" : title.description}</p></header>}
+        {section !== "home" && <header className="workspace-page-heading">{section === "track-record" ? <h1>Past Results</h1> : <h2>{section === "paper-trading-ev" ? "Practice Mode" : title.label}</h2>}<p>{section === "paper-trading-ev" ? "Optional pretend trades saved on this device" : title.description}</p></header>}
         {section === "home" && <>
           <div className="decision-hero">{forecastSummary}{exchangeChart}</div>
-          {cfg.kind !== "commodity" && !preview && manualYes === null && <div className="home-market-review"><KalshiMarketReview contract={verifiedMarket ?? null} now={now} /></div>}
+          {cfg.kind !== "commodity" && !preview && manualYes === null && <div className="home-market-review"><KalshiMarketReview contract={verifiedMarket ?? null} now={now} reviewRef={reviewRef} /></div>}
           <p className="observatory-strip"><span>Read-only research</span><span>Official Kalshi settlement</span><span>No live or demo orders</span></p>
           <PaperResultsPreview rows={records.data ?? []} status={records.status} />
+          {cfg.kind === "crypto" && <ResearchReadiness rows={records.data ?? []} asset={asset} status={records.status} validated={!!(stream.status==="healthy"&&guards[asset]?.model?.validated&&guards[asset]?.model?.status==="current_production"&&!guards[asset]?.modelRejected)}/>}
           <details className="desk-card decision-research" onToggle={event=>setExpandedOpen(event.currentTarget.open)}>
             <summary>Forecast evidence and comparison</summary>
             <div className="mt-3 grid gap-3">
@@ -297,23 +295,23 @@ export function ResearchDesk({ section, resultAsset = null, onResultAsset, evide
               : stream.status === "connecting"
                 ? "Connecting to the market feed…"
                 : stream.status === "stale"
-                  ? "Market feed delayed. Displayed quotes may be stale."
+                  ? "Market updates are delayed. The last saved prices are not current."
                   : quoteCooldown
-                    ? "Kalshi is limiting quote requests. The table shows earlier snapshots, not current prices."
+                    ? "Kalshi is limiting price checks. The table shows earlier prices, not current quotes."
                     : markets.length === 0
-                    ? "No verified active contracts returned. Checking for new windows automatically."
-                    : `${markets.length}/${ASSETS.length} configured assets returned a contract.`}
-            {stream.status !== "healthy" && markets.length > 0 && <p className="text-muted-foreground">Last received snapshot only; not live quotes.</p>}
+                    ? (stream.state?.errors.length ? "Round information is unavailable. Checking automatically for updates." : "No active rounds found right now. Checking automatically for new rounds.")
+                    : `${markets.length}/${ASSETS.length} configured assets have a round listed.`}
+            {stream.status !== "healthy" && markets.length > 0 && <p className="text-muted-foreground">Last saved price check only; not live quotes.</p>}
             {stream.state?.errors.length ? <p className="text-muted-foreground">Some data sources reported errors. See System Health for details.</p> : null}
           </section>
           {telemetry}
-          <ContractsTable markets={markets} forecasts={canonicalForecasts} quotesUsable={stream.status === "healthy" && !quoteCooldown} now={now} onSelect={chooseAsset} selected={asset} spots={spots} />
+          <ContractsTable markets={markets} forecasts={canonicalForecasts} quotesUsable={stream.status === "healthy" && !quoteCooldown} now={now} onSelect={chooseAsset} selected={asset} spots={spots} emptyEvidenceKnown={stream.status === "healthy" && !quoteCooldown && !stream.lastError && !stream.state?.errors.length} />
           {exchangeChart}
           <details className="desk-card decision-research">
-            <summary>{cfg.label} data sources and indicators</summary>
+            <summary>{cfg.label} · Is the Data Fresh?</summary>
             {dataStatus}
             <div className="mt-3 grid gap-3">
-              <IndicatorsCard asset={cfg} spot={spots[asset]} market={verifiedMarket} pUp={currentEstimate ? f.pUp : null} />
+              <IndicatorsCard beginner asset={cfg} spot={spots[asset]} market={verifiedMarket} pUp={currentEstimate ? f.pUp : null} />
             </div>
           </details>
           <p className="text-xs text-muted-foreground">Gold, silver and WTI have no Horizon model forecast. Where quotes qualify, their market-favorite simulations are tracked separately in Results. These snapshots aren’t a continuous order book.</p>
@@ -339,7 +337,7 @@ export function ResearchDesk({ section, resultAsset = null, onResultAsset, evide
         </>}
         {section === "track-record" && <>
           <section className="desk-card flex flex-wrap items-center justify-between gap-3" aria-label="Filter paper results">
-            <div><h3 className="font-semibold">Results by asset</h3><p className="text-sm text-muted-foreground">One filter for the forecast record and market-favorite benchmark. Nothing is deleted.</p></div>
+            <div><h3 className="font-semibold">Pick a coin or asset</h3><p className="text-sm text-muted-foreground">Choose one asset or view all assets. The forecast and comparison test use the same filter. Nothing is deleted.</p></div>
             <label className="decision-asset-select">
               <span className="sr-only">Filter paper results by asset</span>
               <select value={resultAsset??""} onChange={e=>onResultAsset?.(e.target.value||null)}>
