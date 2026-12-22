@@ -1,8 +1,8 @@
 export type Density = "minimal" | "balanced" | "expert";
 export type DeskTheme = "system" | "paper" | "night";
 export type ExperiencePreferences = { sound: boolean; spoken: boolean; quiet: boolean; reducedMotion: boolean; density: Density; theme: DeskTheme };
-export const DEFAULT_PREFERENCES: ExperiencePreferences = { sound: false, spoken: false, quiet: true, reducedMotion: false, density: "balanced", theme: "system" };
-export const EXPERT_PREFERENCES: ExperiencePreferences = { sound: true, spoken: true, quiet: true, reducedMotion: true, density: "expert", theme: "system" };
+export const DEFAULT_PREFERENCES: ExperiencePreferences = { sound: false, spoken: false, quiet: true, reducedMotion: false, density: "balanced", theme: "night" };
+export const EXPERT_PREFERENCES: ExperiencePreferences = { sound: true, spoken: true, quiet: true, reducedMotion: true, density: "expert", theme: "night" };
 
 export function parsePreferences(raw: string | null): ExperiencePreferences {
   try {
@@ -13,7 +13,7 @@ export function parsePreferences(raw: string | null): ExperiencePreferences {
       spoken: typeof p.spoken === "boolean" ? p.spoken : DEFAULT_PREFERENCES.spoken,
       quiet: typeof p.quiet === "boolean" ? p.quiet : DEFAULT_PREFERENCES.quiet,
       reducedMotion: typeof p.reducedMotion === "boolean" ? p.reducedMotion : DEFAULT_PREFERENCES.reducedMotion,
-      theme: p.theme === "paper" || p.theme === "night" ? p.theme : "system",
+      theme: p.theme === "paper" || p.theme === "night" || p.theme === "system" ? p.theme : "night",
       density: p.density === "minimal" || p.density === "balanced" || p.density === "expert" ? p.density : DEFAULT_PREFERENCES.density,
     };
   } catch { return { ...DEFAULT_PREFERENCES }; }

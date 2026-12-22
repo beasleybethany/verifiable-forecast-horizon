@@ -17,7 +17,7 @@ export function paperHealth(stage: PaperHealthStage, row: HeartbeatRow | null, n
 }
 
 export type PaperHealthFailure = {
-  code: "kalshi-rate-limit" | "capture-window-expired" | "no-active-market" | "capture-incomplete" | "unknown";
+  code: "kalshi-rate-limit" | "capture-window-expired" | "no-active-market" | "capture-incomplete" | "spot-ingestion-integrity" | "settlement-integrity" | "checkpoint-storage" | "unknown";
   finishedAt: string;
 };
 
@@ -29,7 +29,10 @@ function paperFailureCode(stage: PaperHealthStage, value: string | null): PaperH
   const text = value ?? "";
   if (stage !== "spot_ingest" &&
       /(?:^|; )(?:Kalshi batch: |KX(?:BTC|ETH|SOL|XRP|DOGE)15M: )?Kalshi HTTP 429(?:$|[ ;(])/.test(text)) return "kalshi-rate-limit";
+  if (stage === "spot_ingest" && text === "Spot candle ingestion did not pass freshness and integrity checks") return "spot-ingestion-integrity";
+  if (stage === "paper_settle" && text === "Official settlement did not pass integrity checks") return "settlement-integrity";
   if (stage === "paper_checkpoint") {
+    if (text.startsWith("records insert:") || text.startsWith("checkpoint lookup:") || text === "Checkpoint stored; data-quality diagnostics write failed") return "checkpoint-storage";
     if (text === "Precise run started after the checkpoint grace period") return "capture-window-expired";
     if (text === "No active Kalshi crypto contracts") return "no-active-market";
     if (text === "Paper capture incomplete; unusable contracts were not entered") return "capture-incomplete";

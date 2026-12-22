@@ -2,9 +2,9 @@ import { kalshiGet, sha256Hex } from "../kalshi.server";
 import type { Database } from "@/integrations/supabase/types";
 import { ASSETS } from "./assets";
 import { EXPANDED_SERIES } from "./expanded-coverage";
-import { verifyRules } from "./forecast";
+import { hasFreshMarketQuote, verifyRules } from "./forecast";
 import { selectCurrentMarket } from "./market-identity";
-import { readMarkets, type RawMarket } from "./markets.server";
+import { readMarkets, type RawMarket, type MarketSnapshot } from "./markets.server";
 import { FAVORITE_MINUTE_MS, FAVORITE_POLICY, FAVORITE_WINDOW_MS, planMarketFavorite } from "./market-favorite";
 import { pool } from "./pool";
 import { iso, type Admin } from "./server/admin";
@@ -21,7 +21,8 @@ function rulesFingerprint(m: RawMarket) {
 }
 
 /** Paper-scope only. Never write to model records or call a broker. */
-export async function captureMarketFavorites(admin: Admin, startedAt: number) {
+export async function captureMarketFavorites(admin: Admin, startedAt: number,
+  snapshots?: ReadonlyMap<string,MarketSnapshot>) {
   const start = Math.floor(startedAt / FAVORITE_WINDOW_MS) * FAVORITE_WINDOW_MS;
   const end = start + FAVORITE_WINDOW_MS;
   if (startedAt < start + FAVORITE_MINUTE_MS || startedAt >= start + FAVORITE_MINUTE_MS + 55_000) return { entries: 0, skipped: 0 };
@@ -34,7 +35,14 @@ export async function captureMarketFavorites(admin: Admin, startedAt: number) {
     };
     if (Date.now() >= start + FAVORITE_MINUTE_MS + 55_000) return skip("No capture within the paper decision window");
     try {
-      const response = await readMarkets(`/markets?series_ticker=${series}&status=open&limit=5`);
+      const saved = snapshots?.get(series);
+      // Same invocation only. An old or mismatched snapshot never counts as fresh.
+      const reuse = saved && hasFreshMarketQuote(saved.fetchedAt,Date.now()) &&
+        saved.fetchedAt >= start+FAVORITE_MINUTE_MS &&
+        Date.parse(saved.market.open_time)===start && Date.parse(saved.market.close_time)===end &&
+        selectCurrentMarket([saved.market],series,saved.fetchedAt)?.ticker===saved.market.ticker;
+      const response = reuse ? {fetchedAt:saved.fetchedAt, body:{markets:[saved.market]}}
+        : await readMarkets(`/markets?series_ticker=${series}&status=open&limit=5`);
       const quoteAt = response.fetchedAt;
       const m = selectCurrentMarket(response.body.markets, series, quoteAt);
       if (!m || Date.parse(m.open_time) !== start || Date.parse(m.close_time) !== end) return skip("No unique active 15-minute contract for this window");
