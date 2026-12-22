@@ -308,13 +308,20 @@ export function ResearchDesk({ section, resultAsset = null, onResultAsset }: {
         </>}
         {section === "research-laboratory" && <><ValidationEvidencePanel asset={asset} /><section className="desk-card space-y-3 text-sm">
           <h3 className="desk-label">Current model evidence · {cfg.label}</h3>
-          <dl className="grid gap-3 sm:grid-cols-2">
-            <div><dt>Production model reported</dt><dd>{model?.version ?? "Unavailable"}</dd></div>
-            <div><dt>Validation status</dt><dd>{f.modelValidated && current ? "Marked validated by current guards" : "Not established by current evidence"}</dd></div>
-            <div><dt>Stored model Brier score</dt><dd>{current && model?.brier != null && Number.isFinite(model.brier) ? model.brier.toFixed(4) : "—"}</dd></div>
-            <div><dt>Baseline</dt><dd>Gaussian reference estimate</dd></div>
+          {cfg.kind === "commodity" ? <p>Market data only — no forecast model validation configured.</p> : <>
+          <dl className="divide-y divide-border">
+            <div className="grid grid-cols-2 items-start gap-2 py-2"><dt>Production model reported</dt><dd className="min-w-0 break-words text-right">{model?.version ?? "Unavailable"}</dd></div>
+            <div className="grid grid-cols-2 items-start gap-2 py-2"><dt>Validation status</dt><dd className="text-right">{f.modelValidated && current ? "Marked validated by current guards" : "Not established by current evidence"}</dd></div>
+            <div className="grid grid-cols-2 items-start gap-2 py-2"><dt>Stored model Brier score</dt><dd className="text-right">{current && model?.brier != null && Number.isFinite(model.brier) ? model.brier.toFixed(4) : <><span>—</span><p className="text-xs text-muted-foreground">{current ? "No finite stored score returned" : "Current model evidence unavailable; see recorded validation above"}</p></>}</dd></div>
+            <div className="grid grid-cols-2 items-start gap-2 py-2"><dt>Baseline</dt><dd className="text-right">Gaussian reference estimate</dd></div>
           </dl><p className="text-muted-foreground">{guards[asset]?.modelNote ?? "Model status unavailable."}</p>
           <p className="text-muted-foreground">Measured forecast intervals and comparisons across multiple challengers are not available.</p>
+          </>}
+          <nav aria-label="Related research evidence" className="flex flex-wrap gap-2">
+            <a href="/desk/track-record" className="inline-flex min-h-11 items-center rounded-md border border-border px-3 hover:bg-secondary">Results</a>
+            <a href="/desk/evidence-archive" className="inline-flex min-h-11 items-center rounded-md border border-border px-3 hover:bg-secondary">Evidence Archive</a>
+            <a href="/methodology" className="inline-flex min-h-11 items-center rounded-md border border-border px-3 hover:bg-secondary">Methodology</a>
+          </nav>
         </section></>}
         {section === "paper-trading-ev" && <>
           <PracticeTrades market={cfg.kind === "crypto" ? market : undefined} now={now} enabled={stream.status === "healthy" && !preview && manualYes === null} feeVerified={guards[asset]?.feeVerified === true} records={records.data ?? []} recordsStatus={records.status} {...(practicePauseReason ? { blockedReason: practicePauseReason } : {})} />
