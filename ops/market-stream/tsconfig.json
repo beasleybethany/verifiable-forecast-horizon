@@ -1,0 +1,5 @@
+{
+  "extends": "../../tsconfig.json",
+  "include": ["worker.ts", "../../src/lib/desk/market-stream-pilot.ts"],
+  "compilerOptions": {"lib": ["ES2022", "DOM", "DOM.Iterable"], "types": []}
+}
