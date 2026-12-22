@@ -337,7 +337,7 @@ export function ResearchDesk({ section, resultAsset = null, onResultAsset }: {
           <FooterPanels state={stream.state} spot={spots[asset]} feeds={feeds} clockOffset={stream.clockOffset} retry={stream.retry} lastError={stream.lastError}
             incidents={diagnostics.data?.incidents ?? []} audits={diagnostics.data?.audits ?? []} diagnosticsUnavailable={diagnostics.isError} />
         </>}
-        {section === "ai-research-assistant" && <AssistantPanel />}
+        {section === "ai-research-assistant" && <AssistantPanel asset={asset} />}
         {section === "alerts-notifications" && <>
           <section className="desk-card space-y-3 text-sm"><h3 className="desk-label">Delivery preferences</h3>
             <p>{notificationPermission === "granted" ? "This browser allows Horizon alerts." : notificationPermission === "denied" ? "This browser has blocked notifications." : notificationPermission === "unsupported" ? "Browser alerts are unavailable here." : "This browser hasn’t granted notification permission."} Keep Horizon open to receive browser alerts.</p>
