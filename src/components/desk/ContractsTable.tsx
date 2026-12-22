@@ -1,3 +1,4 @@
+import { SITE_COPY } from "@/lib/desk/site-copy";
 import { ASSETS, type AssetId } from "@/lib/desk/assets";
 import { hasFreshMarketQuote, type ForecastResult } from "@/lib/desk/forecast";
 import type { MarketView } from "@/lib/desk/types";
@@ -48,7 +49,7 @@ export function ContractsTable({ markets, forecasts, quotesUsable, now, onSelect
   return (
     <section className="desk-card instrument-contracts overflow-hidden p-0">
       <div className="flex items-center justify-between px-4 pt-3">
-        <h3 className="decision-chart-heading">Open Kalshi Rounds</h3>
+        <h3 className="decision-chart-heading">{SITE_COPY.markets.rounds}</h3>
         <span className="text-[11px] text-muted-foreground">Latest price checks</span>
       </div>
       <p className="px-4 pt-2 text-xs text-muted-foreground">YES and NO prices are the latest observed asking prices, before fees. Estimated edge compares the model’s chance with the estimated cost, including fees and price movement allowance. A dash means an estimate cannot be shown.</p>

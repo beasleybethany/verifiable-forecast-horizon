@@ -1,3 +1,4 @@
+import { SITE_COPY } from "@/lib/desk/site-copy";
 import { LiveCalibrationPanel } from "./LiveCalibrationPanel";
 import { useMemo, useState, type ReactNode } from "react";
 import { captureDelayMs, checkpointCorrect, hasRecordedPosition, publicPaperSkipLabel, recordedPaperPnl, recordPUp, trackRecordCsv, type PublicRecord } from "@/lib/desk/public-research";
@@ -201,7 +202,7 @@ export function TrackRecord({ rows, asset, onClear, onRestore, clearedAt }: {
     <section className="grid grid-cols-1 gap-3 lg:grid-cols-3">
       <div className="min-w-0 lg:col-span-3"><WindowAuditCard rows={view} /></div>
       <div className="desk-card">
-        <h3 className="text-lg font-semibold">App’s Guess Record</h3>
+        <h3 className="text-lg font-semibold">{SITE_COPY.results.guessRecord}</h3>
         <p className="mt-1 text-sm font-medium">{asset ?? "All assets"}</p>
         <p className="mt-1 text-sm text-muted-foreground">We compare the predicted price direction with the official Kalshi result for each 15-minute market. This includes simple baseline forecasts, but not the market-favorite test or your own practice trades.</p>
         <div className="mt-3 space-y-3">
@@ -262,13 +263,13 @@ export function TrackRecord({ rows, asset, onClear, onRestore, clearedAt }: {
       <div className="desk-card overflow-hidden p-0 lg:col-span-2">
         <div className="flex flex-wrap items-center justify-between gap-2 px-4 pt-3">
           <div>
-            <div className="desk-label">Every Past Guess</div>
+            <div className="desk-label">{SITE_COPY.results.pastGuesses}</div>
             <p className="mt-1 text-[10px] text-muted-foreground">
               Showing {visibleRows.length} of {view.length} records in this view. Includes scheduled checks with no guess and practice checks. {clearedAt ? "Older guesses are hidden on this device. " : ""} The summary and CSV include the full loaded view.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <button type="button" onClick={exportCsv} className="min-h-11 rounded-md border border-border px-2 text-xs hover:bg-secondary">Download Spreadsheet (CSV)</button>
+            <button type="button" onClick={exportCsv} className="min-h-11 rounded-md border border-border px-2 text-xs hover:bg-secondary">{SITE_COPY.results.download}</button>
             {clearedAt && onRestore ? <button type="button" onClick={onRestore} className="min-h-11 rounded-md border border-border px-2 text-xs hover:bg-secondary">Show older guesses</button>
               : <button type="button" onClick={onClear} className="min-h-11 rounded-md border border-border px-2 text-xs hover:bg-secondary" title="Only hides dates in this browser. Nothing is deleted.">Hide older guesses</button>}
           </div>
@@ -276,7 +277,7 @@ export function TrackRecord({ rows, asset, onClear, onRestore, clearedAt }: {
         <div className="mt-2 max-h-96 overflow-auto">
           <table role="table" className="desk-responsive-table desk-table w-full">
             <thead role="rowgroup" className="sticky top-0 bg-card">
-              <tr role="row"><th role="columnheader">Round Ends</th><th role="columnheader">Time Checked</th><th role="columnheader">Coin</th><th role="columnheader">App’s Pick</th><th role="columnheader">What It Did</th><th role="columnheader">Chance of Going Up</th><th role="columnheader">Actual Winner</th><th role="columnheader">Right?</th><th role="columnheader">Practice Profit/Loss (¢)</th></tr>
+              <tr role="row"><th role="columnheader">{SITE_COPY.results.table.window}</th><th role="columnheader">{SITE_COPY.results.table.checkpoint}</th><th role="columnheader">{SITE_COPY.results.table.asset}</th><th role="columnheader">{SITE_COPY.results.table.pick}</th><th role="columnheader">{SITE_COPY.results.table.decision}</th><th role="columnheader">{SITE_COPY.results.table.chanceUp}</th><th role="columnheader">{SITE_COPY.results.table.outcome}</th><th role="columnheader">{SITE_COPY.results.table.right}</th><th role="columnheader">{SITE_COPY.results.table.profit}</th></tr>
             </thead>
             <tbody role="rowgroup">
               {view.length === 0 && (
@@ -289,8 +290,8 @@ export function TrackRecord({ rows, asset, onClear, onRestore, clearedAt }: {
                 const delay = captureDelayMs(r);
                 return (
                   <tr role="row" key={r.id} className={cn(r.missed && "opacity-50")}>
-                    <td role="cell" title={r.ticker}><span aria-hidden="true" className="desk-responsive-label">Round Ends</span><div className="desk-responsive-value">{fmtCentralTimestamp(Date.parse(r.window_end))}</div></td>
-                    <td role="cell"><span aria-hidden="true" className="desk-responsive-label">Time Checked</span><div className="desk-responsive-value">
+                    <td role="cell" title={r.ticker}><span aria-hidden="true" className="desk-responsive-label">{SITE_COPY.results.table.window}</span><div className="desk-responsive-value">{fmtCentralTimestamp(Date.parse(r.window_end))}</div></td>
+                    <td role="cell"><span aria-hidden="true" className="desk-responsive-label">{SITE_COPY.results.table.checkpoint}</span><div className="desk-responsive-value">
                       <details>
                         <summary className="cursor-pointer whitespace-nowrap">
                           Minute {r.minute}{isAutomaticPaper(r) ? " · Practice check" : ""}{r.missed && <span className="ml-1 text-wa">missed</span>}
@@ -304,16 +305,16 @@ export function TrackRecord({ rows, asset, onClear, onRestore, clearedAt }: {
                         </dl>
                       </details>
                     </div></td>
-                    <td role="cell"><span aria-hidden="true" className="desk-responsive-label">Coin</span><div className="desk-responsive-value">{r.asset}</div></td>
-                    <td role="cell"><span aria-hidden="true" className="desk-responsive-label">App’s Pick</span><div className="desk-responsive-value">{r.direction ? <span className={r.direction === "UP" ? "text-up" : "text-dn"}>{r.direction}</span> : "—"}</div></td>
-                    <td role="cell"><span aria-hidden="true" className="desk-responsive-label">What It Did</span><div className="desk-responsive-value"><span className={r.signal.startsWith("ENTER") ? "text-up" : r.signal === "NO EDGE" ? "text-wa" : "text-muted-foreground"}>{rowDecision(r)}</span>
+                    <td role="cell"><span aria-hidden="true" className="desk-responsive-label">{SITE_COPY.results.table.asset}</span><div className="desk-responsive-value">{r.asset}</div></td>
+                    <td role="cell"><span aria-hidden="true" className="desk-responsive-label">{SITE_COPY.results.table.pick}</span><div className="desk-responsive-value">{r.direction ? <span className={r.direction === "UP" ? "text-up" : "text-dn"}>{r.direction}</span> : "—"}</div></td>
+                    <td role="cell"><span aria-hidden="true" className="desk-responsive-label">{SITE_COPY.results.table.decision}</span><div className="desk-responsive-value"><span className={r.signal.startsWith("ENTER") ? "text-up" : r.signal === "NO EDGE" ? "text-wa" : "text-muted-foreground"}>{rowDecision(r)}</span>
                       {!r.missed && (!r.side || !r.signal.startsWith("ENTER")) && r.skip_reason && <p className="text-xs text-muted-foreground">{publicPaperSkipLabel(r.skip_reason)}</p>}
                       {hasRecordedPosition(r) && <p className="text-xs text-muted-foreground">Simulated {r.side}</p>}
                     </div></td>
-                    <td role="cell"><span aria-hidden="true" className="desk-responsive-label">Chance of Going Up</span><div className="desk-responsive-value">{p == null ? "—" : `${(p * 100).toFixed(1)}%`}</div></td>
-                    <td role="cell" className={r.official_result === "YES" ? "text-up" : r.official_result === "NO" ? "text-dn" : "text-muted-foreground"}><span aria-hidden="true" className="desk-responsive-label">Actual Winner</span><div className="desk-responsive-value">{r.official_result === "PENDING" ? "Not finalized" : r.official_result}</div></td>
-                    <td role="cell"><span aria-hidden="true" className="desk-responsive-label">Right?</span><div className="desk-responsive-value">{right == null ? "—" : right ? <span className="text-up" aria-label="Correct direction">✓</span> : <span className="text-dn" aria-label="Incorrect direction">✗</span>}</div></td>
-                    <td role="cell" className={pnl == null ? "text-muted-foreground" : pnl >= 0 ? "text-up" : "text-dn"}><span aria-hidden="true" className="desk-responsive-label">Practice Profit/Loss (¢)</span><div className="desk-responsive-value">{pnl == null ? "—" : `${pnl >= 0 ? "+" : ""}${(pnl * 100).toFixed(1)}`}</div></td>
+                    <td role="cell"><span aria-hidden="true" className="desk-responsive-label">{SITE_COPY.results.table.chanceUp}</span><div className="desk-responsive-value">{p == null ? "—" : `${(p * 100).toFixed(1)}%`}</div></td>
+                    <td role="cell" className={r.official_result === "YES" ? "text-up" : r.official_result === "NO" ? "text-dn" : "text-muted-foreground"}><span aria-hidden="true" className="desk-responsive-label">{SITE_COPY.results.table.outcome}</span><div className="desk-responsive-value">{r.official_result === "PENDING" ? "Not finalized" : r.official_result}</div></td>
+                    <td role="cell"><span aria-hidden="true" className="desk-responsive-label">{SITE_COPY.results.table.right}</span><div className="desk-responsive-value">{right == null ? "—" : right ? <span className="text-up" aria-label="Correct direction">✓</span> : <span className="text-dn" aria-label="Incorrect direction">✗</span>}</div></td>
+                    <td role="cell" className={pnl == null ? "text-muted-foreground" : pnl >= 0 ? "text-up" : "text-dn"}><span aria-hidden="true" className="desk-responsive-label">{SITE_COPY.results.table.profit}</span><div className="desk-responsive-value">{pnl == null ? "—" : `${pnl >= 0 ? "+" : ""}${(pnl * 100).toFixed(1)}`}</div></td>
                   </tr>
                 );
               })}

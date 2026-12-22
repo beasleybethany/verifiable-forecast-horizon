@@ -683,3 +683,9 @@
  .quick-quote-button { min-height:48px;padding:.25rem; }
  .quick-quote-caption { font-size:.68rem; }
 }
+
+.round-progress {display:grid;gap:.25rem;min-width:0}
+.round-progress-track {position:relative;height:.52rem;border-radius:.35rem;background:var(--secondary);border:1px solid var(--border)}
+.round-progress-window {position:absolute;inset-block:0;background:color-mix(in srgb,var(--up) 40%,var(--secondary));border-inline:1px solid var(--up)}
+.round-progress-marker {position:absolute;inset-block:-.13rem;width:3px;transform:translateX(-1px);border-radius:2px;background:var(--foreground)}
+.research-readiness-bar {display:block;width:100%;height:.6rem;accent-color:var(--primary)}

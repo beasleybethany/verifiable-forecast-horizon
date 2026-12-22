@@ -1,6 +1,7 @@
 import { KalshiMarketReview } from "./KalshiMarketReview";
 import { EXPANDED_SERIES } from "@/lib/desk/expanded-coverage";
 import { CurrentDecision, currentContract } from "@/components/desk/CurrentDecision";
+import { ResearchReadiness } from "./ResearchReadiness";
 import { PaperResultsPreview } from "@/components/desk/PaperResultsPreview";
 import { PreviewNotice } from "@/components/desk/PreviewNotice";
 import { backendSnapshotLabel } from "@/lib/desk/connection-copy";
@@ -270,6 +271,7 @@ export function ResearchDesk({ section, resultAsset = null, onResultAsset, evide
           {cfg.kind !== "commodity" && !preview && manualYes === null && <div className="home-market-review"><KalshiMarketReview contract={verifiedMarket ?? null} now={now} reviewRef={reviewRef} /></div>}
           <p className="observatory-strip"><span>Read-only research</span><span>Official Kalshi settlement</span><span>No live or demo orders</span></p>
           <PaperResultsPreview rows={records.data ?? []} status={records.status} />
+          {cfg.kind === "crypto" && <ResearchReadiness rows={records.data ?? []} asset={asset} status={records.status} validated={!!(stream.status==="healthy"&&guards[asset]?.model?.validated&&guards[asset]?.model?.status==="current_production"&&!guards[asset]?.modelRejected)}/>}
           <details className="desk-card decision-research" onToggle={event=>setExpandedOpen(event.currentTarget.open)}>
             <summary>Forecast evidence and comparison</summary>
             <div className="mt-3 grid gap-3">

@@ -1,3 +1,4 @@
+import { SITE_COPY } from "@/lib/desk/site-copy";
 import {useEffect,useState} from "react";
 import {fmtCentralTimestamp,fmtUsd} from "@/lib/desk/format";
 import {usableReviewQuote} from "./KalshiMarketReview";
@@ -20,7 +21,7 @@ export function QuickUpDownBar({asset,market,now,quoteStatus,cooldownNote,spotPr
   const comparison=typeof target==="number"&&Number.isFinite(target)&&typeof spotPrice==="number"&&Number.isFinite(spotPrice)&&spotPrice>0
     ?spotPrice===target?"Exchange price is at the goal right now.":spotPrice>target?"Exchange price is above the goal right now.":"Exchange price is below the goal right now.":null;
   return <section className="quick-quote-strip" aria-label="YES and NO asking prices">
-    <p className="quick-quote-caption"><strong>{stale?"Last seen prices — not current":fresh?"Kalshi asking prices · before fees":"Waiting for Kalshi prices"}</strong>{stale&&shown&&<> · {Math.floor(Math.max(0,now-shown.fetchedAt)/1000)}s ago · {fmtCentralTimestamp(shown.fetchedAt)}</>}{quoteStatus==="Cooling down"&&cooldownNote&&<> · {cooldownNote}</>}</p>
+    <p className="quick-quote-caption"><strong>{stale?SITE_COPY.home.lastPrices:fresh?SITE_COPY.home.ask:SITE_COPY.home.waitingPrices}</strong>{stale&&shown&&<> · {Math.floor(Math.max(0,now-shown.fetchedAt)/1000)}s ago · {fmtCentralTimestamp(shown.fetchedAt)}</>}{quoteStatus==="Cooling down"&&cooldownNote&&<> · {cooldownNote}</>}</p>
     <div className="grid grid-cols-2 gap-2">
       {(["UP","DOWN"] as const).map(direction=>{
         const side=shown?(shown.yesDirection===direction?"YES":"NO"):null;

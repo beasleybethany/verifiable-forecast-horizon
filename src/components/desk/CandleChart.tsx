@@ -1,3 +1,4 @@
+import { SITE_COPY } from "@/lib/desk/site-copy";
 import { useEffect, useMemo, useState } from "react";
 import type { Candle } from "@/lib/desk/types";
 import { ema } from "@/lib/desk/forecast";
@@ -69,7 +70,7 @@ export function CandleChart({ candles, reference, decimals, note, status = "succ
     return (
       <section className="desk-card instrument-price-chart" aria-label="Price chart availability">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className={compact ? "decision-chart-heading" : "desk-label"}>{beginner ? "Recent Price Trend (1-Minute Chart)" : compact ? "Exchange price" : "Price & indicator chart · 1m"}</div>
+          <div className={compact ? "decision-chart-heading" : "desk-label"}>{beginner ? SITE_COPY.markets.chart : compact ? "Exchange price" : "Price & indicator chart · 1m"}</div>
           <span className="instrument-proxy">{beginner ? "Exchange price · not official settlement" : <>Exchange proxy<span className="sr-only">, not settlement</span></>}</span>
         </div>
         <div ref={setEl} className="instrument-chart-body mt-2 flex flex-col items-center justify-center gap-3 text-center text-xs text-muted-foreground">
@@ -100,7 +101,7 @@ export function CandleChart({ candles, reference, decimals, note, status = "succ
   return (
     <section className="desk-card instrument-price-chart">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className={compact ? "decision-chart-heading" : "desk-label"}>{beginner ? "Recent Price Trend (1-Minute Chart)" : compact ? "Exchange price" : "Price & indicator chart · 1m"}</div>
+        <div className={compact ? "decision-chart-heading" : "desk-label"}>{beginner ? SITE_COPY.markets.chart : compact ? "Exchange price" : "Price & indicator chart · 1m"}</div>
         <div className="flex flex-wrap gap-3 text-[11px] text-muted-foreground">
           <span className="instrument-proxy">{beginner ? "Exchange price · not official settlement" : <>Exchange proxy<span className="sr-only">, not settlement</span></>}</span>
           <>

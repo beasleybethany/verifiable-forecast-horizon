@@ -1,33 +1,15 @@
+import { SITE_COPY } from "@/lib/desk/site-copy";
 import { useQuery } from "@tanstack/react-query";
 import { type PaperHealthFailure } from "@/lib/desk/paper-health";
 import { getPaperHealth } from "@/lib/paper-health.functions";
 
-const labels = {
-  "never-recorded": "No run recorded",
-  running: "Running",
-  healthy: "Recent run completed",
-  failed: "Last run failed",
-  stale: "No recent run",
-  unavailable: "Status unavailable",
-} as const;
-const failures: Record<PaperHealthFailure["code"],string> = {
-  "kalshi-rate-limit": "Kalshi is limiting requests or a cooldown blocked this check.",
-  "capture-window-expired": "The worker reached the checkpoint after its capture window.",
-  "no-active-market": "No active Kalshi crypto contract was available.",
-  "capture-incomplete": "Some required market data did not pass the capture checks.",
-  "spot-ingestion-integrity": "Saved price history failed freshness or integrity checks.",
-  "settlement-integrity": "Official settlement evidence failed an integrity check.",
-  "checkpoint-storage": "Checkpoint storage or its diagnostics did not complete normally.",
-  unknown: "A failure was recorded, but its cause could not be confirmed.",
-};
+const labels=SITE_COPY.health.labels;
+const failures: Record<PaperHealthFailure["code"],string> = SITE_COPY.health.failures;
 const central = new Intl.DateTimeFormat("en-US", {
   timeZone: "America/Chicago", month: "short", day: "numeric", hour: "numeric", minute: "2-digit", second: "2-digit", timeZoneName: "short",
 });
 
-const shortStage = {
-  spot_ingest: "Price Updates", paper_checkpoint: "Practice Checks", paper_settle: "App Score Checks",
-  paper_favorite_capture: "Favorite Comparison", paper_favorite_settle: "Favorite Score Checks",
-} as const;
+const shortStage=SITE_COPY.health.stages;
 const shortStatus: Record<keyof typeof labels, string> = {
   "never-recorded": "No record", running: "Running", healthy: "Completed",
   failed: "Failed", stale: "No recent run", unavailable: "Unavailable",
@@ -39,7 +21,7 @@ export function PaperHealth({ compact = false }: { compact?: boolean } = {}) {
   });
   if (compact && query.isSuccess) return <details className="desk-card instrument-worker">
     <summary aria-label="Worker status and last-run details">
-      <span className="desk-label">Background Checks</span>
+      <span className="desk-label">{SITE_COPY.minute.background}</span>
       <span className="instrument-worker-strip">
         {query.data.map(row => <span key={row.stage} className="instrument-job" data-job={row.status}>
           {shortStage[row.stage]} <strong>{shortStatus[row.status]}</strong>
@@ -56,8 +38,8 @@ export function PaperHealth({ compact = false }: { compact?: boolean } = {}) {
     </div>
     <p className="mt-2 text-xs text-muted-foreground">A finished run does not mean a forecast or paper entry qualified.</p>
   </details>;
-  return <section className="desk-card text-sm" aria-label="Background Checks">
-    <h3 className="desk-label">Background Checks</h3>
+  return <section className="desk-card text-sm" aria-label={SITE_COPY.minute.background}>
+    <h3 className="desk-label">{SITE_COPY.minute.background}</h3>
     <p className="mt-2 text-muted-foreground">These cards show the last run for each job and any recent recorded failure. A completed job may still record no forecast or skip a simulation.</p>
     {query.isPending ? <p role="status" className="mt-2">Checking worker status…</p> : query.isError ? <>
       <p role="alert" className="mt-2">Worker status unavailable.</p>

@@ -1,3 +1,4 @@
+import { SITE_COPY } from "@/lib/desk/site-copy";
 import { useState } from "react";
 import { PairedCheckpointChart } from "./PairedCheckpointChart";
 import { useQuery } from "@tanstack/react-query";
@@ -60,7 +61,7 @@ function WindowMarks({asset,window,rows,now,closed,source,historical=false}:{ass
       .reduce<PublicRecord|undefined>((last,item) => !last || Date.parse(item.captured_at) > Date.parse(last.captured_at) ? item : last,undefined);
     return {minute,scheduled,row};
   });
-  const heading = closed ? historical ? "Earlier Finished Round" : "Last Finished Round" : "Current 15-Minute Round";
+  const heading = closed ? historical ? SITE_COPY.minute.earlier : SITE_COPY.minute.last : SITE_COPY.minute.current;
   return <section className="space-y-2" aria-label={heading}>
     <h4 className="font-medium">{heading}</h4>
     <p className="text-xs break-all">{window.ticker} · {closed ? "Closed" : "Closes"} <DeskTime ms={window.end}/></p>
@@ -184,8 +185,8 @@ function ClosedWindowBrowser({ asset, windows, rows, now }: {
 
 function Scorecard({rows,now}:{rows:PublicRecord[];now:number}) {
   const marks = checkpointScorecard(rows,now);
-  return <section aria-label="Accuracy by Check-In Time" className="space-y-2 border-t pt-3">
-    <h4 className="font-medium">Accuracy by Check-In Time</h4>
+  return <section aria-label={SITE_COPY.minute.scorecard} className="space-y-2 border-t pt-3">
+    <h4 className="font-medium">{SITE_COPY.minute.scorecard}</h4>
     <p className="text-sm text-muted-foreground">Recent saved checks for this asset. Missing records are not counted as recorded misses. Forecasts are research only. The grade uses Kalshi’s official outcome for the same contract, not an exchange’s spot price.</p>
     <ul className="grid grid-cols-1 gap-2 min-[360px]:grid-cols-2 sm:grid-cols-4">
       {marks.map(m => {
@@ -221,7 +222,7 @@ export function CheckpointTimeline({asset,market,now,marketOnly}:{asset:AssetId;
       : <>
         <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs text-muted-foreground">
           <p>History last loaded <DeskTime ms={q.dataUpdatedAt}/>. This is not the capture time.</p>
-          <button type="button" className="min-h-11 underline" disabled={q.isFetching} onClick={()=>void q.refetch()}>{q.isFetching ? "Refreshing…" : "Refresh"}</button>
+          <button type="button" className="min-h-11 underline" disabled={q.isFetching} onClick={()=>void q.refetch()}>{q.isFetching ? "Refreshing…" : SITE_COPY.minute.refresh}</button>
         </div>
         {current ? <WindowMarks asset={asset} window={current} rows={relevant} now={now} closed={false} source={source}/>
           : <p className="text-sm">{ambiguous ? "Stored records disagree about the current window. Waiting for verified contract metadata." : "No current contract verified or recorded yet."}</p>}

@@ -1,18 +1,19 @@
+import { SITE_COPY } from "./site-copy";
 export const WORKSPACES = [
-  { id: "home", label: "Home", description: "Live overview and market intelligence" },
-  { id: "markets", label: "Live Markets", description: "See current prices, active rounds, quick trend clues" },
-  { id: "prediction-engine", label: "How This Guess Works", description: "See how the app makes a forecast and why it waits" },
-  { id: "minute-intelligence", label: "Minute-by-Minute Check-Ins", description: "See the app’s guesses at minutes 3, 6, 9, and 12, and whether they were right" },
-  { id: "track-record", label: "Past Results", description: "See how well the app’s saved guesses actually did" },
-  { id: "research-laboratory", label: "Testing Lab", description: "Check whether the model has enough evidence to trust" },
-  { id: "paper-trading-ev", label: "Practice Mode", description: "Hypothetical estimates and recorded paper research" },
-  { id: "evidence-archive", label: "History Log", description: "Official settlement records and evidence" },
-  { id: "system-health", label: "Is Everything Working?", description: "Check price sources, background checks and delays" },
-  { id: "ai-research-assistant", label: "Ask AI", description: "Ask questions about the research and its recorded evidence" },
-  { id: "alerts-notifications", label: "Alerts", description: "Browser alerts, audio and Telegram" },
-  { id: "methodology", label: "How the App Works", description: "Research rules and limitations" },
-  { id: "settings", label: "Settings", description: "Local accessibility and display preferences" },
-  { id: "owner-administration", label: "Owner Administration", description: "Restricted research controls" },
+  { id: "home", ...SITE_COPY.workspaces["home"] },
+  { id: "markets", ...SITE_COPY.workspaces["markets"] },
+  { id: "prediction-engine", ...SITE_COPY.workspaces["prediction-engine"] },
+  { id: "minute-intelligence", ...SITE_COPY.workspaces["minute-intelligence"] },
+  { id: "track-record", ...SITE_COPY.workspaces["track-record"] },
+  { id: "research-laboratory", ...SITE_COPY.workspaces["research-laboratory"] },
+  { id: "paper-trading-ev", ...SITE_COPY.workspaces["paper-trading-ev"] },
+  { id: "evidence-archive", ...SITE_COPY.workspaces["evidence-archive"] },
+  { id: "system-health", ...SITE_COPY.workspaces["system-health"] },
+  { id: "ai-research-assistant", ...SITE_COPY.workspaces["ai-research-assistant"] },
+  { id: "alerts-notifications", ...SITE_COPY.workspaces["alerts-notifications"] },
+  { id: "methodology", ...SITE_COPY.workspaces["methodology"] },
+  { id: "settings", ...SITE_COPY.workspaces["settings"] },
+  { id: "owner-administration", ...SITE_COPY.workspaces["owner-administration"] },
 ] as const;
 export type Workspace = typeof WORKSPACES[number]["id"];
 export type DeskSection = Exclude<Workspace, "home" | "methodology">;

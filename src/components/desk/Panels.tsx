@@ -1,3 +1,4 @@
+import { SITE_COPY } from "@/lib/desk/site-copy";
 import type { AssetConfig } from "@/lib/desk/assets";
 import { signalLabel, type ForecastResult } from "@/lib/desk/forecast";
 import type { MarketView } from "@/lib/desk/types";
@@ -16,7 +17,7 @@ export function TelemetryGrid({ asset, spot, market, now }: { asset: AssetConfig
   return (
     <section className="grid grid-cols-1 gap-3 sm:grid-cols-3" aria-label="Market overview">
       <div className="desk-card">
-        <div className="desk-label">Live Price</div>
+        <div className="desk-label">{SITE_COPY.markets.livePrice}</div>
         <div className="desk-num mt-1 text-2xl font-semibold">{asset.kind === "commodity" ? "—" : fmtUsd(price, d)}</div>
         <div className="mt-1 text-xs text-muted-foreground">
           {asset.kind === "commodity"
@@ -46,7 +47,7 @@ export function TelemetryGrid({ asset, spot, market, now }: { asset: AssetConfig
         </div>
       </div>
       <div className="desk-card">
-        <div className="desk-label">Distance to Goal</div>
+        <div className="desk-label">{SITE_COPY.markets.distance}</div>
         <div className={cn("desk-num mt-1 text-2xl font-semibold", delta == null ? "text-muted-foreground" : delta >= 0 ? "text-up" : "text-dn")}>{delta == null ? "—" : `${delta >= 0 ? "+" : "−"}${fmtUsd(Math.abs(delta), d)}`}</div>
         <p className="text-xs text-muted-foreground">Goal (verified target): {fmtUsd(market?.reference ?? null, d)}{deltaPct != null && ` · ${fmtPct(deltaPct, 3, true)}`}</p>
         <p className="text-xs text-muted-foreground">{delta == null ? "Distance unavailable. " : ""}Exchange price is not official settlement.</p>
@@ -183,7 +184,7 @@ export function IndicatorsCard({ asset, spot, market, pUp, beginner = false }: {
   const mid = market?.yesBid != null && market?.yesAsk != null ? (market.yesBid + market.yesAsk) / 2 : null;
   return (
     <div className="desk-card">
-      <div className="desk-label">{beginner ? "Quick Price Clues" : "Indicators & microstructure"}</div>
+      <div className="desk-label">{beginner ? SITE_COPY.markets.clues : "Indicators & microstructure"}</div>
       <ul className="desk-num mt-2 space-y-2 text-xs">
         <li className="flex justify-between gap-2"><span className="text-muted-foreground">{beginner ? "Fast average (EMA 9)" : "EMA 9"}</span><span>{fmtUsd(spot?.ema9 ?? null, d)}</span></li>
         <li className="flex justify-between gap-2"><span className="text-muted-foreground">{beginner ? "Slow average (EMA 21)" : "EMA 21"}</span><span>{fmtUsd(spot?.ema21 ?? null, d)}</span></li>

@@ -21,7 +21,7 @@ it("unifies an eligible call, Central close, probability, estimated cost and res
   expect(screen.getByText("11:30 AM")).toBeVisible();
   expect(screen.getByText("YES 31.0%")).toBeVisible();
   expect(screen.getByText("1 simulated contract · $0.41 estimated total")).toBeVisible();
-  expect(screen.getByRole("link",{name:"See Results"})).toHaveAttribute("href","/desk/track-record");
+  expect(screen.getByRole("link",{name:"See Past Results"})).toHaveAttribute("href","/desk/track-record");
 });
 it.each(["Stale","Cooling down"] as const)("keeps old quote timestamps but suppresses the target, call and estimate during %s",status=>{
   render(<CurrentDecision {...props} quoteStatus={status} live={false}/>);

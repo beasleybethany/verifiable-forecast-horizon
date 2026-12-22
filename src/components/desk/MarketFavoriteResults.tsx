@@ -1,3 +1,4 @@
+import { SITE_COPY } from "@/lib/desk/site-copy";
 import { type BenchmarkExportRow, benchmarkAssetCoverage, benchmarkAttribution, benchmarkCashflow, benchmarkCsv, benchmarkReadout, benchmarkSkipLabel } from "@/lib/desk/benchmark-readout";
 import { useQuery } from "@tanstack/react-query";
 import { getPublicMarketFavorite } from "@/lib/desk-data.functions";
@@ -64,7 +65,7 @@ export function MarketFavoriteResults({ compact = false, asset = null }: { compa
       : <ResultReadout settled={settled} waiting={pending} skipped={skipped} net={net} precision={4} />}
   </section>;
   return <section className="terminal-panel p-4 space-y-3" aria-label="Market-favorite paper benchmark">
-    <h3 className="text-lg font-semibold">Simple Comparison Test</h3>
+    <h3 className="text-lg font-semibold">{SITE_COPY.results.favorite}</h3>
     <p className="text-sm font-medium">{asset ?? "All assets"}</p>
     <p>This separate practice test uses one contract per eligible 15-minute window. It chooses the side with the higher price halfway between the buying and selling quotes. The pretend entry uses the recorded buying price plus estimated fees, up to $1 total. A winning contract pays $1 before costs; that is not $1 in profit. These are not Horizon model trades, and they do not prove a real order would have filled.</p>
     {q.isPending ? <p>Loading benchmark results…</p> : q.isError ? <p>Benchmark unavailable. <button type="button" onClick={()=>void q.refetch()}>Retry</button></p> : rows.length === 0 ? <p>No benchmark checks for {asset ?? "any asset"} in the loaded history.</p> : <>
