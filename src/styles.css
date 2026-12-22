@@ -642,6 +642,18 @@
   .instrument-target-text { fill: #0f172a; }
 }
 
+/* Mobile forecast fold: keep the chart clear of the fixed navigation, without hiding data or controls. */
+.horizon-workspace .horizon-desk { background: var(--background); }
+@media (max-width: 500px) {
+  .horizon-workspace .decision-workspace { gap: .55rem; }
+  .horizon-workspace .decision-hero { gap: .55rem; }
+  .horizon-workspace .decision-workspace .decision-home-card { padding: .75rem; gap: .48rem; }
+  .horizon-workspace .decision-workspace .instrument-price-chart { padding: .75rem; }
+  .horizon-workspace .decision-workspace .decision-home-call[data-state="waiting"] { padding: .45rem .55rem; }
+  .horizon-workspace .decision-workspace .decision-home-facts > div { grid-template-rows: minmax(1.8em,auto) auto 1fr; }
+  .horizon-workspace .decision-workspace .decision-home-facts dt { min-block-size: 1.8em; }
+  .horizon-workspace .decision-workspace .observatory-strip { padding: .35rem .4rem; }
+}
 
 .benchmark-matrix { width: 100%; max-width: 43rem; table-layout: fixed; border-collapse: separate; border-spacing: 2px; text-align: center; }
 .benchmark-matrix th, .benchmark-matrix td { font-size: clamp(.59rem, 2.7vw, .75rem); padding: .18rem .02rem; font-variant-numeric: tabular-nums; }

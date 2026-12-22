@@ -27,10 +27,10 @@ const clearReason: Partial<Record<NonNullable<ForecastResult["gate"]>, string>> 
   quotes: "A usable quote or verified fee is missing.",
 };
 
-export function CurrentDecision({ asset, decimals, market, now, quoteStatus, cooldownNote, hasQuote, forecast, live, preview, blocker, marketOnly, evidence, sharedReason, onReturnLive }: {
+export function CurrentDecision({ asset, decimals, market, now, quoteStatus, cooldownNote, hasQuote, forecast, live, preview, blocker, marketOnly, evidence, sharedReason, onReturnLive, showReview = true }: {
   asset: string; decimals: number; market: MarketView | undefined; now: number;
   quoteStatus: QuoteStatus; cooldownNote?: string; hasQuote: boolean; forecast: ForecastResult; live: boolean; preview: boolean;
-  blocker: string; marketOnly: boolean; evidence: ReactNode; sharedReason?: string; onReturnLive?: () => void;
+  blocker: string; marketOnly: boolean; evidence: ReactNode; sharedReason?: string; onReturnLive?: () => void; showReview?: boolean;
 }) {
   const contract = currentContract(market, now, quoteStatus) ? market : null;
   const p = displayProbability(forecast.pYes, !!contract && !marketOnly && live && !preview);
@@ -89,6 +89,6 @@ export function CurrentDecision({ asset, decimals, market, now, quoteStatus, coo
       </details>
       <a href="/desk/track-record" className="decision-result-link">See Results <ArrowRight size={16} aria-hidden="true" /></a>
     </div>
-    {!marketOnly && !preview && <KalshiMarketReview contract={contract} now={now} />}
+    {showReview && !marketOnly && !preview && <KalshiMarketReview contract={contract} now={now} />}
   </section>;
 }
