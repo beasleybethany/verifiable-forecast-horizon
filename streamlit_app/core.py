@@ -205,3 +205,24 @@ def no_signal_reasons(
         reasons.append("Net edge is below the 6.5 percentage-point minimum")
     reasons.append("Forecast calculation and settled-outcome validation are not connected")
     return reasons
+
+
+def window_clock(seconds_left: Any) -> tuple[str, str]:
+    """Describe timing only. The rounded clock never determines eligibility."""
+    seconds = _finite(seconds_left)
+    if isinstance(seconds_left, bool) or seconds is None or seconds > CONTRACT_SECONDS:
+        return "—", "Unavailable"
+    if seconds <= 0:
+        return "00:00", "Expired"
+    minutes, seconds_part = divmod(math.ceil(seconds), 60)
+    phase = "Research window"
+    if seconds > ACTIONABLE_MAX_SECONDS:
+        phase = "Waiting"
+    elif seconds < ACTIONABLE_MIN_SECONDS:
+        phase = "Window passed"
+    return f"{minutes:02d}:{seconds_part:02d}", phase
+
+
+def refresh_due(enabled: bool, last_attempt: float | None, now: float) -> bool:
+    """Use monotonic session time. Failed attempts also consume the interval."""
+    return enabled and (last_attempt is None or now - last_attempt >= 30)
