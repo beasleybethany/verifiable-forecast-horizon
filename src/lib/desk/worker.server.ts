@@ -92,6 +92,18 @@ export async function runDeskWorker(trigger = "cron", scope: "full" | "spot" | "
         }
         return evidence;
       });
+      if (scope === "paper" && process.env["TELEGRAM_ALERTS_ENABLED"] === "on") {
+        // Notification failures cannot overwrite successful paper capture receipts.
+        // The precision path returned above; keep extra work out of it.
+        try {
+          const { runPaperPhoneAlerts } = await import("@/lib/alerts/worker-alerts.server");
+          await run("paper_phone_alerts", async () => {
+            const outcome=await runPaperPhoneAlerts(admin,startedAt,results.every(r=>r.ok));
+            if(["provider_rejected","delivery_unknown","ledger_unavailable"].includes(outcome.status))throw new WorkerStageFailure("Phone alert delivery not verified",outcome);
+            return outcome;
+          });
+        } catch { /* Alert delivery is independent; never claim success or interfere with core data. */ }
+      }
       return {
         status: results.some(r => !r.ok) ? "partial" as const : "ok" as const,
         scope,
@@ -99,7 +111,7 @@ export async function runDeskWorker(trigger = "cron", scope: "full" | "spot" | "
         finishedAt: Date.now(),
         tasks: results,
         failedTasks: results.filter(r => !r.ok).map(r => r.task),
-        alertsSkipped: true,
+        alertsSkipped: !results.some(r=>r.task==="paper_phone_alerts"&&r.ok),
         protectiveExitsSkipped: true,
       };
     }

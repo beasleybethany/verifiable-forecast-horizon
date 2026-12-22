@@ -1,3 +1,4 @@
+import { TelegramDelivery } from "./TelegramDelivery";
 import { EXPANDED_SERIES } from "@/lib/desk/expanded-coverage";
 import { CurrentDecision, currentContract } from "@/components/desk/CurrentDecision";
 import { PaperResultsPreview } from "@/components/desk/PaperResultsPreview";
@@ -343,7 +344,7 @@ export function ResearchDesk({ section, resultAsset = null, onResultAsset }: {
           <section className="desk-card space-y-3 text-sm"><h3 className="desk-label">Delivery preferences</h3>
             <p>{notificationPermission === "granted" ? "This browser allows Horizon alerts." : notificationPermission === "denied" ? "This browser has blocked notifications." : notificationPermission === "unsupported" ? "Browser alerts are unavailable here." : "This browser hasn’t granted notification permission."} Keep Horizon open to receive browser alerts.</p>
             <button type="button" className="min-h-11 rounded border border-border px-3" disabled={!alerts && (notificationPermission === "unsupported" || notificationPermission === "denied")} onClick={() => void toggleNotifications()}>{alerts ? "Disable browser alerts" : "Enable browser alerts"}</button>
-            <div className="border-t pt-2"><p>Telegram is separate. Opening the bot does not enable automatic delivery.</p><a className="inline-flex min-h-11 items-center underline" href="https://t.me/kalshisignalllbot" target="_blank" rel="noreferrer">Open Telegram bot</a></div>
+            <TelegramDelivery />
           </section>{experience}
         </>}
         {section === "settings" && <>{experience}<section className="desk-card text-sm"><h3 className="desk-label">Owner tools</h3><a className="inline-flex min-h-11 items-center underline" href="/desk/owner-administration#owner-sign-in">Owner Administration</a></section></>}
