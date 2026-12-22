@@ -426,6 +426,8 @@
 /* Observatory instrument palette. Scoped to the research workspace. */
 .horizon-workspace {
   color-scheme: light;
+  --decision-pause-bg: #ede9df;
+  --decision-pause-ink: #242018;
   --radius: .75rem;
   --background: oklch(.982 .005 95);
   --foreground: oklch(.194 .006 264);
@@ -459,6 +461,8 @@
 
 .horizon-workspace[data-theme="night"] {
   color-scheme: dark;
+  --decision-pause-bg: #29241c;
+  --decision-pause-ink: #f8e9cf;
   --background: oklch(.179 .009 260);
   --foreground: oklch(.944 .01 252);
   --card: oklch(.218 .014 260);
@@ -480,6 +484,8 @@
 @media (prefers-color-scheme: dark) {
   .horizon-workspace[data-theme="system"] {
   color-scheme: dark;
+  --decision-pause-bg: #29241c;
+  --decision-pause-ink: #f8e9cf;
   --background: oklch(.179 .009 260);
   --foreground: oklch(.944 .01 252);
   --card: oklch(.218 .014 260);
@@ -525,7 +531,8 @@
 .instrument-proxy { color: var(--primary); letter-spacing: .02em; }
 .instrument-snapshot { border: 1px dashed var(--wa); background: var(--wa-soft); color: var(--wa); }
 .horizon-workspace .decision-home-call[data-state="waiting"] {
-  background: var(--wa-soft);
+  background: var(--decision-pause-bg);
+  color: var(--decision-pause-ink);
   border: 1px dashed var(--wa);
   border-radius: .65rem;
   padding: .6rem .7rem;
@@ -588,6 +595,10 @@
     --wa: oklch(.45 .095 63) !important;
     --wa-soft: oklch(.96 .025 90) !important;
     --primary: oklch(.375 .08 247) !important;
+  }
+  .horizon-workspace .decision-home-call[data-state="waiting"] {
+    background: #fff !important;
+    color: #1f1b16 !important;
   }
   .horizon-workspace .workspace-sidebar,
   .horizon-workspace .decision-asset-select,
