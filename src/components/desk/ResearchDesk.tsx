@@ -34,6 +34,7 @@ import { TrackRecord, TrackRecordAvailability } from "@/components/desk/TrackRec
 import { FooterPanels } from "@/components/desk/FooterPanels";
 import { useSignalNotifier } from "@/hooks/useSignalNotifier";
 import { evaluateForecastPair } from "@/lib/desk/forecast-pair";
+import { observedDeskFaults } from "@/lib/desk/desk-faults";
 import { explainRecordedLiveReason, displayedQuoteAge, cooldownDetail } from "@/lib/desk/live-display-diagnostics";
 import { projectPaperDecision } from "@/components/desk/PaperDecisionSummary";
 import { estimateBlocker } from "@/lib/desk/observatory-display";
@@ -196,6 +197,7 @@ export function ResearchDesk({ section, resultAsset = null, onResultAsset }: {
   const canonicalCurrent = currentContract(market, now, quoteStatus) && canonical.quality !== "LOW";
   const projected = projectPaperDecision({forecast:canonical,market,now,live:canonicalCurrent,blocker});
   const sharedReason = cfg.kind === "commodity" ? "Market data only" : projected.why;
+  const activeFaults = observedDeskFaults({now,cooldownNote,healthySnapshot:stream.status==="healthy",market,spot:spots[asset],forecast:canonical,guards:guards[asset],guardEvidenceAvailable:!!stream.state&&stream.status==="healthy"&&!stream.state.errors.includes("Safety guard data unavailable")&&!!guards[asset],marketOnly:cfg.kind==="commodity"});
   const practicePauseReason = preview || manualYes !== null ? "Preview is on. Turn it off to save a practice entry."
     : cfg.kind !== "crypto" ? "Practice is only available on supported crypto contracts."
     : quoteCooldown ? blocker : stream.status === "connecting" ? "Waiting to connect to Kalshi market data."
@@ -340,6 +342,7 @@ export function ResearchDesk({ section, resultAsset = null, onResultAsset }: {
             {stream.status === "healthy" && stream.state?.errors.length ? <p className="text-xs text-wa">{stream.state.errors.length} input issue(s) reported in this snapshot. See source status below.</p> : null}
           </section>
           <section className="desk-card"><h3 className="desk-label">{cfg.label} · data sources</h3>{dataStatus}</section>
+          <section className="desk-card space-y-2 text-sm" aria-label="Observed input faults"><h3 className="desk-label">{cfg.label} · Concurrent observed issues</h3><p>Current decision: {sharedReason}</p>{activeFaults.length ? <ul className="space-y-1">{activeFaults.map((fault,index)=><li key={fault.code+":"+index}><strong className="text-xs">{fault.code}</strong> · {fault.message}</li>)}</ul> : <p>No listed issue in this snapshot. This is not proof a signal qualifies.</p>}<p className="text-xs text-muted-foreground">These diagnostic labels are ordered for review; the recorded decision uses the existing engine gate order. Training-candle warning appears separately below.</p></section>
           <HistoricalCoveragePanel />
           <FooterPanels state={stream.state} spot={spots[asset]} feeds={feeds} clockOffset={stream.clockOffset} retry={stream.retry} lastError={stream.lastError}
             incidents={diagnostics.data?.incidents ?? []} audits={diagnostics.data?.audits ?? []} diagnosticsUnavailable={diagnostics.isError} />
