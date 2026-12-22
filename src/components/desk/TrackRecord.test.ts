@@ -2,7 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
-import { trackRecordCsv } from "@/lib/desk/public-research";
+import { trackRecordCsv, publicRecordTimingReason } from "@/lib/desk/public-research";
 import { summarize, TrackRecord, type RecordRow } from "./TrackRecord";
 
 function row(overrides: Partial<RecordRow> = {}): RecordRow {
@@ -42,8 +42,8 @@ function row(overrides: Partial<RecordRow> = {}): RecordRow {
 describe("track-record timing export", () => {
   it("appends recorded timestamps and derives the delay from the scheduled mark", () => {
     const [header, recorded] = trackRecordCsv([row({ spot: 100, captured_at: "2026-11-26T12:03:01.250Z" })]).split("\n");
-    expect(header).toMatch(/,captured_at,scheduled_at,capture_delay_ms,settled_at$/);
-    expect(recorded).toMatch(/,"2026-11-26T12:03:01.250Z","2026-11-26T12:03:00.000Z","1250","2026-11-26T12:17:00.000Z"$/);
+    expect(header).toMatch(/,captured_at,scheduled_at,capture_delay_ms,settled_at,kind,reason$/);
+    expect(recorded).toMatch(/,"2026-11-26T12:03:01.250Z","2026-11-26T12:03:00.000Z","1250","2026-11-26T12:17:00.000Z","prediction","No specific reason recorded\."$/);
   });
 
   it("leaves the delay blank for missed, unavailable or inconsistent captures", () => {
@@ -54,8 +54,8 @@ describe("track-record timing export", () => {
       row({ spot: 100, scheduled_at: "invalid", settled_at: null }),
       row({ spot: 100, settled_at: null }),
     ]).split("\n");
-    for (const unavailable of [missed, noSpot, beforeMark, invalidTime]) expect(unavailable).toMatch(/,"",""$/);
-    expect(onTime).toMatch(/,"0",""$/);
+    for (const unavailable of [missed, noSpot, beforeMark, invalidTime]) expect(unavailable?.split(",").slice(-4,-2)).toEqual(['""','""']);
+    expect(onTime?.split(",").slice(-4,-2)).toEqual(['"0"','""']);
   });
 });
 
@@ -346,4 +346,14 @@ it("groups public skip reasons for unique automatic checks without counting miss
   const html = renderToStaticMarkup(createElement(TrackRecord,{rows,asset:null,onClear:()=>{},clearedAt:null}));
   expect(html).toContain("Why Horizon skipped entries");
   expect(html).not.toContain("provider diagnostic that must not be displayed");
+});
+
+ it("exports public reason without inventing root causes or leaking private errors", () => {
+  const miss = row({missed:true,skip_reason:"private API error"});
+  const paper = row({missed:true,kind:"paper",minute:11});
+  expect(publicRecordTimingReason(miss)).toBe("Forecast checkpoint marked missed; upstream cause unverified.");
+  expect(publicRecordTimingReason(paper)).toBe("Paper check marked missed; upstream cause unverified.");
+  expect(publicRecordTimingReason(row({skip_reason:"private API error"}))).toBe("No specific reason recorded.");
+  expect(trackRecordCsv([miss,paper])).not.toContain("private API error");
+  expect(trackRecordCsv([miss,paper])).toContain('"paper","Paper check marked missed; upstream cause unverified."');
 });
