@@ -6,7 +6,7 @@ from urllib.parse import urlsplit
 import sys
 import time
 
-URL = "https://verifiable-forecast-horizon.lovable.app/"
+URL = "https://verifiable-forecast-horizon-five.vercel.app/"
 MAX_BYTES = 2_000_000
 
 class Document(HTMLParser):
@@ -42,7 +42,7 @@ def validate(status, content_type, final_url, raw):
         raise ValueError("Empty or oversized response")
     doc = Document()
     doc.feed(raw.decode("utf-8", errors="replace"))
-    if not doc.html or "kalshi edge research desk" not in " ".join(doc.title).lower():
+    if not doc.html or " ".join(doc.title).strip() != "Horizon Observatory | Kalshi Research":
         raise ValueError("Expected research desk HTML title missing")
 
 def probe():
