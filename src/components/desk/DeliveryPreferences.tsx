@@ -1,3 +1,4 @@
+import { TelegramDelivery } from "./TelegramDelivery";
 export function DeliveryPreferences({ alerts, permission, onToggle }: {
   alerts: boolean;
   permission: NotificationPermission | "unsupported";
@@ -13,10 +14,6 @@ export function DeliveryPreferences({ alerts, permission, onToggle }: {
       <a className="inline-flex min-h-11 items-center underline" href="https://support.apple.com/guide/iphone/open-as-web-app-iphea86e5236/27/ios/27" target="_blank" rel="noopener noreferrer">Apple installation guide</a>
     </details>
     <button type="button" className="min-h-11 rounded border border-border px-3 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-ring" disabled={!alerts && blocked} aria-disabled={!alerts && blocked} aria-describedby="horizon-browser-alerts-status" onClick={onToggle}>{alerts ? (blocked ? "Turn off saved alert preference" : "Disable browser alerts") : blocked ? "Browser alerts unavailable" : "Enable browser alerts"}</button>
-    <div className="space-y-2 border-t border-border pt-2">
-      <p><strong>Telegram status:</strong> Delivery status unavailable.</p>
-      <p className="text-muted-foreground">Telegram is separate. Opening the bot does not enable automatic delivery.</p>
-      <a className="inline-flex min-h-11 items-center rounded border border-border px-3 hover:bg-secondary focus-visible:outline-2 focus-visible:outline-ring" href="https://t.me/kalshisignalllbot" target="_blank" rel="noopener noreferrer">Open Telegram bot</a>
-    </div>
+    <TelegramDelivery />
   </section>;
 }

@@ -1,4 +1,5 @@
 import { MARKS } from "./forecast";
+import { recordedSpotFaults, type RecordedFeedFault } from "./feed-health";
 import type { Tables } from "@/integrations/supabase/types";
 
 export const RECORD_COLUMNS = "id,asset,ticker,kind,minute,window_start,window_end,scheduled_at,captured_at,settled_at,missed,direction,signal,side,entry_price,fees,net_pnl,official_result,official_direction,probability,edge,yes_ask,no_ask,spot,reference,rules_sha256,model_version,inputs,gate" as const;
@@ -15,7 +16,7 @@ const SKIP_LABELS = {
   features: "Not enough verified data for the estimate.",
   closed: "The market had already closed.",
 } as const;
-export type PublicRecord = Omit<SelectedRecord, "gate"> & { skip_reason?: string };
+export type PublicRecord = Omit<SelectedRecord, "gate"> & { skip_reason?: string; feed_faults?: RecordedFeedFault[] };
 export function paperSkipReason(gate: string | null): string | undefined {
   return gate && Object.hasOwn(SKIP_LABELS, gate) ? SKIP_LABELS[gate as keyof typeof SKIP_LABELS] : undefined;
 }
@@ -31,9 +32,12 @@ export function publicPaperSkipLabel(reason: string | undefined): string {
 export function projectRecord(row: Omit<SelectedRecord, "gate"> & { gate?: string | null }): PublicRecord {
   const p = row.inputs && typeof row.inputs === "object" && !Array.isArray(row.inputs) ? row.inputs["pUp"] : null;
   const skipReason = paperSkipReason(row.gate ?? null);
+  const faults = row.gate === "feed" && !row.missed && row.inputs && typeof row.inputs === "object" && !Array.isArray(row.inputs)
+    ? recordedSpotFaults(row.inputs["sources"], Date.parse(row.captured_at)) : [];
   return {
     id: row.id,
     ...(skipReason ? { skip_reason: skipReason } : {}),
+    ...(faults.length ? { feed_faults: faults } : {}),
     asset: row.asset,
     ticker: row.ticker,
     kind: row.kind,

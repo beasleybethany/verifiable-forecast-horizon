@@ -46,3 +46,46 @@ describe("benchmark persistence boundaries",()=>{
     expect(from.mock.calls.every(x=>x[0]==="market_favorite_paper")).toBe(true);
   });
 });
+
+it("shares fresh same-window core reads but refreshes stale, future, and mismatched snapshots",async()=>{
+  vi.useFakeTimers({toFake:["Date"]});vi.setSystemTime(at);
+  read.mockImplementation(async (path:string)=>{
+    const series=new URLSearchParams(path.split("?")[1]).get("series_ticker")!;
+    return {fetchedAt:at,body:{markets:[market(series)]}};
+  });
+  const upsert=vi.fn((_rows:unknown,_options:unknown)=>({select:()=>({
+    abortSignal:async()=>({error:null,data:[]}),
+  })}));
+  const admin={from:()=>({upsert})} as unknown as Admin;
+  const cache=new Map([
+    ["KXBTC15M",{market:market("KXBTC15M"),fetchedAt:at-500}],
+    ["KXETH15M",{market:market("KXETH15M"),fetchedAt:at-4001}],
+    ["KXSOL15M",{market:market("KXSOL15M"),fetchedAt:at+1}],
+    ["KXXRP15M",{market:{...market("KXXRP15M"),open_time:iso(open-900_000)},fetchedAt:at-100}],
+    ["KXDOGE15M",{market:market("KXBTC15M"),fetchedAt:at-100}],
+  ]);
+  await captureMarketFavorites(admin,at,cache);
+  expect(read.mock.calls.some(([path])=>path.includes("series_ticker=KXBTC15M&"))).toBe(false);
+  for(const series of ["KXETH15M","KXSOL15M","KXXRP15M","KXDOGE15M","KXSILVER15M"]) {
+    expect(read.mock.calls.some(([path])=>path.includes(`series_ticker=${series}&`))).toBe(true);
+  }
+  expect(read).toHaveBeenCalledTimes(11);
+  const rows=upsert.mock.calls[0]?.[0];
+  expect(rows).toEqual(expect.arrayContaining([
+    expect.objectContaining({series:"KXBTC15M",quote_at:iso(at-500),captured_at:iso(at),side:"YES"}),
+    expect.objectContaining({series:"KXETH15M",quote_at:iso(at),side:"YES"}),
+  ]));
+});
+
+it("avoids all five repeated core lookups if their quotes are still fresh",async()=>{
+  vi.useFakeTimers({toFake:["Date"]});vi.setSystemTime(at);
+  read.mockRejectedValue(new Error("Kalshi HTTP 429"));
+  const core=["KXBTC15M","KXETH15M","KXSOL15M","KXXRP15M","KXDOGE15M"];
+  const snapshots=new Map(core.map(series=>[series,{market:market(series),fetchedAt:at-500}]));
+  const upsert=vi.fn((_rows:unknown,_options:unknown)=>({select:()=>({abortSignal:async()=>({error:null,data:[]})})}));
+  await captureMarketFavorites({from:()=>({upsert})} as unknown as Admin,at,snapshots);
+  expect(read).toHaveBeenCalledTimes(7);
+  const rows=upsert.mock.calls[0]?.[0];
+  expect(rows).toEqual(expect.arrayContaining(core.map(series=>expect.objectContaining({series,side:"YES",quote_at:iso(at-500)}))));
+  expect(rows).toEqual(expect.arrayContaining([expect.objectContaining({series:"KXSILVER15M",skip_reason:"Kalshi quote unavailable or cooling down"})]));
+});

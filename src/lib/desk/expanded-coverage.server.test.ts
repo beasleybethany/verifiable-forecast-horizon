@@ -1,9 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 const get = vi.hoisted(()=>vi.fn());
-vi.mock("../kalshi.server",()=>({kalshiGet:get,sha256Hex:vi.fn()}));
+const cooldown = vi.hoisted(()=>vi.fn(()=>0));
+vi.mock("../kalshi.server",()=>({kalshiGet:get,kalshiPublicCooldownMs:cooldown,sha256Hex:vi.fn()}));
 const start=Date.UTC(2026,11,7,13,30);
 describe("expanded crypto read-only coverage",()=>{
-  afterEach(()=>{vi.useRealTimers();vi.resetModules();get.mockReset();});
+  afterEach(()=>{vi.useRealTimers();vi.resetModules();get.mockReset();cooldown.mockReset();cooldown.mockReturnValue(0);});
   it("returns only current unambiguous verified official markets and isolates failures",async()=>{
     vi.useFakeTimers();vi.setSystemTime(start+1000);
     get.mockImplementation(async(path:string)=>{
@@ -19,4 +20,24 @@ describe("expanded crypto read-only coverage",()=>{
     expect(rows[2]?.yesAsk).toBeNull();
     await loadExpandedMarkets();expect(get).toHaveBeenCalledTimes(4);
   });
+});
+
+it("sheds all optional reads during primary checkpoints and cooldown",async()=>{
+  vi.useFakeTimers();vi.setSystemTime(start+11*60000);
+  const {loadExpandedMarkets}=await import("./expanded-coverage.server");
+  expect((await loadExpandedMarkets()).every(r=>r.status==="paused")).toBe(true);
+  vi.setSystemTime(start+13*60000);
+  cooldown.mockReturnValue(30_000);
+  expect((await loadExpandedMarkets()).every(r=>r.status==="paused")).toBe(true);
+  expect(get).not.toHaveBeenCalled();
+  vi.useRealTimers();vi.resetModules();cooldown.mockReset();cooldown.mockReturnValue(0);
+});
+it("stops launching remaining optional reads after a 429",async()=>{
+  vi.resetModules();vi.useFakeTimers();vi.setSystemTime(start+1000);
+  cooldown.mockReturnValue(0);
+  get.mockImplementationOnce(async()=>{cooldown.mockReturnValue(30_000);throw Error("429");});
+  const {loadExpandedMarkets}=await import("./expanded-coverage.server");
+  expect((await loadExpandedMarkets()).map(r=>r.status)).toEqual(["unavailable","paused","paused","paused"]);
+  expect(get).toHaveBeenCalledTimes(1);
+  vi.useRealTimers();vi.resetModules();get.mockReset();cooldown.mockReset();cooldown.mockReturnValue(0);
 });

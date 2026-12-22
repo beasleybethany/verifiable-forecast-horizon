@@ -49,3 +49,16 @@ it.each([
 ] as const)("classifies %s without using raw error text as the public message",(error,code)=>{
   expect(paperHealthReadout("paper_checkpoint",[{...row,ok:false,error}],now).recentFailure?.code).toBe(code);
 });
+
+it.each([
+  ["spot_ingest","Spot candle ingestion did not pass freshness and integrity checks","spot-ingestion-integrity"],
+  ["paper_settle","Official settlement did not pass integrity checks","settlement-integrity"],
+  ["paper_checkpoint","records insert: private DB error","checkpoint-storage"],
+] as const)("classifies evidence-specific worker failures for %s",(stage,error,code)=>{
+  const result=paperHealthReadout(stage,[{...row,ok:false,error}],now);
+  expect(result.recentFailure?.code).toBe(code);
+  expect(JSON.stringify(result)).not.toContain(error);
+});
+it("does not infer a timeout or network cause from the candle integrity failure",()=>{
+  expect(paperHealthReadout("spot_ingest",[{...row,ok:false,error:"unrecognized provider problem"}],now).recentFailure?.code).toBe("unknown");
+});

@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { DeliveryPreferences } from "./DeliveryPreferences";
+vi.mock("./TelegramDelivery",()=>({TelegramDelivery:()=> <div>Live Telegram delivery controls</div>}));
 afterEach(cleanup);
 it.each(["denied", "unsupported"] as const)("explains %s and prevents enabling alerts",permission=>{
   const toggle=vi.fn();
@@ -11,7 +12,7 @@ it.each(["denied", "unsupported"] as const)("explains %s and prevents enabling a
   expect(screen.getByText(permission==="denied"?/blocked in browser or device settings/:/not supported in this browser/)).toBeVisible();
   fireEvent.click(button);
   expect(toggle).not.toHaveBeenCalled();
-  expect(screen.getByText(/Delivery status unavailable/)).toBeVisible();
+  expect(screen.getByText("Live Telegram delivery controls")).toBeVisible();
 });
 it("allows turning off a saved preference after browser permission was revoked",()=>{
   const toggle=vi.fn();

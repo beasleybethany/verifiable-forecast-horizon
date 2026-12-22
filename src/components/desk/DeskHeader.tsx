@@ -71,7 +71,7 @@ export function DeskHeader(props: {
             {STATUS_TEXT[status]}
             {status === "stale" && props.lastSnapshotAt != null && Number.isFinite(props.lastSnapshotAt) && <span>· last snapshot {fmtCentralTimestamp(props.lastSnapshotAt)}</span>}
           </a>
-          <a href="https://t.me/kalshisignalllbot" target="_blank" rel="noopener noreferrer" aria-label="Open Kalshi Signal Telegram bot" className="inline-flex items-center gap-1.5 rounded-lg border border-border px-3 py-2 text-xs text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring">
+          <a href="https://t.me/HorizonObservatoryAlertsBot" target="_blank" rel="noopener noreferrer" aria-label="Open Horizon Observatory Alerts Telegram bot" className="inline-flex items-center gap-1.5 rounded-lg border border-border px-3 py-2 text-xs text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring">
             <Send className="size-3.5" aria-hidden />
             Telegram Bot
           </a>
