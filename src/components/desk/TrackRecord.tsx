@@ -1,3 +1,4 @@
+import { LiveCalibrationPanel } from "./LiveCalibrationPanel";
 import { useMemo, useState, type ReactNode } from "react";
 import { captureDelayMs, checkpointCorrect, hasRecordedPosition, publicPaperSkipLabel, recordedPaperPnl, recordPUp, trackRecordCsv, type PublicRecord } from "@/lib/desk/public-research";
 import { fmtEt } from "@/lib/desk/format";
@@ -317,6 +318,9 @@ export function TrackRecord({ rows, asset, onClear, onRestore, clearedAt }: {
         {visibleRows.length < view.length && <button type="button" onClick={() => setVisibleLimit(n => n + 200)} className="m-3 min-h-11 rounded-md border border-border px-3 text-sm hover:bg-secondary">
           Show {Math.min(200, view.length - visibleRows.length)} older records
         </button>}
+      </div>
+      <div className="lg:col-span-3">
+        {asset ? <LiveCalibrationPanel rows={view} asset={asset} /> : <p className="desk-card text-sm text-muted-foreground">Choose an individual crypto asset above to inspect its probability calibration and matched market scores. Different assets and model versions are not pooled.</p>}
       </div>
     </section>
   );
