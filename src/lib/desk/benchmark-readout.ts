@@ -49,6 +49,7 @@ export function benchmarkReadout<T extends BenchmarkCheck>(rows: readonly T[], a
 export type BenchmarkExportRow = BenchmarkCheck & {
   series: string; ticker: string | null; window_end: string; quote_at: string | null;
   ask_units: number | null; fee_units: number | null;
+  yes_bid_units?: number | null; no_bid_units?: number | null; captured_at?: string | null;
 };
 
 function exactUnits(n: number | null): string {
@@ -78,6 +79,74 @@ export function benchmarkCashflow(rows: readonly BenchmarkExportRow[], expectedS
   return settled > 0 && settled === expectedSettled ? {payout,cost} : null;
 }
 
+/** Public observation status, never a claim of an executed or filled order. */
+export function benchmarkRecordState(row: BenchmarkCheck) {
+  if (row.side === null && row.skip_reason) return "recorded_skip";
+  if ((row.side === "YES" || row.side === "NO") && !row.skip_reason) {
+    if (row.official_result === null && row.pnl_units === null) return "awaiting_official_result";
+    if ((row.official_result === "YES" || row.official_result === "NO") && Number.isSafeInteger(row.pnl_units)) return "settled_simulation";
+  }
+  return "incomplete_record";
+}
+
+export function benchmarkAssetCoverage(rows: readonly BenchmarkExportRow[]) {
+  const counts = new Map<string, { asset: string; checks: number; entries: number; skipped: number; incomplete: number }>();
+  for (const row of rows) {
+    const c = counts.get(row.asset) ?? {asset:row.asset,checks:0,entries:0,skipped:0,incomplete:0};
+    c.checks++;
+    const state = benchmarkRecordState(row);
+    if (state === "recorded_skip") c.skipped++;
+    else if (state === "incomplete_record") c.incomplete++;
+    else c.entries++;
+    counts.set(row.asset,c);
+  }
+  return [...counts.values()].sort((a,b)=>a.asset.localeCompare(b.asset));
+}
+
+/** Reconcile every settled row before deriving costs, win rates, or drawdown.
+ * The midpoint comparison is theoretical, not an executable quote or slippage measurement.
+ * Window-close grouping avoids inventing an ordering for simultaneous outcomes.
+ */
+export function benchmarkAttribution(rows: readonly BenchmarkExportRow[], expectedSettled: number) {
+  if (!benchmarkCashflow(rows,expectedSettled)) return null;
+  const seen = new Set<string>();
+  const settled: {key: string; close: number; net: number; correct: boolean}[] = [];
+  let payout=0,ask=0,fees=0,spread=0,spreadN=0,gain=0,loss=0,positive=0,negative=0;
+  for (const row of rows) {
+    if (benchmarkRecordState(row) !== "settled_simulation") continue;
+    const flow = settledCashflow(row);
+    const close = Date.parse(row.window_end), key = `${row.series}:${close}`;
+    if (!flow || flow.net !== row.pnl_units || !Number.isFinite(close) || seen.has(key)) return null;
+    seen.add(key);
+    const bid = row.side === "YES" ? row.yes_bid_units : row.no_bid_units;
+    if (typeof bid==="number" && Number.isSafeInteger(bid) && bid>0 && bid<=row.ask_units!) {
+      spread += (row.ask_units!-bid)/2;
+      spreadN++;
+    }
+    payout+=flow.payout; ask+=row.ask_units!; fees+=row.fee_units!;
+    if(flow.net>0){gain+=flow.net;positive++;}
+    if(flow.net<0){loss+=flow.net;negative++;}
+    settled.push({key,close,net:flow.net,correct:row.side===row.official_result});
+  }
+  if (settled.length !== expectedSettled) return null;
+  const latest=settled.sort((a,b)=>b.close-a.close||a.key.localeCompare(b.key));
+  const hitRate=(n:number)=> {
+    const sample=latest.slice(0,n);
+    return {correct:sample.filter(r=>r.correct).length,n:sample.length};
+  };
+  const windowNet=new Map<number,number>();
+  for (const r of settled) windowNet.set(r.close,(windowNet.get(r.close)??0)+r.net);
+  let eq=0,peak=0,drawdown=0;
+  for(const [,net] of [...windowNet].sort((a,b)=>a[0]-b[0])){
+    eq+=net; peak=Math.max(peak,eq); drawdown=Math.max(drawdown,peak-eq);
+  }
+  return {payout,ask,fees,net:payout-ask-fees,beforeFee:payout-ask,
+    midpointGross:spreadN===expectedSettled?payout-ask+spread:null,
+    spreadDrag:spreadN===expectedSettled?spread:null,spreadN,
+    avgGain:positive?gain/positive:null,avgLoss:negative?loss/negative:null,
+    drawdown,hit30:hitRate(30),hit100:hitRate(100),total:hitRate(expectedSettled)};
+}
+
 function csvText(value: string | null) {
   const v = value ?? "";
   const safe = /^[\s]*[=+@-]|^[\t\r\n]/.test(v) ? "'" + v : v;
@@ -86,7 +155,7 @@ function csvText(value: string | null) {
 
 /** Describes the selected benchmark rows only. No new provider reads or re-grading. */
 export function benchmarkCsv(rows: readonly BenchmarkExportRow[]): string {
-  const header = "asset,series,ticker,closes_utc,quote_observed_utc,simulated_side,ask_usd,estimated_fee_usd,official_result,gross_payout_usd,recomputed_net_usd,recorded_net_usd,reconciliation,skip_reason";
+  const header = "asset,series,ticker,closes_utc,quote_observed_utc,simulated_side,ask_usd,estimated_fee_usd,official_result,gross_payout_usd,recomputed_net_usd,recorded_net_usd,reconciliation,skip_reason,record_state,check_recorded_utc,yes_bid_usd,no_bid_usd";
   return [header,...rows.map(row=>{
     const f = settledCashflow(row);
     const stored = Number.isSafeInteger(row.pnl_units) ? row.pnl_units : null;
@@ -96,6 +165,7 @@ export function benchmarkCsv(rows: readonly BenchmarkExportRow[]): string {
       exactUnits(row.ask_units),exactUnits(row.fee_units),csvText(row.official_result),
       exactUnits(f?.payout ?? null),exactUnits(f?.net ?? null),exactUnits(stored),csvText(reconciliation),
       csvText(row.skip_reason ? benchmarkSkipLabel(row.skip_reason) : null),
+      csvText(benchmarkRecordState(row)),csvText(row.captured_at ?? null),exactUnits(row.yes_bid_units ?? null),exactUnits(row.no_bid_units ?? null),
     ].join(",");
   })].join("\r\n");
 }

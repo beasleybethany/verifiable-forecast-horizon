@@ -75,14 +75,14 @@ export const getExpandedCryptoMarkets = createServerFn({ method: "GET" }).handle
   return loadExpandedMarkets();
 });
 
-export const getPublicMarketFavorite = createServerFn({method:"GET"}).handler(async () => {
+export const getPublicMarketFavorite = createServerFn({method:"GET"}).handler(async (): Promise<{active:boolean; rows: import("./desk/benchmark-readout").BenchmarkExportRow[]}> => {
   const { favoriteEnabled } = await import("./desk/market-favorite.server");
   if (!favoriteEnabled()) return {active:false as const,rows:[]};
   try {
     const {getAdmin} = await import("./desk/server/admin");
     const admin = await getAdmin();
     const {data,error} = await admin.from("market_favorite_paper")
-      .select("asset,series,ticker,window_end,quote_at,skip_reason,side,ask_units,fee_units,official_result,pnl_units")
+      .select("asset,series,ticker,window_end,quote_at,captured_at,skip_reason,side,ask_units,fee_units,yes_bid_units,no_bid_units,official_result,pnl_units")
       .order("window_start",{ascending:false}).order("series",{ascending:true}).limit(500)
       .abortSignal(AbortSignal.timeout(8000));
     if (error || !data) throw new Error("Benchmark history unavailable");
