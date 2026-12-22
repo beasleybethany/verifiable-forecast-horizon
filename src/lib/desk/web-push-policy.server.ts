@@ -30,11 +30,11 @@ function decodeKey(value: unknown, length: number): Buffer | null {
 export function validatePushSubscription(input: unknown): ValidatedPushSubscription | null {
   if (!input || typeof input !== "object") return null;
   const sub = input as Record<string, unknown>;
-  const endpoint = validatePushEndpoint(sub.endpoint);
-  if (!endpoint || !sub.keys || typeof sub.keys !== "object") return null;
-  const keys = sub.keys as Record<string, unknown>;
-  const point = decodeKey(keys.p256dh, 65);
-  const auth = decodeKey(keys.auth, 16);
+  const endpoint = validatePushEndpoint(sub["endpoint"]);
+  if (!endpoint || !sub["keys"] || typeof sub["keys"] !== "object") return null;
+  const keys = sub["keys"] as Record<string, unknown>;
+  const point = decodeKey(keys["p256dh"], 65);
+  const auth = decodeKey(keys["auth"], 16);
   if (!point || point[0] !== 4 || !auth) return null;
   try { ECDH.convertKey(point, "prime256v1"); } catch { return null; }
   return { endpoint, keys: { p256dh: point.toString("base64url"), auth: auth.toString("base64url") } };
