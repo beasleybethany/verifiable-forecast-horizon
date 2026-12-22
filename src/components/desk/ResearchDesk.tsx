@@ -1,3 +1,4 @@
+import { TelegramDelivery } from "./TelegramDelivery";
 import { EXPANDED_SERIES } from "@/lib/desk/expanded-coverage";
 import { CurrentDecision, currentContract } from "@/components/desk/CurrentDecision";
 import { PaperResultsPreview } from "@/components/desk/PaperResultsPreview";
@@ -68,6 +69,7 @@ export function ResearchDesk({ section, resultAsset = null, onResultAsset }: {
   const [alerts, setAlerts] = useState(false);
   const [notificationPermission, setNotificationPermission] = useState<NotificationPermission | "unsupported">("default");
   const [preview, setPreview] = useState(false);
+  const [expandedOpen,setExpandedOpen]=useState(false);
   const [manual, setManual] = useState("");
   const [bankroll, setBankroll] = useState("100");
   const [clearedAt, setClearedAt] = useState<number | null>(null);
@@ -184,16 +186,25 @@ export function ResearchDesk({ section, resultAsset = null, onResultAsset }: {
 
   const title = WORKSPACES.find(item => item.id === section)!;
   const quoteFresh = market != null && hasFreshMarketQuote(market.fetchedAt, now);
-  const current = stream.status === "healthy" && market != null && market.mappingVerified && quoteFresh && f.quality !== "LOW" && !preview && manualYes === null;
   const canonical = canonicalForecasts[asset] ?? f;
   const quoteCooldown = (stream.state?.marketCooldownMs ?? 0) > 0;
   const cooldownNote = quoteCooldown ? cooldownDetail(stream.state?.serverNow, stream.state?.marketCooldownMs, now) : "";
-  const blocker = quoteCooldown ? ("Kalshi is limiting quote requests. " + cooldownNote) : estimateBlocker({ preview: false, stream: stream.status,
-    hasMarket: market != null, mappingVerified: market?.mappingVerified === true, quoteFresh, current, reason: explainRecordedLiveReason(canonical, spots[asset]) });
+  // Derive all presentation decisions from this same snapshot and clock.
   const quoteStatus: QuoteStatus = quoteCooldown ? "Cooling down" : stream.status === "connecting" ? "Connecting"
     : stream.status === "stale" ? "Stale" : !market ? "Unavailable" : !quoteFresh ? "Stale"
-    : !market.mappingVerified ? "Rules unverified"
-    : market.windowEnd <= now || !["active", "open"].includes(market.status) ? "Contract closed" : "Fresh";
+    : !market.mappingVerified || !["UP", "DOWN"].includes(market.yesDirection ?? "") ||
+      !Number.isFinite(market.windowStart) || !Number.isFinite(market.windowEnd) ||
+      market.windowEnd - market.windowStart !== 900_000 ? "Rules unverified"
+    : market.windowEnd <= now || !["active", "open"].includes(market.status) ? "Contract closed"
+    : market.windowStart > now ? "Unavailable" : "Fresh";
+  const verifiedMarket = currentContract(market, now, quoteStatus) ? market : undefined;
+  const current = Boolean(verifiedMarket && f.quality !== "LOW" && !preview && manualYes === null);
+  const blocker = quoteCooldown ? ("Kalshi is limiting quote requests. " + cooldownNote)
+    : quoteStatus === "Contract closed" ? "This contract has closed. Waiting for the next verified window."
+    : quoteStatus === "Rules unverified" ? "The contract’s YES and NO rules haven’t been verified."
+    : quoteStatus === "Unavailable" ? "No current Kalshi contract quote is available for this asset."
+    : estimateBlocker({ preview: false, stream: stream.status,
+      hasMarket: market != null, mappingVerified: market?.mappingVerified === true, quoteFresh, current: Boolean(verifiedMarket && canonical.quality !== "LOW"), reason: explainRecordedLiveReason(canonical, spots[asset]) });
   const canonicalCurrent = currentContract(market, now, quoteStatus) && canonical.quality !== "LOW";
   const projected = projectPaperDecision({forecast:canonical,market,now,live:canonicalCurrent,blocker});
   const sharedReason = cfg.kind === "commodity" ? "Market data only" : projected.why;
@@ -208,7 +219,6 @@ export function ResearchDesk({ section, resultAsset = null, onResultAsset }: {
   const forecastSummary = <CurrentDecision asset={cfg.label} decimals={cfg.decimals} market={market} now={now}
     quoteStatus={quoteStatus} cooldownNote={cooldownNote} hasQuote={hasQuote} marketOnly={cfg.kind === "commodity"} evidence={dataStatus} forecast={f}
     preview={preview || manualYes !== null} live={current && !quoteCooldown} blocker={blocker} sharedReason={sharedReason} onReturnLive={()=>{setPreview(false);setManual("");}} />;
-  const verifiedMarket = currentContract(market, now, quoteStatus) ? market : undefined;
   const currentEstimate = Boolean(verifiedMarket && current && !quoteCooldown);
   const verifiedTarget = verifiedMarket && verifiedMarket.reference != null &&
     Number.isFinite(verifiedMarket.reference) && verifiedMarket.reference > 0 ? verifiedMarket.reference : null;
@@ -243,7 +253,7 @@ export function ResearchDesk({ section, resultAsset = null, onResultAsset }: {
         {section === "home" && <>
           <div className="decision-hero">{forecastSummary}{exchangeChart}</div>
           <PaperResultsPreview rows={records.data ?? []} status={records.status} />
-          <details className="desk-card decision-research">
+          <details className="desk-card decision-research" onToggle={event=>setExpandedOpen(event.currentTarget.open)}>
             <summary>Forecast evidence and comparison</summary>
             <div className="mt-3 grid gap-3">
               <p className="text-sm text-muted-foreground">Check how captures are timed, compare forecast probabilities with Kalshi, or inspect the data sources.</p>
@@ -254,7 +264,7 @@ export function ResearchDesk({ section, resultAsset = null, onResultAsset }: {
               </div>
               {records.status === "success" ? <LiveCalibrationPanel rows={records.data ?? []} asset={asset} />
                 : <p role="status">{records.status === "error" ? "Comparison history unavailable." : "Loading comparison history…"}</p>}
-              <ExpandedCryptoCoverage now={now} />
+              <ExpandedCryptoCoverage now={now} open={expandedOpen} primaryPaused={quoteCooldown || stream.status !== "healthy"} />
             </div>
           </details>
           <p className="decision-footer">Market research only. No live or demo orders. <a href="/methodology" className="underline">How Horizon works</a></p>
@@ -352,7 +362,7 @@ export function ResearchDesk({ section, resultAsset = null, onResultAsset }: {
           <section className="desk-card space-y-3 text-sm"><h3 className="desk-label">Delivery preferences</h3>
             <p>{notificationPermission === "granted" ? "This browser allows Horizon alerts." : notificationPermission === "denied" ? "This browser has blocked notifications." : notificationPermission === "unsupported" ? "Browser alerts are unavailable here." : "This browser hasn’t granted notification permission."} Keep Horizon open to receive browser alerts.</p>
             <button type="button" className="min-h-11 rounded border border-border px-3" disabled={!alerts && (notificationPermission === "unsupported" || notificationPermission === "denied")} onClick={() => void toggleNotifications()}>{alerts ? "Disable browser alerts" : "Enable browser alerts"}</button>
-            <div className="border-t pt-2"><p>Telegram is separate. Opening the bot does not enable automatic delivery.</p><a className="inline-flex min-h-11 items-center underline" href="https://t.me/kalshisignalllbot" target="_blank" rel="noreferrer">Open Telegram bot</a></div>
+            <TelegramDelivery />
           </section>{experience}
         </>}
         {section === "settings" && <>{experience}<section className="desk-card text-sm"><h3 className="desk-label">Owner tools</h3><a className="inline-flex min-h-11 items-center underline" href="/desk/owner-administration#owner-sign-in">Owner Administration</a></section></>}
