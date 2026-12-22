@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { CandleChart } from "./CandleChart";
+import { CandleChart, targetLabelY } from "./CandleChart";
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
@@ -36,4 +36,20 @@ describe("candle evidence", () => {
     fireEvent.click(screen.getByRole("button", { name: "Retry candles" }));
     expect(retry).toHaveBeenCalledOnce();
   });
+});
+
+it("moves the target pill away from adjacent price ticks",()=>{
+  for(const target of [12,75,138,80]){
+    const result=targetLabelY(target,[12,75,138],24,136);
+    expect(result).toBeGreaterThanOrEqual(24);
+    expect(result).toBeLessThanOrEqual(136);
+    expect([12,75,138].every(t=>Math.abs(t-result)>=22)).toBe(true);
+  }
+});
+it("uses a target pill wholly outside the candle plotting area",()=>{
+  const svg=new DOMParser().parseFromString(renderToStaticMarkup(<CandleChart candles={[{t:0,o:10,h:12,l:9,c:11,v:5}]} reference={11} decimals={2} note={null} compact/>),"text/html").querySelector("svg")!;
+  const pill=svg.querySelector('[data-target-pill] rect')!;
+  const candle=svg.querySelector("g.fill-up rect")!;
+  expect(Number(pill.getAttribute("x"))).toBeGreaterThan(Number(candle.getAttribute("x"))+Number(candle.getAttribute("width")));
+  expect(svg.querySelector("[data-target-pill]")?.textContent).toContain("TARGET");
 });

@@ -4,9 +4,10 @@ import { parseResultsAsset } from "@/lib/desk/results-scope";
 import { isDeskSection, WORKSPACES } from "@/lib/desk/workspaces";
 
 export const Route = createFileRoute("/desk/$section")({
-  validateSearch: (search: Record<string, unknown>): { asset?: string } => {
+  validateSearch: (search: Record<string, unknown>): { asset?: string; ticker?: string } => {
     const asset = parseResultsAsset(search["asset"]);
-    return asset ? { asset } : {};
+    const ticker = typeof search["ticker"] === "string" && /^[a-z0-9-]{1,90}$/i.test(search["ticker"]) ? search["ticker"] : undefined;
+    return { ...(asset ? {asset} : {}), ...(ticker ? {ticker} : {}) };
   },
   beforeLoad: ({ params }) => { if (!isDeskSection(params.section)) throw notFound(); },
   head: ({ params }) => {
@@ -34,5 +35,7 @@ function WorkspacePage() {
   const navigate = Route.useNavigate();
   if (!isDeskSection(section)) throw notFound();
   return <ResearchDesk section={section} resultAsset={section === "track-record" ? search.asset ?? null : null}
-    onResultAsset={asset => void navigate({ to: "/desk/$section", params: { section:"track-record" }, search: asset ? {asset} : {} })} />;
+    onResultAsset={asset => void navigate({ to: "/desk/$section", params: { section:"track-record" }, search: asset ? {asset} : {} })}
+    evidenceTicker={section === "evidence-archive" ? search.ticker ?? "" : ""}
+    onEvidenceTicker={ticker => void navigate({ to: "/desk/$section", params: { section:"evidence-archive" }, search: ticker ? {ticker} : {}, replace: true })} />;
 }

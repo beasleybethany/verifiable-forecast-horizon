@@ -7,6 +7,19 @@ const POLL_MS = 2000;
 const STALE_MS = 4000;
 const MAX_TIMER_MS = 2_147_483_647;
 
+// App-session ordering only. Never claims globally monotonic server sequence.
+export function isOlderDeskSnapshot(previous: DeskState | null, next: DeskState): boolean {
+  if (!previous) return false;
+  if (Number.isFinite(previous.serverNow) && Number.isFinite(next.serverNow) && next.serverNow < previous.serverNow) return true;
+  return next.markets.some(market => {
+    const prior = previous.markets.find(m => m.asset === market.asset);
+    if (!prior) return false;
+    if (Number.isFinite(market.windowStart) && Number.isFinite(prior.windowStart) && market.windowStart < prior.windowStart) return true;
+    return market.ticker === prior.ticker && Number.isFinite(market.fetchedAt) &&
+      Number.isFinite(prior.fetchedAt) && market.fetchedAt < prior.fetchedAt;
+  });
+}
+
 export function marketPollDelay(cooldownMs: number | undefined): number {
   return typeof cooldownMs === "number" && Number.isFinite(cooldownMs) && cooldownMs > 0
     ? Math.min(MAX_TIMER_MS, Math.max(POLL_MS, Math.ceil(cooldownMs) + 250))
@@ -18,13 +31,13 @@ export function marketPollDelay(cooldownMs: number | undefined): number {
  * Marks the stream stale when no snapshot arrives within 4s and backs off exponentially on failures.
  */
 export function useBackendStream() {
-  const [state, setState] = useState<DeskState | null>(null);
-  const [lastReceived, setLastReceived] = useState<number | null>(null);
-  const [clockOffset, setClockOffset] = useState(0);
+  const [snapshot, setSnapshot] = useState<{ state: DeskState | null; lastReceived: number | null; clockOffset: number; clientNow: number }>({ state: null, lastReceived: null, clockOffset: 0, clientNow: 0 });
+  const { state, lastReceived, clockOffset, clientNow } = snapshot;
   const [retry, setRetry] = useState(0);
   const [lastError, setLastError] = useState<string | null>(null);
-  const [now, setNow] = useState(() => 0);
   const retryRef = useRef(0);
+  const acceptedRef = useRef<DeskState | null>(null);
+  const [rejectedSnapshots, setRejectedSnapshots] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -35,9 +48,19 @@ export function useBackendStream() {
         const s = await getDeskState();
         if (cancelled) return;
         const recv = Date.now();
-        setClockOffset(s.serverNow - (sent + recv) / 2);
-        setState(s);
-        setLastReceived(recv);
+        if (isOlderDeskSnapshot(acceptedRef.current, s)) {
+          setRejectedSnapshots(count => count + 1);
+          setLastError("Older market snapshot ignored; waiting for newer evidence.");
+          // Do not reset receipt time, refresh stale quote ages, or add requests
+          // beyond the normal cadence. Honor either reported cooldown.
+          timer = setTimeout(tick, Math.max(marketPollDelay(s.marketCooldownMs),
+            marketPollDelay(acceptedRef.current?.marketCooldownMs)));
+          return;
+        }
+        acceptedRef.current = s;
+        // Apply quote, receipt clock and offset together. An older interval tick
+        // must not temporarily classify the new quote as future-dated.
+        setSnapshot({ state: s, lastReceived: recv, clockOffset: s.serverNow - (sent + recv) / 2, clientNow: recv });
         setLastError(null);
         retryRef.current = 0;
         setRetry(0);
@@ -56,14 +79,16 @@ export function useBackendStream() {
   }, []);
 
   useEffect(() => {
-    setNow(Date.now());
-    const id = setInterval(() => setNow(Date.now()), 250);
+    const updateClock = () => setSnapshot(previous => ({ ...previous, clientNow: Date.now() }));
+    updateClock();
+    const id = setInterval(updateClock, 250);
     return () => clearInterval(id);
   }, []);
 
-  const backendHealthy = lastReceived != null && now - lastReceived < STALE_MS;
+  const receiptAge = lastReceived === null ? Infinity : clientNow - lastReceived;
+  const backendHealthy = receiptAge >= 0 && receiptAge < STALE_MS;
   const status: StreamStatus = lastReceived == null ? "connecting" : backendHealthy ? "healthy" : "stale";
   const serverNow = useCallback(() => Date.now() + clockOffset, [clockOffset]);
 
-  return { state, status, backendHealthy, lastReceived, clockOffset, retry, lastError, now: now + clockOffset, serverNow };
+  return { state, status, backendHealthy, lastReceived, clockOffset, retry, lastError, rejectedSnapshots, now: clientNow + clockOffset, serverNow };
 }

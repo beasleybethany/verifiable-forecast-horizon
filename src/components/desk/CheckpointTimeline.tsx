@@ -65,6 +65,16 @@ function WindowMarks({asset,window,rows,now,closed,source,historical=false}:{ass
     <p className="text-xs break-all">{window.ticker} · {closed ? "Closed" : "Closes"} <DeskTime ms={window.end}/></p>
     {source && <p className="text-xs text-muted-foreground">Window source: {source}. This does not establish a fresh quote.</p>}
     <p className="text-xs text-muted-foreground">{marks.filter(mark => mark.row).length} of {MARKS.length} checkpoints have a record for this window.</p>
+    <div className="instrument-timeline" aria-hidden="true">
+      <span>0m</span>
+      {marks.map(({ minute, row }) => {
+        const offset = row ? captureDelayMs(row) : null;
+        return <div key={minute} data-mark={row?.missed ? "miss" : row ? "recorded" : "empty"}>
+          <b>{minute}m</b><span>{row?.missed ? "Miss" : offset !== null ? `+${(offset / 1000).toFixed(2)}s` : row ? "Logged" : "—"}</span>
+        </div>;
+      })}
+      <span>15m</span>
+    </div>
     {!closed && <div className="grid gap-2 rounded-lg border border-border p-2" role="region" aria-label="Saved forecasts for the current window">
       <div><h5 className="font-semibold">Checkpoint forecasts</h5>
         <p className="text-xs text-muted-foreground">Saved research estimates, refreshed about every 30 seconds.</p></div>
@@ -119,6 +129,10 @@ function WindowMarks({asset,window,rows,now,closed,source,historical=false}:{ass
           </p>}
           {delay !== null && <p className="text-xs">Capture delay: {(delay/1000).toFixed(3)}s · {delay <= GRACE && loggedAt < window.end ? "Within timing window" : "Outside timing window"}</p>}
           {!row?.missed && direction && <p>Call: {direction}{correct !== null ? ` · Official: ${row!.official_direction}` : ""}</p>}
+          {result?.yes != null && result.midpoint != null && <div className="instrument-pair" aria-hidden="true">
+            <i style={{ width: `${result.yes * 100}%` }} />
+            <i style={{ width: `${result.midpoint * 100}%` }} />
+          </div>}
           {result?.yes != null && <p className="text-xs">Horizon estimate: YES {(result.yes*100).toFixed(1)}%</p>}
           {result?.midpoint != null && <p className="text-xs">Recorded Kalshi midpoint: YES {(result.midpoint*100).toFixed(1)}% · {result.favorite ? `favored ${result.favorite}` : "no favorite"}</p>}
           {settlement && <p className="text-xs">{settlement}{correct !== null ? ` · Kalshi settled ${row!.official_result}` : ""}</p>}

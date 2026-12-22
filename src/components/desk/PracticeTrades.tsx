@@ -5,6 +5,7 @@ import type { MarketView } from "@/lib/desk/types";
 import type { PublicRecord } from "@/lib/desk/public-research";
 
 const STORAGE = "horizon.practice-trades.v1";
+const UNRESOLVED_AFTER_MS = 2 * 60 * 60 * 1000;
 const central = new Intl.DateTimeFormat("en-US", { timeZone: "America/Chicago", month: "short", day: "numeric", hour: "numeric", minute: "2-digit", second: "2-digit", timeZoneName: "short" });
 
 export function PracticeTrades({ market, now, enabled, feeVerified, records, recordsStatus = "success", blockedReason }: {
@@ -14,6 +15,7 @@ export function PracticeTrades({ market, now, enabled, feeVerified, records, rec
   const [trades, setTrades] = useState<PracticeTrade[]>([]);
   const [storage, setStorage] = useState<"loading" | "ready" | "unavailable">("loading");
   const [message, setMessage] = useState("");
+  const [hidden, setHidden] = useState<string[]>([]);
   useEffect(() => {
     function refresh() {
       try { setTrades(parsePracticeTrades(localStorage.getItem(STORAGE))); setStorage("ready"); }
@@ -35,9 +37,16 @@ export function PracticeTrades({ market, now, enabled, feeVerified, records, rec
     : !["active", "open"].includes(market.status) || !(market.windowStart <= now && now < market.windowEnd) ? "This contract is not open. Wait for the next one."
     : !hasFreshMarketQuote(market.fetchedAt, now) ? "The Kalshi quote is out of date. Wait for a fresh quote."
     : "Neither side has a qualifying asking price within the practice cost limit.");
-  const entries = trades.map(trade => ({ trade, result: practiceOutcome(trade, records) }));
+  const entries = trades.map(trade => {
+    const result = practiceOutcome(trade, records);
+    const unresolved = result === null && recordsStatus === "success" && now - trade.end >= UNRESOLVED_AFTER_MS;
+    return { trade, result, unresolved };
+  });
   const scored = entries.filter(({ result }) => result !== null).length;
-  const awaiting = entries.length - scored;
+  const unresolvedCount = entries.filter(row => row.unresolved).length;
+  const awaiting = entries.length - scored - unresolvedCount;
+  const visibleEntries = entries.filter(row => !row.unresolved || !hidden.includes(row.trade.ticker));
+  const hiddenCount = entries.length - visibleEntries.length;
   function add(side: PracticeSide) {
     const t = enabled ? capturePracticeTrade(market, side, Date.now(), feeVerified) : null;
     if (!t) { setMessage("Quote is no longer current. Nothing was saved."); return; }
@@ -68,8 +77,8 @@ export function PracticeTrades({ market, now, enabled, feeVerified, records, rec
       {storage === "ready" && logFull && <p className="mt-1 text-sm">This browser keeps up to 50 entries. Existing entries are unchanged.</p>}
       {market && <p className="mt-1 break-all text-xs text-muted-foreground">{market.ticker}</p>}
       <div className="mt-3 grid gap-2 sm:grid-cols-2">
-        <button type="button" disabled={storage !== "ready" || !yes || already || logFull} onClick={() => add("YES")} className="min-h-11 rounded-md border border-border px-2 py-2 text-sm disabled:opacity-50">Practice YES{yes ? ` · ${practiceCost(yes)}¢ estimated cost` : ""}</button>
-        <button type="button" disabled={storage !== "ready" || !no || already || logFull} onClick={() => add("NO")} className="min-h-11 rounded-md border border-border px-2 py-2 text-sm disabled:opacity-50">Practice NO{no ? ` · ${practiceCost(no)}¢ estimated cost` : ""}</button>
+        <button type="button" disabled={storage !== "ready" || !yes || already || logFull} onClick={() => add("YES")} className="min-h-11 rounded-md border border-up/40 bg-up-soft px-2 py-2 text-sm text-up disabled:opacity-50">Practice YES{yes ? ` · ${practiceCost(yes)}¢ estimated cost` : ""}</button>
+        <button type="button" disabled={storage !== "ready" || !no || already || logFull} onClick={() => add("NO")} className="min-h-11 rounded-md border border-dn/40 bg-dn-soft px-2 py-2 text-sm text-dn disabled:opacity-50">Practice NO{no ? ` · ${practiceCost(no)}¢ estimated cost` : ""}</button>
       </div>
       {message && <p role="status" className="mt-2 text-sm">{message}</p>}
     </div>
@@ -77,18 +86,24 @@ export function PracticeTrades({ market, now, enabled, feeVerified, records, rec
       <h4 className="font-semibold">Saved in this browser</h4>
       {entries.length === 0 ? <p className="text-sm text-muted-foreground">No practice trades saved.</p> : <>
         {recordsStatus === "success"
-          ? <p className="text-sm">{scored} scored · {awaiting} waiting for an official result</p>
+          ? <p className="text-sm">{scored} scored · {awaiting} waiting for an official result{unresolvedCount > 0 ? ` · ${unresolvedCount} unresolved` : ""}</p>
           : <p className="text-sm">{recordsStatus === "pending" ? "Checking official results…" : "Couldn’t refresh official results. Unverified entries have not been scored."}</p>}
+        {hiddenCount > 0 && <button type="button" className="min-h-11 underline text-sm" onClick={() => setHidden([])}>Show {hiddenCount} hidden {hiddenCount === 1 ? "entry" : "entries"}</button>}
         <ul className="space-y-2">
-          {entries.map(({ trade: t, result }) => {
+          {visibleEntries.map(({ trade: t, result, unresolved }) => {
             const pnl = result === null ? null : (result === t.side ? 100 : 0) - practiceCost(t);
             const label = pnl !== null ? `${pnl > 0 ? "Win" : pnl < 0 ? "Loss" : "Break-even"} · official ${result} · ${pnl > 0 ? "+" : ""}${pnl}¢ simulated`
               : recordsStatus === "error" ? "Official result unavailable"
               : recordsStatus === "pending" ? "Checking official result…"
+              : unresolved ? "Unresolved — no exact matching official result in loaded records"
               : "Waiting for a matching official result";
             return <li key={t.ticker} className="rounded-md border border-border p-3 text-sm">
               <p className="font-medium">{t.asset} · Practice {t.side}</p>
               <p>{label}</p>
+              {unresolved && <div className="mt-1 text-xs text-muted-foreground">
+                <p>This is not a loss. Horizon will score it if matching evidence appears.</p>
+                <button type="button" className="min-h-11 underline" onClick={() => setHidden(current => [...current, t.ticker])}>Hide for this session</button>
+              </div>}
               <details className="mt-2 text-xs text-muted-foreground">
                 <summary className="min-h-11 cursor-pointer py-3 underline">Entry details</summary>
                 <p className="break-all">{t.ticker}</p>

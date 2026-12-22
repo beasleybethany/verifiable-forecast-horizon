@@ -3,7 +3,7 @@ import { spawn } from "node:child_process";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-const url = "https://verifiable-forecast-horizon.lovable.app/";
+const url = "https://verifiable-forecast-horizon-five.vercel.app/";
 const profile = await mkdtemp(join(tmpdir(), "forecast-smoke-"));
 const chrome = spawn("google-chrome", ["--headless=new","--no-sandbox","--disable-dev-shm-usage","--disable-background-networking","--remote-debugging-port=9222", "--user-data-dir="+profile,"about:blank"], {stdio:"ignore"});
 const sleep = ms => new Promise(resolve=>setTimeout(resolve,ms));
@@ -42,26 +42,36 @@ try {
     for(let attempt=0;attempt<30;attempt++){
       await sleep(1000);
       try {
-        state=await evaluate(`(() => ({ title: document.title, ready: document.readyState, main: !!document.querySelector("main"), expected: document.body?.textContent.toLowerCase().includes("15-minute closing predictions"), errorPage: document.body?.innerText.includes("This page didn't load") }))()`);
+        state=await evaluate(`(() => ({ title: document.title, currentUrl: location.origin + location.pathname, ready: document.readyState, main: !!document.querySelector("main#workspace-main"), expected: !!document.querySelector('section[aria-label="Current forecast"] dl[aria-label="Current contract"]') && !!document.querySelector('a[href="/desk/track-record"]') && !!document.querySelector('a[href="/desk/system-health"]'), errorPage: document.body?.innerText.includes("This page didn't load") }))()`);
         if(state.ready==="complete"&&state.main&&state.expected)break;
       }catch{}
     }
-    console.log(JSON.stringify({width,height,renderState:state ? {ready:state.ready,main:state.main,expected:state.expected,errorPage:state.errorPage,kalshiTitle:state.title.toLowerCase().includes("kalshi")} : null,uncaughtExceptions:exceptions.length}));
-    if(!state?.main||!state.expected||state.errorPage||!state.title.toLowerCase().includes("kalshi"))throw Error("Expected current-contract research desk did not render");
+    console.log(JSON.stringify({width,height,renderState:state ? {ready:state.ready,main:state.main,expected:state.expected,errorPage:state.errorPage,expectedTitle:state.title==="Horizon Observatory | Kalshi Research",canonical:state.currentUrl===url} : null,uncaughtExceptions:exceptions.length}));
+    if(!state?.main||!state.expected||state.errorPage||state.title!=="Horizon Observatory | Kalshi Research"||state.currentUrl!==url)throw Error("Expected current-contract research desk did not render");
     await sleep(2000);
     // Use Chromium's actual accessible-name computation, not innerText from collapsed details.
     for(const expanded of [false,true]) {
-      if(expanded) await evaluate(`(() => {const d=document.querySelector('section[aria-label="Owner access"] details');if(d)d.open=true;return !!d;})()`);
+      if(expanded) await evaluate(`(() => {const d=document.querySelector('section[aria-label="Current forecast"] details');if(d)d.open=true;return !!d;})()`);
       const result=await evaluate(`(() => {
-        const visible=e=>e.getClientRects().length>0 && getComputedStyle(e).visibility!=="hidden" && (e.checkVisibility?.({contentVisibilityAuto:true,visibilityProperty:true}) ?? true) && !e.closest("details:not([open])");
+        const visible=e=>{
+          // A closed details still renders its first summary. Its descendants
+          // are visible there, but never content within a closed outer details.
+          for(let parent=e.closest("details:not([open])");parent;parent=parent.parentElement?.closest("details:not([open])")){
+            const summary=parent.querySelector(":scope > summary");
+            if(!summary?.contains(e))return false;
+          }
+          return e.getClientRects().length>0 && getComputedStyle(e).visibility!=="hidden" && (e.checkVisibility?.({contentVisibilityAuto:true,visibilityProperty:true}) ?? true);
+        };
         return { viewport:document.documentElement.clientWidth, contentWidth:document.documentElement.scrollWidth,
           language:document.documentElement.lang,
           visibleButtons:[...document.querySelectorAll("button")].filter(visible).length,
+          visibleAssetChooser:[...document.querySelectorAll("select")].some(visible),
+          visibleForecastDetails:[...document.querySelectorAll('section[aria-label="Current forecast"] summary')].some(visible),
           missingImageAlt:[...document.querySelectorAll("img")].filter(e=>visible(e)&&!e.hasAttribute("alt")).length,
           mainCount:document.querySelectorAll("main").length,tableCount:document.querySelectorAll("table").length };
       })()`);
       const ax=await call("Accessibility.getFullAXTree");
-      const controls=ax.nodes.filter(n=>!n.ignored&&["button","link"].includes(n.role?.value));
+      const controls=ax.nodes.filter(n=>!n.ignored&&["button","link","combobox","DisclosureTriangle"].includes(n.role?.value));
       const unnamed=controls.filter(n=>!String(n.name?.value??"").trim());
       const unnamedDiagnostics=[];
       for(const n of unnamed) {
@@ -75,7 +85,7 @@ try {
       const unnamedButtons=unnamed.filter(n=>n.role?.value==="button").length;
       const unnamedLinks=unnamed.filter(n=>n.role?.value==="link").length;
       console.log(JSON.stringify({width,height,mobile,expanded,...result,axControls:controls.length,unnamedButtons,unnamedLinks,unnamedDiagnostics,uncaughtExceptions:exceptions.length}));
-      if(!result.language||result.mainCount!==1||!result.tableCount||!result.visibleButtons||!controls.length||result.contentWidth>result.viewport+2||unnamedButtons||unnamedLinks||result.missingImageAlt||exceptions.length)throw Error("Browser smoke or basic accessibility checks failed");
+      if(!result.language||result.mainCount!==1||!result.visibleAssetChooser||!result.visibleForecastDetails||!controls.length||result.contentWidth>result.viewport+2||unnamed.length||result.missingImageAlt||exceptions.length)throw Error("Browser smoke or basic accessibility checks failed");
     }
   }
   console.log("PASS: Desktop and emulated mobile render, no document overflow, basic accessible names and image alt checks, no uncaught JS exceptions. Not WCAG certification or exact SHA attestation.");

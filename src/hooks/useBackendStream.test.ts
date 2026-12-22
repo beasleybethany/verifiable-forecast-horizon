@@ -1,6 +1,9 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { act, cleanup, renderHook } from "@testing-library/react";
+import type { DeskState } from "@/lib/desk/types";
+import { getDeskState } from "@/lib/desk.functions";
 vi.mock("@/lib/desk.functions", () => ({ getDeskState: vi.fn() }));
-import { marketPollDelay } from "./useBackendStream";
+import { isOlderDeskSnapshot, marketPollDelay, useBackendStream } from "./useBackendStream";
 
 describe("public market polling", () => {
   it("honors the upstream cooldown rather than retrying every two seconds", () => {
@@ -9,5 +12,56 @@ describe("public market polling", () => {
   });
   it("keeps the normal poll cadence only without a valid cooldown", () => {
     for (const value of [undefined, 0, -1, NaN]) expect(marketPollDelay(value)).toBe(2000);
+  });
+});
+
+afterEach(() => { cleanup(); vi.useRealTimers(); vi.clearAllMocks(); });
+it("commits new quote state and receipt clock in the same render, then expires normally", async () => {
+  vi.useFakeTimers();
+  const start = 1_800_000_000_000;
+  vi.setSystemTime(start);
+  let resolve!: (state: DeskState) => void;
+  vi.mocked(getDeskState).mockReturnValue(new Promise<DeskState>(r => { resolve = r; }));
+  const { result } = renderHook(() => useBackendStream());
+  expect(result.current.status).toBe("connecting");
+  // Response lands between 250ms clock ticks. At receipt the server-clock
+  // projection must be based on receipt time, not the preceding render.
+  await act(async () => {
+    vi.setSystemTime(start + 100);
+    resolve({ serverNow: start + 100, marketCooldownMs: 30000 } as DeskState);
+  });
+  expect(result.current.lastReceived).toBe(start + 100);
+  expect(result.current.now).toBe(start + 150);
+  expect(result.current.status).toBe("healthy");
+  await act(async () => { vi.advanceTimersByTime(4250); });
+  expect(result.current.status).toBe("stale");
+  expect(getDeskState).toHaveBeenCalledTimes(1);
+});
+
+describe("app-session snapshot ordering", () => {
+  const state = (serverNow: number, fetchedAt: number, windowStart=100, ticker="A"): DeskState =>
+    ({serverNow, markets:[{asset:"ETH",ticker,windowStart,fetchedAt}]} as DeskState);
+  it("rejects older response and same-contract quote timestamps but accepts a newer rollover", () => {
+    const prior=state(200,190);
+    expect(isOlderDeskSnapshot(null,prior)).toBe(false);
+    expect(isOlderDeskSnapshot(prior,state(199,195))).toBe(true);
+    expect(isOlderDeskSnapshot(prior,state(201,189))).toBe(true);
+    expect(isOlderDeskSnapshot(prior,state(202,200,90,"OLD"))).toBe(true);
+    expect(isOlderDeskSnapshot(prior,state(201,190))).toBe(false);
+    expect(isOlderDeskSnapshot(prior,state(210,200,200,"NEW"))).toBe(false);
+    expect(isOlderDeskSnapshot(prior,{...prior,serverNow:210,markets:[]})).toBe(false);
+  });
+  it("does not refresh the accepted receipt or quote when an older response arrives",async()=>{
+    vi.useFakeTimers();
+    const start=1_800_000_000_000;
+    vi.setSystemTime(start);
+    vi.mocked(getDeskState).mockResolvedValueOnce(state(start,start-10)).mockResolvedValueOnce(state(start-1,start-20));
+    const {result}=renderHook(()=>useBackendStream());
+    await act(async()=>{await Promise.resolve();});
+    expect(result.current.lastReceived).toBe(start);
+    await act(async()=>{await vi.advanceTimersByTimeAsync(2000);});
+    expect(result.current.rejectedSnapshots).toBe(1);
+    expect(result.current.lastReceived).toBe(start);
+    expect(result.current.state?.serverNow).toBe(start);
   });
 });
