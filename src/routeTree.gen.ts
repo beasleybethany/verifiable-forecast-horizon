@@ -16,6 +16,7 @@ import { Route as DeskSectionRouteImport } from './routes/desk.$section'
 import { Route as ApiAlertsStatusRouteImport } from './routes/api.alerts.status'
 import { Route as ApiAlertsTestRouteImport } from './routes/api.alerts.test_'
 import { Route as ApiPublicWorkerRouteImport } from './routes/api.public.worker'
+import { Route as ApiTelegramWebhookRouteImport } from './routes/api.telegram.webhook'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -52,6 +53,11 @@ const ApiPublicWorkerRoute = ApiPublicWorkerRouteImport.update({
   path: '/api/public/worker',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiTelegramWebhookRoute = ApiTelegramWebhookRouteImport.update({
+  id: '/api/telegram/webhook',
+  path: '/api/telegram/webhook',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -61,6 +67,7 @@ export interface FileRoutesByFullPath {
   '/api/alerts/status': typeof ApiAlertsStatusRoute
   '/api/alerts/test': typeof ApiAlertsTestRoute
   '/api/public/worker': typeof ApiPublicWorkerRoute
+  '/api/telegram/webhook': typeof ApiTelegramWebhookRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -70,6 +77,7 @@ export interface FileRoutesByTo {
   '/api/alerts/status': typeof ApiAlertsStatusRoute
   '/api/alerts/test': typeof ApiAlertsTestRoute
   '/api/public/worker': typeof ApiPublicWorkerRoute
+  '/api/telegram/webhook': typeof ApiTelegramWebhookRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -80,6 +88,7 @@ export interface FileRoutesById {
   '/api/alerts/status': typeof ApiAlertsStatusRoute
   '/api/alerts/test_': typeof ApiAlertsTestRoute
   '/api/public/worker': typeof ApiPublicWorkerRoute
+  '/api/telegram/webhook': typeof ApiTelegramWebhookRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -91,6 +100,7 @@ export interface FileRouteTypes {
     | '/api/alerts/status'
     | '/api/alerts/test'
     | '/api/public/worker'
+    | '/api/telegram/webhook'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -100,6 +110,7 @@ export interface FileRouteTypes {
     | '/api/alerts/status'
     | '/api/alerts/test'
     | '/api/public/worker'
+    | '/api/telegram/webhook'
   id:
     | '__root__'
     | '/'
@@ -109,6 +120,7 @@ export interface FileRouteTypes {
     | '/api/alerts/status'
     | '/api/alerts/test_'
     | '/api/public/worker'
+    | '/api/telegram/webhook'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -119,6 +131,7 @@ export interface RootRouteChildren {
   ApiAlertsStatusRoute: typeof ApiAlertsStatusRoute
   ApiAlertsTestRoute: typeof ApiAlertsTestRoute
   ApiPublicWorkerRoute: typeof ApiPublicWorkerRoute
+  ApiTelegramWebhookRoute: typeof ApiTelegramWebhookRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -172,6 +185,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicWorkerRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/telegram/webhook': {
+      id: '/api/telegram/webhook'
+      path: '/api/telegram/webhook'
+      fullPath: '/api/telegram/webhook'
+      preLoaderRoute: typeof ApiTelegramWebhookRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -183,6 +203,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiAlertsStatusRoute: ApiAlertsStatusRoute,
   ApiAlertsTestRoute: ApiAlertsTestRoute,
   ApiPublicWorkerRoute: ApiPublicWorkerRoute,
+  ApiTelegramWebhookRoute: ApiTelegramWebhookRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
