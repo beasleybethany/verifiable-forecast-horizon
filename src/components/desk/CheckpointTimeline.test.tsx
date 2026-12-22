@@ -124,8 +124,8 @@ it("shows saved checkpoint forecasts, grades official outcomes and compares the 
  const score=await screen.findByRole("region",{name:"Checkpoint scorecard"});
  expect(within(score).getByText("1 of 1 graded forecasts correct")).toBeVisible();
  expect(within(score).getByText("0 of 1 graded forecasts correct")).toBeVisible();
- expect(within(score).getByText("Same 1 contract: Horizon 1 correct · Kalshi favorite 0 correct")).toBeVisible();
- expect(within(score).getByText("Same 1 contract: Horizon 0 correct · Kalshi favorite 1 correct")).toBeVisible();
+ expect(within(score).getByText("Horizon 1/1 · Kalshi favorite 0/1")).toBeVisible();
+ expect(within(score).getByText("Horizon 0/1 · Kalshi favorite 1/1")).toBeVisible();
  expect(within(score).getByText("2 forecasts · 1 ungraded · 0 no forecast · 0 missed")).toBeVisible();
 });
 
@@ -144,7 +144,7 @@ it("keeps a missed or no-forecast checkpoint out of grades and never uses a late
  expect(within(last).queryByText(/Recorded Kalshi midpoint/)).not.toBeInTheDocument();
  const score=screen.getByRole("region",{name:"Checkpoint scorecard"});
  expect(within(score).getByText("1 forecasts · 0 ungraded · 1 no forecast · 1 missed")).toBeVisible();
- expect(within(score).queryByText(/Same 1 contract/)).not.toBeInTheDocument();
+ expect(within(score).queryByText(/Horizon .*Kalshi favorite/)).not.toBeInTheDocument();
 });
 
 it("pages loaded closed contracts by touch and scoped shortcuts without fetching again", async () => {
@@ -203,4 +203,14 @@ it("separates an on-time forecast from a missing estimate, an explicit miss, and
  expect(within(strip).queryByText("No signal")).not.toBeInTheDocument();
  expect(within(strip).getByText("Paper trading is checked separately.")).toBeVisible();
  expect(within(strip).getByRole("link",{name:"See paper trade results"})).toHaveAttribute("href","/desk/track-record?asset=BTC");
+});
+
+it("flags frequent recorded misses without counting missing rows as misses",async()=>{
+  vi.mocked(getPublicAssetCheckpoints).mockResolvedValue([1,2,3].map((v)=>{
+    const close=end-v*900_000, start=close-900_000;
+    return row("MISS-"+v,close,{minute:12,scheduled_at:new Date(start+720_000).toISOString(),captured_at:new Date(start+752_000).toISOString()});
+  }));
+  view();
+  const score=await screen.findByRole("region",{name:"Checkpoint scorecard"});
+  expect(within(score).getByText("Frequent recorded misses · 3/3")).toBeVisible();
 });

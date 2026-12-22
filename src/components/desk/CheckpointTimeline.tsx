@@ -172,13 +172,17 @@ function Scorecard({rows,now}:{rows:PublicRecord[];now:number}) {
     <h4 className="font-medium">Checkpoint scorecard</h4>
     <p className="text-sm text-muted-foreground">Recent saved checks for this asset. Forecasts are research only. The grade uses Kalshi’s official outcome for the same contract, not an exchange’s spot price.</p>
     <ul className="grid grid-cols-1 gap-2 min-[360px]:grid-cols-2 sm:grid-cols-4">
-      {marks.map(m => <li key={m.minute} className="min-w-0 rounded border p-2 text-sm">
+      {marks.map(m => {
+        const recorded = m.forecasts + m.noForecast + m.missed;
+        const frequentMisses = m.missed>=3 && m.missed*2>=recorded;
+        return <li key={m.minute} className={"min-w-0 rounded border p-2 text-sm"+(frequentMisses?" border-wa/60":"")}>
         <h5 className="font-semibold">Minute {m.minute}</h5>
+        {frequentMisses && <p className="my-1 inline-flex rounded border border-wa/50 px-1.5 py-0.5 text-xs text-wa">Frequent recorded misses · {m.missed}/{recorded}</p>}
         <p>{m.graded ? `${m.correct} of ${m.graded} graded forecasts correct` : "No graded forecasts yet"}</p>
         <p className="text-xs text-muted-foreground">{m.forecasts} forecasts · {m.ungraded} ungraded · {m.noForecast} no forecast · {m.missed} missed</p>
-        {m.pairs > 0 ? <p className="mt-2 text-xs">Same {m.pairs} {m.pairs===1?"contract":"contracts"}: Horizon {m.modelRight} correct · Kalshi favorite {m.marketRight} correct</p>
+        {m.pairs > 0 ? <p className="mt-2 text-xs">Horizon {m.modelRight}/{m.pairs} · Kalshi favorite {m.marketRight}/{m.pairs}</p>
           : <p className="mt-2 text-xs text-muted-foreground">No settled comparison with a Kalshi favorite yet.</p>}
-      </li>)}
+      </li>})}
     </ul>
     <p className="text-xs text-muted-foreground">The favorite comparison only uses on-time forecasts with usable prices saved in the same checkpoint and a verified settlement record. Tied prices aren’t favorites. These are limited counts, not a win rate or a validation result.</p>
   </section>;
