@@ -1,3 +1,4 @@
+import { KalshiMarketReview } from "./KalshiMarketReview";
 import { TelegramDelivery } from "./TelegramDelivery";
 import { EXPANDED_SERIES } from "@/lib/desk/expanded-coverage";
 import { CurrentDecision, currentContract } from "@/components/desk/CurrentDecision";
@@ -229,7 +230,7 @@ export function ResearchDesk({ section, resultAsset = null, onResultAsset }: {
     spot={spots[asset]} spotAt={spots[asset]?.lastTickAt} marketOnly={cfg.kind === "commodity"} />;
   const forecastSummary = <CurrentDecision asset={cfg.label} decimals={cfg.decimals} market={market} now={now}
     quoteStatus={quoteStatus} cooldownNote={cooldownNote} hasQuote={hasQuote} marketOnly={cfg.kind === "commodity"} evidence={dataStatus} forecast={f}
-    preview={preview || manualYes !== null} live={current && !quoteCooldown} blocker={blocker} sharedReason={sharedReason} onReturnLive={()=>{setPreview(false);setManual("");}} />;
+    preview={preview || manualYes !== null} live={current && !quoteCooldown} blocker={blocker} sharedReason={sharedReason} onReturnLive={()=>{setPreview(false);setManual("");}} showReview={section !== "home"} />;
   const currentEstimate = Boolean(verifiedMarket && current && !quoteCooldown);
   const verifiedTarget = verifiedMarket && verifiedMarket.reference != null &&
     Number.isFinite(verifiedMarket.reference) && verifiedMarket.reference > 0 ? verifiedMarket.reference : null;
@@ -263,11 +264,13 @@ export function ResearchDesk({ section, resultAsset = null, onResultAsset }: {
           <strong>Horizon Observatory · {section === "track-record" ? "Results" : section === "home" ? "Forecast" : title.label}</strong>
           <p>Exported at <time ref={printTime} /></p>
         </div>
-        <p className="observatory-strip"><span>Read-only research</span><span>Official Kalshi settlement</span><span>No live or demo orders</span></p>
+        {section !== "home" && <p className="observatory-strip"><span>Read-only research</span><span>Official Kalshi settlement</span><span>No live or demo orders</span></p>}
         <PreviewNotice />
         {section !== "home" && <header className="workspace-page-heading">{section === "track-record" ? <h1>Results</h1> : <h2>{section === "paper-trading-ev" ? "Manual Practice" : title.label}</h2>}<p>{section === "paper-trading-ev" ? "Optional pretend trades saved on this device" : title.description}</p></header>}
         {section === "home" && <>
           <div className="decision-hero">{forecastSummary}{exchangeChart}</div>
+          {cfg.kind !== "commodity" && !preview && manualYes === null && <div className="home-market-review"><KalshiMarketReview contract={verifiedMarket ?? null} now={now} /></div>}
+          <p className="observatory-strip"><span>Read-only research</span><span>Official Kalshi settlement</span><span>No live or demo orders</span></p>
           <PaperResultsPreview rows={records.data ?? []} status={records.status} />
           <details className="desk-card decision-research" onToggle={event=>setExpandedOpen(event.currentTarget.open)}>
             <summary>Forecast evidence and comparison</summary>
