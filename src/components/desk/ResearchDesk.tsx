@@ -381,7 +381,7 @@ export function ResearchDesk({ section, resultAsset = null, onResultAsset }: {
           <FooterPanels state={stream.state} spot={spots[asset]} feeds={feeds} clockOffset={stream.clockOffset} retry={stream.retry} lastError={stream.lastError}
             incidents={diagnostics.data?.incidents ?? []} audits={diagnostics.data?.audits ?? []} diagnosticsUnavailable={diagnostics.isError} />
         </>}
-        {section === "ai-research-assistant" && <AssistantPanel />}
+        {section === "ai-research-assistant" && <AssistantPanel asset={asset} />}
         {section === "alerts-notifications" && <>
           <DeliveryPreferences alerts={alerts} permission={notificationPermission} onToggle={() => void toggleNotifications()} />{experience}
         </>}
