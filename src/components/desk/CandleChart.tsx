@@ -3,7 +3,12 @@ import type { Candle } from "@/lib/desk/types";
 import { ema } from "@/lib/desk/forecast";
 import { fmtEt, fmtUsd } from "@/lib/desk/format";
 
-const PAD = { l: 4, r: 78, t: 10, b: 22 };
+const PAD = { l: 4, r: 98, t: 10, b: 22 };
+export function targetLabelY(target: number, ticks: readonly number[], min: number, max: number): number {
+  const center = Math.max(min, Math.min(max, target));
+  const candidates = [center, min, max, ...ticks.flatMap(t=>[t-22,t+22])].filter(t=>t>=min&&t<=max);
+  return candidates.filter(y=>ticks.every(t=>Math.abs(t-y)>=22)).sort((a,b)=>Math.abs(a-center)-Math.abs(b-center))[0] ?? center;
+}
 
 export function CandleChart({ candles, reference, decimals, note, status = "success", error = null, retrying = false, onRetry, compact = false, now }: {
   candles: Candle[];
@@ -26,7 +31,7 @@ export function CandleChart({ candles, reference, decimals, note, status = "succ
     ro.observe(el);
     return () => ro.disconnect();
   }, [el]);
-  const H = W < 500 ? 220 : 280;
+  const H = W < 500 ? (compact ? 176 : 220) : 280;
   const data = useMemo(() => {
     const limit = W < 500 ? 30 : 45;
     const latest = candles.at(-1)?.t;
@@ -61,7 +66,7 @@ export function CandleChart({ candles, reference, decimals, note, status = "succ
         ? "1-minute candles unavailable. No chart data has been verified."
         : "No fresh verified 1-minute candles returned.");
     return (
-      <section className="desk-card" aria-label="Price chart availability">
+      <section className="desk-card instrument-price-chart" aria-label="Price chart availability">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className={compact ? "decision-chart-heading" : "desk-label"}>{compact ? "Exchange price" : "Price & indicator chart · 1m"}</div>
           <span className="instrument-proxy">Exchange proxy<span className="sr-only">, not settlement</span></span>
@@ -88,9 +93,11 @@ export function CandleChart({ candles, reference, decimals, note, status = "succ
   const x = (i: number) => PAD.l + ((bars[i]!.t - firstTime) / 60_000 + 0.5) * step;
   const path = (s: number[]) => s.map((v, i) => `${i && bars[i]!.t - bars[i - 1]!.t === 60_000 ? "L" : "M"}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join("");
   const ticks = [...new Set([hi, (hi + lo) / 2, lo])];
+  const plotRight = W - PAD.r;
+  const labelY = reference !== null ? targetLabelY(y(reference), ticks.map(y), PAD.t + 14, H - PAD.b - 14) : null;
 
   return (
-    <section className="desk-card">
+    <section className="desk-card instrument-price-chart">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className={compact ? "decision-chart-heading" : "desk-label"}>{compact ? "Exchange price" : "Price & indicator chart · 1m"}</div>
         <div className="flex flex-wrap gap-3 text-[11px] text-muted-foreground">
@@ -107,7 +114,7 @@ export function CandleChart({ candles, reference, decimals, note, status = "succ
       <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} className="block h-auto max-w-full" role="img" aria-label={compact ? `1-minute exchange price candles${reference === null ? "" : " with verified contract target"}` : "1-minute candlestick chart with EMA 9, EMA 21 and window reference"}>
         {ticks.map((t) => (
           <g key={t}>
-            <line x1={PAD.l} x2={W - PAD.r} y1={y(t)} y2={y(t)} className="stroke-border" strokeWidth={1} />
+            <line x1={PAD.l} x2={W - PAD.r} y1={y(t)} y2={y(t)} className="stroke-border" strokeDasharray="2 4" strokeWidth={1} />
             <text x={W - PAD.r + 6} y={y(t) + 3} className="desk-num fill-muted-foreground" fontSize={10}>{fmtUsd(t, decimals)}</text>
           </g>
         ))}
@@ -129,7 +136,12 @@ export function CandleChart({ candles, reference, decimals, note, status = "succ
         {reference != null && (
           <g>
             <line x1={PAD.l} x2={W - PAD.r} y1={y(reference)} y2={y(reference)} className="stroke-foreground" strokeDasharray="5 4" strokeWidth={1} />
-            <text x={PAD.l + 4} y={y(reference) - 4} className="desk-num fill-foreground" fontSize={10}>TARGET {fmtUsd(reference, decimals)}</text>
+            {labelY !== null && <g data-target-pill="true">
+              <path d={`M${plotRight},${y(reference)} L${plotRight+3},${labelY} L${plotRight+5},${labelY}`} className="stroke-foreground" fill="none" strokeWidth={1} />
+              <rect x={plotRight+5} y={labelY-13} width={PAD.r-9} height={26} rx={4} className="instrument-target-pill" />
+              <text x={plotRight+10} y={labelY-2} fontSize={9} className="instrument-target-text desk-num">TARGET</text>
+              <text x={plotRight+10} y={labelY+9} fontSize={10} className="instrument-target-text desk-num">{fmtUsd(reference, decimals)}</text>
+            </g>}
           </g>
         )}
         {[...new Set([0, Math.floor(bars.length / 2), bars.length - 1])].map((i, k) => (

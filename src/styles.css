@@ -620,3 +620,24 @@
 @media print {
   .horizon-workspace .instrument-contracts td button { display: inline !important; min-height: 0; text-decoration: none; }
 }
+
+/* Compact forecast instruments; keep chart label geometry separate from candles. */
+.horizon-workspace .instrument-price-chart { scroll-margin-bottom: calc(4.75rem + env(safe-area-inset-bottom)); }
+.instrument-target-pill { fill: #0f172a; stroke: #64748b; stroke-width: 1; }
+.instrument-target-text { fill: #f8fafc; }
+.horizon-workspace .decision-home-facts > div { padding: .4rem .45rem; display: grid; grid-template-rows: minmax(2.2em,auto) auto 1fr; align-content: start; }
+.horizon-workspace .decision-home-facts dt { line-height: 1.1; min-block-size: 2.2em; }
+.horizon-workspace .decision-home-facts dd { line-height: 1.2; margin: 0; }
+.horizon-workspace .decision-home-actions { grid-template-columns: repeat(2,minmax(0,1fr)); }
+.horizon-workspace .decision-home-actions summary,
+.horizon-workspace .decision-home-actions > a { width: 100%; justify-content: center; text-align: center; }
+.horizon-workspace .decision-home-actions details[open] + a { grid-column: 1/-1; grid-row: 2; }
+.horizon-workspace .decision-asset-select select { padding: .35rem .4rem; max-width: 8rem; }
+@media (max-width: 500px) {
+  .horizon-workspace .instrument-chart-body { min-height: 176px; }
+}
+@media print {
+  .horizon-workspace .instrument-price-chart { break-inside: avoid; }
+  .instrument-target-pill { fill: #fff; stroke: #334155; }
+  .instrument-target-text { fill: #0f172a; }
+}
