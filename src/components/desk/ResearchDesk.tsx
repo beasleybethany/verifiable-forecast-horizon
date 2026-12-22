@@ -65,6 +65,7 @@ export function ResearchDesk({ section, resultAsset = null, onResultAsset }: {
   const [alerts, setAlerts] = useState(false);
   const [notificationPermission, setNotificationPermission] = useState<NotificationPermission | "unsupported">("default");
   const [preview, setPreview] = useState(false);
+  const [expandedOpen,setExpandedOpen]=useState(false);
   const [manual, setManual] = useState("");
   const [bankroll, setBankroll] = useState("100");
   const [clearedAt, setClearedAt] = useState<number | null>(null);
@@ -234,7 +235,7 @@ export function ResearchDesk({ section, resultAsset = null, onResultAsset }: {
         {section === "home" && <>
           <div className="decision-hero">{forecastSummary}{exchangeChart}</div>
           <PaperResultsPreview rows={records.data ?? []} status={records.status} />
-          <details className="desk-card decision-research">
+          <details className="desk-card decision-research" onToggle={event=>setExpandedOpen(event.currentTarget.open)}>
             <summary>Forecast evidence and comparison</summary>
             <div className="mt-3 grid gap-3">
               <p className="text-sm text-muted-foreground">Check how captures are timed, compare forecast probabilities with Kalshi, or inspect the data sources.</p>
@@ -245,7 +246,7 @@ export function ResearchDesk({ section, resultAsset = null, onResultAsset }: {
               </div>
               {records.status === "success" ? <LiveCalibrationPanel rows={records.data ?? []} asset={asset} />
                 : <p role="status">{records.status === "error" ? "Comparison history unavailable." : "Loading comparison history…"}</p>}
-              <ExpandedCryptoCoverage now={now} />
+              <ExpandedCryptoCoverage now={now} open={expandedOpen} primaryPaused={quoteCooldown || stream.status !== "healthy"} />
             </div>
           </details>
           <p className="decision-footer">Market research only. No live or demo orders. <a href="/methodology" className="underline">How Horizon works</a></p>
