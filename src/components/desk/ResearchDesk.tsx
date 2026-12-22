@@ -34,7 +34,7 @@ import { TrackRecord, TrackRecordAvailability } from "@/components/desk/TrackRec
 import { FooterPanels } from "@/components/desk/FooterPanels";
 import { useSignalNotifier } from "@/hooks/useSignalNotifier";
 import { evaluateForecastPair } from "@/lib/desk/forecast-pair";
-import { explainRecordedLiveReason, displayedQuoteAge } from "@/lib/desk/live-display-diagnostics";
+import { explainRecordedLiveReason, displayedQuoteAge, cooldownDetail } from "@/lib/desk/live-display-diagnostics";
 import { projectPaperDecision } from "@/components/desk/PaperDecisionSummary";
 import { estimateBlocker } from "@/lib/desk/observatory-display";
 import { DataTimes, quoteLabel, type QuoteStatus } from "@/components/desk/DataStatus";
@@ -186,7 +186,8 @@ export function ResearchDesk({ section, resultAsset = null, onResultAsset }: {
   const current = stream.status === "healthy" && market != null && market.mappingVerified && quoteFresh && f.quality !== "LOW" && !preview && manualYes === null;
   const canonical = canonicalForecasts[asset] ?? f;
   const quoteCooldown = (stream.state?.marketCooldownMs ?? 0) > 0;
-  const blocker = quoteCooldown ? "Kalshi is limiting quote requests. Horizon will retry after the cooldown." : estimateBlocker({ preview: false, stream: stream.status,
+  const cooldownNote = quoteCooldown ? cooldownDetail(stream.state?.serverNow, stream.state?.marketCooldownMs, now) : "";
+  const blocker = quoteCooldown ? ("Kalshi is limiting quote requests. " + cooldownNote) : estimateBlocker({ preview: false, stream: stream.status,
     hasMarket: market != null, mappingVerified: market?.mappingVerified === true, quoteFresh, current, reason: explainRecordedLiveReason(canonical, spots[asset]) });
   const quoteStatus: QuoteStatus = quoteCooldown ? "Cooling down" : stream.status === "connecting" ? "Connecting"
     : stream.status === "stale" ? "Stale" : !market ? "Unavailable" : !quoteFresh ? "Stale"
@@ -200,10 +201,10 @@ export function ResearchDesk({ section, resultAsset = null, onResultAsset }: {
     : quoteCooldown ? blocker : stream.status === "connecting" ? "Waiting to connect to Kalshi market data."
     : stream.status === "stale" ? "The market feed is out of date. Wait for a fresh Kalshi quote." : undefined;
   const hasQuote = market?.yesAsk != null || market?.noAsk != null;
-  const dataStatus = <DataTimes asset={asset} now={now} quote={quoteLabel(quoteStatus, hasQuote) + (quoteStatus === "Stale" ? displayedQuoteAge(now,market?.fetchedAt) : "")} quoteAt={market?.fetchedAt}
+  const dataStatus = <DataTimes asset={asset} now={now} quote={quoteLabel(quoteStatus, hasQuote) + (quoteStatus === "Stale" ? displayedQuoteAge(now,market?.fetchedAt) : quoteCooldown && cooldownNote ? " · "+cooldownNote : "")} quoteAt={market?.fetchedAt}
     spot={spots[asset]} spotAt={spots[asset]?.lastTickAt} marketOnly={cfg.kind === "commodity"} />;
   const forecastSummary = <CurrentDecision asset={cfg.label} decimals={cfg.decimals} market={market} now={now}
-    quoteStatus={quoteStatus} hasQuote={hasQuote} marketOnly={cfg.kind === "commodity"} evidence={dataStatus} forecast={f}
+    quoteStatus={quoteStatus} cooldownNote={cooldownNote} hasQuote={hasQuote} marketOnly={cfg.kind === "commodity"} evidence={dataStatus} forecast={f}
     preview={preview || manualYes !== null} live={current && !quoteCooldown} blocker={blocker} sharedReason={sharedReason} onReturnLive={()=>{setPreview(false);setManual("");}} />;
   const verifiedMarket = currentContract(market, now, quoteStatus) ? market : undefined;
   const currentEstimate = Boolean(verifiedMarket && current && !quoteCooldown);
@@ -335,7 +336,7 @@ export function ResearchDesk({ section, resultAsset = null, onResultAsset }: {
             <p role="status" className="font-medium">{backendSnapshotLabel(stream.status,stream.state!=null,stream.state?.errors.length??0)}</p>
             <p className="text-xs text-muted-foreground">This is the website’s data connection, not the automatic paper worker. A completed worker run doesn’t clear stale quotes, mapping errors, or feed problems.</p>
             {stream.state && <p className="text-xs">Last snapshot: {fmtCentralTimestamp(stream.state.serverNow)}</p>}
-            {stream.status === "healthy" && quoteCooldown ? <p className="text-xs text-wa">Kalshi quote requests are cooling down. This is separate from the price collector.</p> : null}
+            {stream.status === "healthy" && quoteCooldown ? <p className="text-xs text-wa">{cooldownNote}. This is separate from the price collector.</p> : null}
             {stream.status === "healthy" && stream.state?.errors.length ? <p className="text-xs text-wa">{stream.state.errors.length} input issue(s) reported in this snapshot. See source status below.</p> : null}
           </section>
           <section className="desk-card"><h3 className="desk-label">{cfg.label} · data sources</h3>{dataStatus}</section>

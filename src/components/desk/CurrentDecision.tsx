@@ -27,9 +27,9 @@ const clearReason: Partial<Record<NonNullable<ForecastResult["gate"]>, string>> 
   quotes: "A usable quote or verified fee is missing.",
 };
 
-export function CurrentDecision({ asset, decimals, market, now, quoteStatus, hasQuote, forecast, live, preview, blocker, marketOnly, evidence, sharedReason, onReturnLive }: {
+export function CurrentDecision({ asset, decimals, market, now, quoteStatus, cooldownNote, hasQuote, forecast, live, preview, blocker, marketOnly, evidence, sharedReason, onReturnLive }: {
   asset: string; decimals: number; market: MarketView | undefined; now: number;
-  quoteStatus: QuoteStatus; hasQuote: boolean; forecast: ForecastResult; live: boolean; preview: boolean;
+  quoteStatus: QuoteStatus; cooldownNote?: string; hasQuote: boolean; forecast: ForecastResult; live: boolean; preview: boolean;
   blocker: string; marketOnly: boolean; evidence: ReactNode; sharedReason?: string; onReturnLive?: () => void;
 }) {
   const contract = currentContract(market, now, quoteStatus) ? market : null;
@@ -42,7 +42,7 @@ export function CurrentDecision({ asset, decimals, market, now, quoteStatus, has
     : forecast.gate ? clearReason[forecast.gate] ?? d.why
     : p === null || !hasQuote ? "There isn’t enough verified data for a paper signal." : d.why);
   const quoteTime = market && Number.isFinite(market.fetchedAt) && market.fetchedAt > 0 && market.fetchedAt <= now ? market.fetchedAt : null;
-  const quoteText = quoteLabel(quoteStatus, hasQuote) + (quoteStatus === "Stale" ? displayedQuoteAge(now, quoteTime) : "");
+  const quoteText = quoteLabel(quoteStatus, hasQuote) + (quoteStatus === "Stale" ? displayedQuoteAge(now, quoteTime) : quoteStatus === "Cooling down" && cooldownNote ? " · "+cooldownNote : "");
   const target = contract?.reference != null && contract.reference > 0 ? fmtUsd(contract.reference, decimals) : "—";
   return <section className="desk-card decision-home-card" aria-label="Current forecast">
     <div className="decision-home-top">

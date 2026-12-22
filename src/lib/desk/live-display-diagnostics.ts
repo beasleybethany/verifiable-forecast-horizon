@@ -44,3 +44,12 @@ export function missingEdgeHint(kind:string, current:boolean, forecast:ForecastR
   if (!forecast.modelValidated) return "Model not validated";
   return forecast.gate ? forecast.reason : "Edge inputs unavailable";
 }
+
+/** Estimate remaining provider cooldown from the exact response timestamp.
+ * Expiry is not a new quote; the original cooldown status stays until a new snapshot. */
+export function cooldownDetail(serverNow: number | undefined, remainingMs: number | undefined, now: number): string {
+  if (remainingMs == null || !Number.isFinite(remainingMs) || remainingMs<=0) return "";
+  if (serverNow == null || !Number.isFinite(serverNow) || !Number.isFinite(now) || now<serverNow) return "HTTP 429 reported · retry time unavailable";
+  const remaining = remainingMs-(now-serverNow);
+  return remaining>0 ? "HTTP 429 · retry window in "+Math.ceil(remaining/1000)+"s" : "HTTP 429 · retry window elapsed; awaiting a verified quote";
+}

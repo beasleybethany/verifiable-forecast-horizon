@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { liveFeedSummary, displayedQuoteAge, missingEdgeHint, explainRecordedLiveReason } from "./live-display-diagnostics";
+import { liveFeedSummary, displayedQuoteAge, missingEdgeHint, explainRecordedLiveReason, cooldownDetail } from "./live-display-diagnostics";
 import type { SpotView } from "@/hooks/useSpotFeeds";
 import type { ForecastResult } from "./forecast";
 const spot = {healthy:true,feedsLive:2,feedsTotal:3,spreadPct:.001,sources:[{source:"coinbase",live:true},{source:"kraken",live:true}]} as unknown as SpotView;
@@ -19,4 +19,12 @@ it("does not expose a negative or future age and distinguishes missing edge stat
  expect(displayedQuoteAge(1000,7000)).toBe("");
  expect(missingEdgeHint("commodity",false,undefined)).toBe("Market data only");
  expect(missingEdgeHint("crypto",false,undefined)).toBe("No current verified quote");
+});
+
+it("counts down from the observed deadline without treating expiry as a fresh quote",()=>{
+  expect(cooldownDetail(10000,30000,22500)).toBe("HTTP 429 · retry window in 18s");
+  expect(cooldownDetail(10000,30000,40000)).toContain("awaiting a verified quote");
+  expect(cooldownDetail(10000,30000,9999)).toContain("retry time unavailable");
+  expect(cooldownDetail(undefined,30000,40000)).toContain("retry time unavailable");
+  expect(cooldownDetail(10000,0,11000)).toBe("");
 });
