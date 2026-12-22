@@ -3,7 +3,7 @@ import { act, cleanup, renderHook } from "@testing-library/react";
 import type { DeskState } from "@/lib/desk/types";
 import { getDeskState } from "@/lib/desk.functions";
 vi.mock("@/lib/desk.functions", () => ({ getDeskState: vi.fn() }));
-import { marketPollDelay, useBackendStream } from "./useBackendStream";
+import { isOlderDeskSnapshot, marketPollDelay, useBackendStream } from "./useBackendStream";
 
 describe("public market polling", () => {
   it("honors the upstream cooldown rather than retrying every two seconds", () => {
@@ -36,4 +36,32 @@ it("commits new quote state and receipt clock in the same render, then expires n
   await act(async () => { vi.advanceTimersByTime(4250); });
   expect(result.current.status).toBe("stale");
   expect(getDeskState).toHaveBeenCalledTimes(1);
+});
+
+describe("app-session snapshot ordering", () => {
+  const state = (serverNow: number, fetchedAt: number, windowStart=100, ticker="A"): DeskState =>
+    ({serverNow, markets:[{asset:"ETH",ticker,windowStart,fetchedAt}]} as DeskState);
+  it("rejects older response and same-contract quote timestamps but accepts a newer rollover", () => {
+    const prior=state(200,190);
+    expect(isOlderDeskSnapshot(null,prior)).toBe(false);
+    expect(isOlderDeskSnapshot(prior,state(199,195))).toBe(true);
+    expect(isOlderDeskSnapshot(prior,state(201,189))).toBe(true);
+    expect(isOlderDeskSnapshot(prior,state(202,200,90,"OLD"))).toBe(true);
+    expect(isOlderDeskSnapshot(prior,state(201,190))).toBe(false);
+    expect(isOlderDeskSnapshot(prior,state(210,200,200,"NEW"))).toBe(false);
+    expect(isOlderDeskSnapshot(prior,{...prior,serverNow:210,markets:[]})).toBe(false);
+  });
+  it("does not refresh the accepted receipt or quote when an older response arrives",async()=>{
+    vi.useFakeTimers();
+    const start=1_800_000_000_000;
+    vi.setSystemTime(start);
+    vi.mocked(getDeskState).mockResolvedValueOnce(state(start,start-10)).mockResolvedValueOnce(state(start-1,start-20));
+    const {result}=renderHook(()=>useBackendStream());
+    await act(async()=>{await Promise.resolve();});
+    expect(result.current.lastReceived).toBe(start);
+    await act(async()=>{await vi.advanceTimersByTimeAsync(2000);});
+    expect(result.current.rejectedSnapshots).toBe(1);
+    expect(result.current.lastReceived).toBe(start);
+    expect(result.current.state?.serverNow).toBe(start);
+  });
 });
