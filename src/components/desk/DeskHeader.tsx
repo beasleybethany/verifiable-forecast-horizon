@@ -2,6 +2,7 @@ import { Volume2, VolumeX, KeyRound, Bell, BellOff, Send, SlidersHorizontal } fr
 import { ASSETS, type AssetId } from "@/lib/desk/assets";
 import { AUTH_LABEL, type KalshiAuthStatus } from "@/lib/desk/auth-status";
 import type { StreamStatus } from "@/hooks/useBackendStream";
+import { fmtCentralTimestamp } from "@/lib/desk/format";
 import { cn } from "@/lib/utils";
 
 const ASSET_NAMES: Record<AssetId,string> = { BTC:"Bitcoin",ETH:"Ethereum",SOL:"Solana",XRP:"XRP",DOGE:"Dogecoin",GOLD:"Gold",SILVER:"Silver",OIL:"Oil" };
@@ -13,6 +14,7 @@ export function DeskHeader(props: {
   asset: AssetId;
   onAsset: (a: AssetId) => void;
   status: StreamStatus;
+  lastSnapshotAt?: number | undefined;
   auth: KalshiAuthStatus | null;
   sound: boolean;
   onSound: () => void;
@@ -57,10 +59,9 @@ export function DeskHeader(props: {
             <KeyRound className="size-3.5" aria-hidden />
             {auth ? AUTH_LABEL[auth] : "Checking key…"}
           </span>
-          <span
-            role="status"
-            title="Backend snapshot polling status only; spot-feed health and live-feed count are shown separately."
-            aria-label={`Backend status: ${STATUS_TEXT[status]}`}
+          <a href="/desk/system-health"
+            title="Open System Health for backend snapshot and feed diagnostics."
+            aria-label={`Backend status: ${STATUS_TEXT[status]}. Open System Health`}
             className={cn(
               "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs",
               status === "healthy" ? "border-up/40 text-up" : status === "stale" ? "border-dn/40 text-dn" : "border-wa/40 text-wa",
@@ -68,7 +69,8 @@ export function DeskHeader(props: {
           >
             <span className={cn("size-1.5 rounded-full bg-current", status !== "stale" && "animate-desk-pulse")} />
             {STATUS_TEXT[status]}
-          </span>
+            {status === "stale" && props.lastSnapshotAt != null && Number.isFinite(props.lastSnapshotAt) && <span>· last snapshot {fmtCentralTimestamp(props.lastSnapshotAt)}</span>}
+          </a>
           <a href="https://t.me/kalshisignalllbot" target="_blank" rel="noopener noreferrer" aria-label="Open Kalshi Signal Telegram bot" className="inline-flex items-center gap-1.5 rounded-lg border border-border px-3 py-2 text-xs text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring">
             <Send className="size-3.5" aria-hidden />
             Telegram Bot

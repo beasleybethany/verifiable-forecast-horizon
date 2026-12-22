@@ -37,6 +37,7 @@ import { evaluateForecastPair } from "@/lib/desk/forecast-pair";
 import { estimateBlocker } from "@/lib/desk/observatory-display";
 import { DataTimes, quoteLabel, type QuoteStatus } from "@/components/desk/DataStatus";
 import { fmtCentralTimestamp } from "@/lib/desk/format";
+import { DeliveryPreferences } from "@/components/desk/DeliveryPreferences";
 import { ExperiencePanel } from "@/components/desk/ExperiencePanel";
 import { DEFAULT_PREFERENCES, parsePreferences, researchSummary, type ExperiencePreferences } from "@/lib/desk/experience-preferences";
 
@@ -226,7 +227,7 @@ export function ResearchDesk({ section, resultAsset = null, onResultAsset }: {
     <div className="horizon-workspace" data-density={preferences.density} data-reduced-motion={preferences.reducedMotion ? "true" : "false"}>
       <DeskNavigation active={section} />
       <main id="workspace-main" className={`horizon-desk workspace-content${section === "home" ? " decision-workspace" : ""}`}>
-        {section !== "track-record" && <DeskHeader compact={section === "home"} asset={asset} onAsset={chooseAsset} status={stream.status} auth={stream.state?.kalshiAuth ?? null} sound={sound}
+        {section !== "track-record" && <DeskHeader compact={section === "home"} asset={asset} onAsset={chooseAsset} status={stream.status} lastSnapshotAt={stream.state?.serverNow} auth={stream.state?.kalshiAuth ?? null} sound={sound}
           onSound={() => changePreferences({ ...preferences, sound: !sound })}
           notifications={alerts} notificationPermission={notificationPermission} onNotifications={() => void toggleNotifications()} />}
         <PreviewNotice />
@@ -339,13 +340,9 @@ export function ResearchDesk({ section, resultAsset = null, onResultAsset }: {
         </>}
         {section === "ai-research-assistant" && <AssistantPanel />}
         {section === "alerts-notifications" && <>
-          <section className="desk-card space-y-3 text-sm"><h3 className="desk-label">Delivery preferences</h3>
-            <p>{notificationPermission === "granted" ? "This browser allows Horizon alerts." : notificationPermission === "denied" ? "This browser has blocked notifications." : notificationPermission === "unsupported" ? "Browser alerts are unavailable here." : "This browser hasn’t granted notification permission."} Keep Horizon open to receive browser alerts.</p>
-            <button type="button" className="min-h-11 rounded border border-border px-3" disabled={!alerts && (notificationPermission === "unsupported" || notificationPermission === "denied")} onClick={() => void toggleNotifications()}>{alerts ? "Disable browser alerts" : "Enable browser alerts"}</button>
-            <div className="border-t pt-2"><p>Telegram is separate. Opening the bot does not enable automatic delivery.</p><a className="inline-flex min-h-11 items-center underline" href="https://t.me/kalshisignalllbot" target="_blank" rel="noreferrer">Open Telegram bot</a></div>
-          </section>{experience}
+          <DeliveryPreferences alerts={alerts} permission={notificationPermission} onToggle={() => void toggleNotifications()} />{experience}
         </>}
-        {section === "settings" && <>{experience}<section className="desk-card text-sm"><h3 className="desk-label">Owner tools</h3><a className="inline-flex min-h-11 items-center underline" href="/desk/owner-administration#owner-sign-in">Owner Administration</a></section></>}
+        {section === "settings" && <>{experience}<a href="/desk/alerts-notifications" className="inline-flex min-h-11 items-center text-sm underline">Manage delivery &amp; Telegram in Alerts &amp; Notifications →</a><section className="desk-card text-sm"><h3 className="desk-label">Owner tools</h3><p className="mt-1 text-muted-foreground">Protected owner access and research controls. Sign-in required.</p><span className="mt-2 inline-block rounded border border-border px-2 py-0.5 text-xs">Owner sign-in</span><a className="inline-flex min-h-11 items-center underline" href="/desk/owner-administration#owner-sign-in">Owner Administration</a></section></>}
         {section === "owner-administration" && <OwnerResearchConsole markets={markets} />}
       </main>
     </div>
