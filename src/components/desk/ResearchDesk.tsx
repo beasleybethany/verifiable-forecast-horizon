@@ -181,14 +181,23 @@ export function ResearchDesk({ section, resultAsset = null, onResultAsset }: {
 
   const title = WORKSPACES.find(item => item.id === section)!;
   const quoteFresh = market != null && hasFreshMarketQuote(market.fetchedAt, now);
-  const current = stream.status === "healthy" && market != null && market.mappingVerified && quoteFresh && f.quality !== "LOW" && !preview && manualYes === null;
   const quoteCooldown = (stream.state?.marketCooldownMs ?? 0) > 0;
-  const blocker = quoteCooldown ? "Kalshi is limiting quote requests. Horizon will retry after the cooldown." : estimateBlocker({ preview: preview || manualYes !== null, stream: stream.status,
-    hasMarket: market != null, mappingVerified: market?.mappingVerified === true, quoteFresh, current, reason: f.reason });
+  // Derive all presentation decisions from this same snapshot and clock.
   const quoteStatus: QuoteStatus = quoteCooldown ? "Cooling down" : stream.status === "connecting" ? "Connecting"
     : stream.status === "stale" ? "Stale" : !market ? "Unavailable" : !quoteFresh ? "Stale"
-    : !market.mappingVerified ? "Rules unverified"
-    : market.windowEnd <= now || !["active", "open"].includes(market.status) ? "Contract closed" : "Fresh";
+    : !market.mappingVerified || !["UP", "DOWN"].includes(market.yesDirection ?? "") ||
+      !Number.isFinite(market.windowStart) || !Number.isFinite(market.windowEnd) ||
+      market.windowEnd - market.windowStart !== 900_000 ? "Rules unverified"
+    : market.windowEnd <= now || !["active", "open"].includes(market.status) ? "Contract closed"
+    : market.windowStart > now ? "Unavailable" : "Fresh";
+  const verifiedMarket = currentContract(market, now, quoteStatus) ? market : undefined;
+  const current = Boolean(verifiedMarket && f.quality !== "LOW" && !preview && manualYes === null);
+  const blocker = quoteCooldown ? "Kalshi is limiting quote requests. Horizon will retry after the cooldown."
+    : quoteStatus === "Contract closed" ? "This contract has closed. Waiting for the next verified window."
+    : quoteStatus === "Rules unverified" ? "The contract’s YES and NO rules haven’t been verified."
+    : quoteStatus === "Unavailable" ? "No current Kalshi contract quote is available for this asset."
+    : estimateBlocker({ preview: preview || manualYes !== null, stream: stream.status,
+      hasMarket: market != null, mappingVerified: market?.mappingVerified === true, quoteFresh, current, reason: f.reason });
   const practicePauseReason = preview || manualYes !== null ? "Preview is on. Turn it off to save a practice entry."
     : cfg.kind !== "crypto" ? "Practice is only available on supported crypto contracts."
     : quoteCooldown ? blocker : stream.status === "connecting" ? "Waiting to connect to Kalshi market data."
@@ -199,8 +208,7 @@ export function ResearchDesk({ section, resultAsset = null, onResultAsset }: {
   const forecastSummary = <CurrentDecision asset={cfg.label} decimals={cfg.decimals} market={market} now={now}
     quoteStatus={quoteStatus} hasQuote={hasQuote} marketOnly={cfg.kind === "commodity"} evidence={dataStatus} forecast={f}
     preview={preview || manualYes !== null} live={current && !quoteCooldown} blocker={blocker} />;
-  const verifiedMarket = currentContract(market, now, quoteStatus) ? market : undefined;
-  const currentEstimate = Boolean(verifiedMarket && current && !quoteCooldown);
+  const currentEstimate = current;
   const verifiedTarget = verifiedMarket && verifiedMarket.reference != null &&
     Number.isFinite(verifiedMarket.reference) && verifiedMarket.reference > 0 ? verifiedMarket.reference : null;
   const exchangeChart = <CandleChart candles={chartCandles} reference={verifiedTarget} decimals={cfg.decimals}
