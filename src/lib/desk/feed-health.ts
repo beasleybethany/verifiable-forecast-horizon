@@ -53,3 +53,48 @@ export const MAX_FEED_DISAGREEMENT_PCT = 0.15;
 export function hasAgreedPrices(spreadPct: number | null): boolean {
   return spreadPct !== null && Number.isFinite(spreadPct) && spreadPct >= 0 && spreadPct < MAX_FEED_DISAGREEMENT_PCT;
 }
+
+export const RECORDED_EVENT_MAX_AGE_MS = 4_000;
+export type RecordedFeedFault = {
+  venue: "coinbase" | "kraken" | "bitstamp";
+  required: boolean;
+  code: "FEED_RESPONSE_UNAVAILABLE" | "FEED_TIMESTAMP_INVALID" | "FEED_STALE" | "FEED_LATENCY";
+  ageMs?: number;
+  latencyMs?: number;
+};
+
+/** Diagnostic only. Use the recorded completion time, not today's time. */
+export function recordedSpotFaults(sources: unknown, observedAt: number): RecordedFeedFault[] {
+  if (!Array.isArray(sources) || !Number.isFinite(observedAt)) return [];
+  const venues = ["coinbase", "kraken", "bitstamp"] as const;
+  const rows = sources.filter((r): r is Record<string, unknown> => !!r && typeof r === "object" && !Array.isArray(r));
+  if (sources.length && !rows.some(r=>venues.some(v=>v===r["source"]))) return [];
+  const faults: RecordedFeedFault[] = [];
+  for (const venue of venues) {
+    const required = venue !== "bitstamp";
+    const matches = rows.filter(r=>r["source"]===venue);
+    const r = matches.length===1 ? matches[0] : undefined;
+    if (!r || typeof r["price"] !== "number" || !Number.isFinite(r["price"]) || r["price"]<=0) {
+      faults.push({venue,required,code:"FEED_RESPONSE_UNAVAILABLE"}); continue;
+    }
+    const event = r["eventAt"], received = r["receivedAt"], latency = r["latencyMs"];
+    if (typeof event !== "number" || typeof received !== "number" || typeof latency !== "number" ||
+        ![event,received,latency].every(Number.isFinite) || latency<0 || event>received || received>observedAt) {
+      faults.push({venue,required,code:"FEED_TIMESTAMP_INVALID"}); continue;
+    }
+    const ageMs = observedAt-event;
+    if (ageMs>RECORDED_EVENT_MAX_AGE_MS && Number.isSafeInteger(Math.round(ageMs))) faults.push({venue,required,code:"FEED_STALE",ageMs:Math.round(ageMs)});
+    if (latency>RECORDED_EVENT_MAX_AGE_MS && Number.isSafeInteger(Math.round(latency))) faults.push({venue,required,code:"FEED_LATENCY",latencyMs:Math.round(latency)});
+  }
+  return faults;
+}
+
+export function recordedFeedFaultLabel(fault: RecordedFeedFault): string {
+  const venue = fault.venue==="coinbase" ? "Coinbase" : fault.venue==="kraken" ? "Kraken" : "Bitstamp (supplementary)";
+  switch (fault.code) {
+    case "FEED_STALE": return venue + ": event " + ((fault.ageMs??0)/1000).toFixed(3) + "s old at capture (limit 4s)";
+    case "FEED_LATENCY": return venue + ": response latency " + ((fault.latencyMs??0)/1000).toFixed(3) + "s (limit 4s)";
+    case "FEED_TIMESTAMP_INVALID": return venue + ": event or receipt timestamp could not be verified";
+    case "FEED_RESPONSE_UNAVAILABLE": return venue + ": no usable response recorded; cause unknown";
+  }
+}

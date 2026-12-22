@@ -16,6 +16,13 @@ export function recordedMarketMidpoint(yesAsk: number | null | undefined, noAsk:
   return (yesAsk + (1 - noAsk)) / 2;
 }
 
+/** Descriptive matched-sample skill; zero market error makes the ratio undefined. */
+export function matchedBrierSkill(n: number, model: number | null, market: number | null): number | null {
+  if (!Number.isSafeInteger(n) || n < 30 || model === null || market === null ||
+      !Number.isFinite(model) || !Number.isFinite(market) || model < 0 || model > 1 || market <= 0 || market > 1) return null;
+  return 1 - model / market;
+}
+
 export function liveCalibration(records: readonly CalibrationRecord[], asset: string) {
   const eligible=records.filter(row=>{
     const p=row.probability, start=Date.parse(row.window_start), end=Date.parse(row.window_end),
@@ -46,7 +53,7 @@ export function liveCalibration(records: readonly CalibrationRecord[], asset: st
     const bin=bins[Math.min(9,Math.floor(p*10))]!;
     bin.n++;bin.prob+=p;bin.yes+=y;
   }
-  return {version,n:rows.length,brier:rows.length?brier/rows.length:null,accuracy:rows.length?correct/rows.length:null,
+  return {version,n:rows.length,ece:rows.length?bins.reduce((sum,b)=>sum+Math.abs(b.prob-b.yes),0)/rows.length:null,brier:rows.length?brier/rows.length:null,accuracy:rows.length?correct/rows.length:null,
     paired:{n:pairedCount,missing:rows.length-pairedCount,
       forecastBrier:pairedCount?pairedForecastError/pairedCount:null,
       marketBrier:pairedCount?pairedMarketError/pairedCount:null},

@@ -1,4 +1,5 @@
 import { MARKS } from "./forecast";
+import { recordedSpotFaults, type RecordedFeedFault } from "./feed-health";
 import type { Tables } from "@/integrations/supabase/types";
 
 export const RECORD_COLUMNS = "id,asset,ticker,kind,minute,window_start,window_end,scheduled_at,captured_at,settled_at,missed,direction,signal,side,entry_price,fees,net_pnl,official_result,official_direction,probability,edge,yes_ask,no_ask,spot,reference,rules_sha256,model_version,inputs,gate" as const;
@@ -15,7 +16,7 @@ const SKIP_LABELS = {
   features: "Not enough verified data for the estimate.",
   closed: "The market had already closed.",
 } as const;
-export type PublicRecord = Omit<SelectedRecord, "gate"> & { skip_reason?: string };
+export type PublicRecord = Omit<SelectedRecord, "gate"> & { skip_reason?: string; feed_faults?: RecordedFeedFault[] };
 export function paperSkipReason(gate: string | null): string | undefined {
   return gate && Object.hasOwn(SKIP_LABELS, gate) ? SKIP_LABELS[gate as keyof typeof SKIP_LABELS] : undefined;
 }
@@ -31,9 +32,12 @@ export function publicPaperSkipLabel(reason: string | undefined): string {
 export function projectRecord(row: Omit<SelectedRecord, "gate"> & { gate?: string | null }): PublicRecord {
   const p = row.inputs && typeof row.inputs === "object" && !Array.isArray(row.inputs) ? row.inputs["pUp"] : null;
   const skipReason = paperSkipReason(row.gate ?? null);
+  const faults = row.gate === "feed" && !row.missed && row.inputs && typeof row.inputs === "object" && !Array.isArray(row.inputs)
+    ? recordedSpotFaults(row.inputs["sources"], Date.parse(row.captured_at)) : [];
   return {
     id: row.id,
     ...(skipReason ? { skip_reason: skipReason } : {}),
+    ...(faults.length ? { feed_faults: faults } : {}),
     asset: row.asset,
     ticker: row.ticker,
     kind: row.kind,
@@ -132,14 +136,31 @@ export function trackRecordCsv(rows: PublicRecord[]): string {
 }
 
 export type PublicIncident = Pick<Tables<"incidents">, "id" | "occurred_at" | "source" | "message">;
-export type PublicAudit = Pick<Tables<"oracle_audit">, "id" | "ticker" | "received_at" | "result" | "rules_sha256" | "source_url">;
+export type PublicAudit = Pick<Tables<"oracle_audit">, "id" | "ticker" | "received_at" | "result" | "rules_sha256" | "source_url"> & { close_at?: string };
+
+export function auditCloseAt(row: PublicAudit, response: unknown): string | undefined {
+  if (!response || typeof response !== "object" || Array.isArray(response)) return;
+  const data = response as Record<string, unknown>;
+  const timestamp = (value: unknown) => typeof value === "string" && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/.test(value) ? Date.parse(value) : NaN;
+  const start = timestamp(data["open_time"]);
+  const end = timestamp(data["close_time"]);
+  const received = Date.parse(row.received_at);
+  if (data["ticker"] !== row.ticker || data["market_type"] !== "binary" || data["status"] !== "finalized" ||
+      !["YES", "NO"].includes(row.result ?? "") || data["result"] !== row.result?.toLowerCase() ||
+      ![start,end,received].every(Number.isFinite) || end-start !== 900_000 || received < end) return;
+  return new Date(end).toISOString();
+}
+export function auditReceiptDelayMs(row: PublicAudit): number | null {
+  const delay = Date.parse(row.received_at) - Date.parse(row.close_at ?? "");
+  return Number.isFinite(delay) && delay >= 0 ? delay : null;
+}
 
 // Legacy incident messages can contain arbitrary internal/provider details.
 export function projectIncident(row: Pick<Tables<"incidents">, "id" | "occurred_at">): PublicIncident {
   return { id: row.id, occurred_at: row.occurred_at, source: "Research desk", message: "Incident recorded; internal details withheld" };
 }
 
-export function projectAudit(row: PublicAudit): PublicAudit {
+export function projectAudit(row: PublicAudit & { response?: unknown }): PublicAudit {
   let source_url = "";
   try {
     const url = new URL(row.source_url);
@@ -147,5 +168,6 @@ export function projectAudit(row: PublicAudit): PublicAudit {
       source_url = url.origin + url.pathname;
     }
   } catch { /* A malformed or untrusted URL is not public evidence. */ }
-  return { id: row.id, ticker: row.ticker, received_at: row.received_at, result: row.result, rules_sha256: row.rules_sha256, source_url };
+  const close_at = auditCloseAt(row, row.response);
+  return { id: row.id, ticker: row.ticker, received_at: row.received_at, result: row.result, rules_sha256: row.rules_sha256, source_url, ...(close_at ? { close_at } : {}) };
 }

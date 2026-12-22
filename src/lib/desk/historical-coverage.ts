@@ -37,3 +37,13 @@ export function projectHistoricalCoverage(payload: unknown, now: number): Histor
     }),
   };
 }
+
+/** Operational warning SLA, not the existing forecast eligibility cutoff. */
+export const TRAINING_STORE_LAG_WARNING_MS = 90_000;
+export function closedCandleLagMs(latest: string | null, checkedAt: string): number | null {
+  if (!latest) return null;
+  const opened = Date.parse(latest), checked = Date.parse(checkedAt);
+  if (!Number.isSafeInteger(opened) || opened % MINUTE_MS !== 0 ||
+      !Number.isSafeInteger(checked) || opened + MINUTE_MS > checked) return null;
+  return checked - (opened + MINUTE_MS);
+}

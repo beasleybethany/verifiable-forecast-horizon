@@ -51,3 +51,21 @@ it("separates an unavailable history response from a scored practice result", ()
   expect(screen.getByText(/1 scored/)).toBeVisible();
   expect(screen.getByText(/Loss · official NO · -53¢ simulated/)).toBeVisible();
 });
+
+it("marks an old unmatched practice entry unresolved and hides it reversibly without modifying storage", () => {
+  const now = Date.now();
+  const market = { ticker: "TEST-OLD", asset: "BTC", rulesSha256: "mock", mappingVerified: true,
+    status: "active", windowStart: now - 60000, windowEnd: now + 60000,
+    fetchedAt: now, yesAsk: 0.5, noAsk: 0.51 } as MarketView;
+  const { rerender } = render(<PracticeTrades market={market} now={now} enabled feeVerified records={[]} />);
+  fireEvent.click(screen.getByRole("button", { name: /Practice YES/ }));
+  const storage = localStorage.getItem("horizon.practice-trades.v1");
+  rerender(<PracticeTrades market={undefined} now={market.windowEnd + 7200000} enabled={false} feeVerified records={[]} />);
+  expect(screen.getByText(/Unresolved — no exact matching/)).toBeVisible();
+  expect(screen.getByText(/0 scored · 0 waiting.*1 unresolved/)).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Hide for this session" }));
+  expect(screen.queryByText(/Unresolved — no exact matching/)).not.toBeInTheDocument();
+  expect(localStorage.getItem("horizon.practice-trades.v1")).toBe(storage);
+  fireEvent.click(screen.getByRole("button", { name: "Show 1 hidden entry" }));
+  expect(screen.getByText(/Unresolved — no exact matching/)).toBeVisible();
+});

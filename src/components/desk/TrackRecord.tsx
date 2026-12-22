@@ -1,5 +1,7 @@
+import { LiveCalibrationPanel } from "./LiveCalibrationPanel";
 import { useMemo, useState, type ReactNode } from "react";
 import { captureDelayMs, checkpointCorrect, hasRecordedPosition, publicPaperSkipLabel, recordedPaperPnl, recordPUp, trackRecordCsv, type PublicRecord } from "@/lib/desk/public-research";
+import { WindowAuditCard } from "./WindowAuditCard";
 import { fmtEt } from "@/lib/desk/format";
 import { cn } from "@/lib/utils";
 import { PAPER_ENTRY_MINUTE } from "@/lib/desk/paper-schedule";
@@ -149,7 +151,10 @@ export function TrackRecordAvailability({ status, retrying, onRetry, children }:
     <section className="desk-card">
       <div className="desk-label">Track record &amp; prediction log</div>
       {status === "pending" ? (
-        <p role="status" className="mt-2 text-sm text-muted-foreground">Loading prediction history…</p>
+        <div className="mt-2" role="status">
+          <p className="text-sm text-muted-foreground">Loading prediction history…</p>
+          <div className="instrument-results-skeleton" aria-hidden="true"><i /><i /><i /></div>
+        </div>
       ) : (
         <>
           <p role="alert" className="mt-2 text-sm text-wa">Prediction history unavailable. No statistics or CSV can be verified until the history loads successfully.</p>
@@ -194,6 +199,7 @@ export function TrackRecord({ rows, asset, onClear, onRestore, clearedAt }: {
 
   return (
     <section className="grid grid-cols-1 gap-3 lg:grid-cols-3">
+      <div className="min-w-0 lg:col-span-3"><WindowAuditCard rows={view} /></div>
       <div className="desk-card">
         <h3 className="text-lg font-semibold">Horizon’s forecast record</h3>
         <p className="mt-1 text-sm font-medium">{asset ?? "All assets"}</p>
@@ -317,6 +323,9 @@ export function TrackRecord({ rows, asset, onClear, onRestore, clearedAt }: {
         {visibleRows.length < view.length && <button type="button" onClick={() => setVisibleLimit(n => n + 200)} className="m-3 min-h-11 rounded-md border border-border px-3 text-sm hover:bg-secondary">
           Show {Math.min(200, view.length - visibleRows.length)} older records
         </button>}
+      </div>
+      <div className="lg:col-span-3">
+        {asset ? <LiveCalibrationPanel rows={view} asset={asset} /> : <p className="desk-card text-sm text-muted-foreground">Choose an individual crypto asset above to inspect its probability calibration and matched market scores. Different assets and model versions are not pooled.</p>}
       </div>
     </section>
   );

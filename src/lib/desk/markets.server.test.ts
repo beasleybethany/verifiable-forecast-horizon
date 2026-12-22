@@ -96,3 +96,19 @@ describe("current Kalshi market reads", () => {
   });
 
 });
+
+it("offers original snapshots only for verified current markets and not in the public result shape", async()=>{
+  vi.useFakeTimers({toFake:["Date"]});
+  vi.setSystemTime(now);
+  const {loadMarkets}=await import("./markets.server");
+  const valid=response(btc);
+  Object.assign(valid.body.markets[0]!,{
+    strike_type:"greater_or_equal",floor_strike:100,rules_primary:"If the price is at least 100, the market resolves to Yes.",
+  });
+  get.mockImplementation(async (path:string)=>path===listing("KXBTC15M") ? valid
+    : path===listing("KXETH15M") ? response("KXETH15M-WINDOW") : empty);
+  const collect=vi.fn();
+  const result=await loadMarkets(now,[],"crypto",collect);
+  expect(collect.mock.calls).toEqual([["KXBTC15M",{market:valid.body.markets[0],fetchedAt:now}]]);
+  expect(Object.keys(result).sort()).toEqual(["signed","views"]);
+});
