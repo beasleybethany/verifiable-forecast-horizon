@@ -15,6 +15,7 @@ import type { Candle, MarketView } from "@/lib/desk/types";
 import { getCandles } from "@/lib/desk.functions";
 import { hasFreshLookback } from "@/lib/desk/candle-integrity";
 import { getPublicTrackRecords, getPublicDiagnostics, getPublicSettlementEvidence } from "@/lib/desk-data.functions";
+import { needsLiveMarketData } from "@/lib/desk/workspace-market-demand";
 import { useBackendStream } from "@/hooks/useBackendStream";
 import { useSpotFeeds, type SpotView } from "@/hooks/useSpotFeeds";
 import { DeskHeader } from "@/components/desk/DeskHeader";
@@ -122,11 +123,13 @@ export function ResearchDesk({ section, resultAsset = null, onResultAsset, evide
     try { localStorage.setItem("desk.alerts", enabled ? "1" : "0"); } catch { /* Session only. */ }
   };
 
-  const stream = useBackendStream();
+  const liveEnabled = needsLiveMarketData(section, alerts, sound);
+  const stream = useBackendStream(liveEnabled);
   const markets: MarketView[] = stream.state?.markets ?? [];
 
   const candleQs = useQueries({
     queries: CRYPTO.map((a) => ({
+      enabled: liveEnabled,
       queryKey: ["candles", a.id],
       queryFn: () => getCandles({ data: { asset: a.id } }),
       refetchInterval: 30000,
@@ -147,7 +150,7 @@ export function ResearchDesk({ section, resultAsset = null, onResultAsset, evide
     return out;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, candleData);
-  const { views: spots, feeds } = useSpotFeeds(candlesByAsset);
+  const { views: spots, feeds } = useSpotFeeds(candlesByAsset, liveEnabled);
   const guards = stream.state?.guards ?? {};
   const now = stream.now;
   const manualYes = (() => { const n = Number(manual); return manual !== "" && n >= 1 && n <= 99 ? n / 100 : null; })();
@@ -170,7 +173,7 @@ export function ResearchDesk({ section, resultAsset = null, onResultAsset, evide
   const market = markets.find((m) => m.asset === asset);
   const f = forecasts[asset] ?? forecast({ market: null, config: DEFAULT_CONFIG, live: EMPTY_LIVE, guards: NO_GUARDS, now });
 
-  useSignalNotifier(markets, canonicalForecasts, alerts, sound, preferences.quiet);
+  useSignalNotifier(markets, canonicalForecasts, alerts, sound, preferences.quiet, liveEnabled);
 
   const needsHistory = section === "home" || section === "track-record" || section === "paper-trading-ev";
   const records = useQuery({
@@ -236,6 +239,7 @@ export function ResearchDesk({ section, resultAsset = null, onResultAsset, evide
   const exchangeChart = <CandleChart candles={chartCandles} reference={verifiedTarget} decimals={cfg.decimals}
     compact={section === "home"} beginner={section === "markets"} note={cfg.kind === "commodity" ? "No exchange price chart is connected for this asset." : null}
     now={now} status={cfg.kind === "commodity" ? "success" : chartQuery?.status ?? "pending"}
+    source={chartQuery?.data?.source ?? null}
     error={chartQuery?.data?.error ?? (chartQuery?.isError ? "1-minute candle request failed." : null)}
     retrying={chartQuery?.isFetching ?? false} onRetry={() => { if (chartQuery) void chartQuery.refetch(); }} />;
   const experience = <ExperiencePanel preferences={preferences} onChange={changePreferences} summary={researchSummary(asset, current ? f.pYes : null, f.modelValidated)} />;

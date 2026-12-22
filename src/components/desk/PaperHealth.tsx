@@ -36,11 +36,11 @@ export function PaperHealth({ compact = false }: { compact?: boolean } = {}) {
         {row.recentFailure && <p>{failures[row.recentFailure.code]} <time dateTime={row.recentFailure.finishedAt}>{central.format(new Date(row.recentFailure.finishedAt))}</time></p>}
       </div>)}
     </div>
-    <p className="mt-2 text-xs text-muted-foreground">A finished run does not mean a forecast or paper entry qualified.</p>
+    <p className="mt-2 text-xs text-muted-foreground">A finished candle collection run does not verify live exchange trades. A completed check may still produce no forecast.</p>
   </details>;
   return <section className="desk-card text-sm" aria-label={SITE_COPY.minute.background}>
     <h3 className="desk-label">{SITE_COPY.minute.background}</h3>
-    <p className="mt-2 text-muted-foreground">These cards show the last run for each job and any recent recorded failure. A completed job may still record no forecast or skip a simulation.</p>
+    <p className="mt-2 text-muted-foreground">These cards show each background job and its last recorded failure. The price collector saves closed candles; the live trade feed is a separate check. A completed job may still record no forecast or skip a simulation.</p>
     {query.isPending ? <p role="status" className="mt-2">Checking worker status…</p> : query.isError ? <>
       <p role="alert" className="mt-2">Worker status unavailable.</p>
       <button type="button" className="min-h-11 underline" disabled={query.isFetching} onClick={() => void query.refetch()}>Retry worker status</button>

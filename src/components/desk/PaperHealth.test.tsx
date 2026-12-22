@@ -26,3 +26,11 @@ it("shows an honest candle integrity failure without exposing raw diagnostics",a
   expect(await screen.findByText("Last run failed")).toBeVisible();
   expect(screen.getByText("Saved price history failed freshness or integrity checks.")).toBeVisible();
 });
+
+it("does not present a completed candle collection as proof of live trades",async()=>{
+  vi.mocked(getPaperHealth).mockResolvedValue([{stage:"spot_ingest",status:"healthy",startedAt:"2026-12-22T08:35:33Z",finishedAt:"2026-12-22T08:35:37Z"}]);
+  const client=new QueryClient({defaultOptions:{queries:{retry:false}}});
+  render(<QueryClientProvider client={client}><PaperHealth/></QueryClientProvider>);
+  expect(await screen.findByText("Recent run completed")).toBeVisible();
+  expect(screen.getByText(/the live trade feed is a separate check/i)).toBeVisible();
+});

@@ -11,7 +11,7 @@ export function targetLabelY(target: number, ticks: readonly number[], min: numb
   return candidates.filter(y=>ticks.every(t=>Math.abs(t-y)>=22)).sort((a,b)=>Math.abs(a-center)-Math.abs(b-center))[0] ?? center;
 }
 
-export function CandleChart({ candles, reference, decimals, note, status = "success", error = null, retrying = false, onRetry, compact = false, beginner = false, now }: {
+export function CandleChart({ candles, reference, decimals, note, status = "success", error = null, retrying = false, onRetry, compact = false, beginner = false, now, source = null }: {
   candles: Candle[];
   reference: number | null;
   decimals: number;
@@ -23,6 +23,7 @@ export function CandleChart({ candles, reference, decimals, note, status = "succ
   compact?: boolean;
   beginner?: boolean;
   now?: number;
+  source?: string | null;
 }) {
   const [el, setEl] = useState<HTMLDivElement | null>(null);
   const [W, setW] = useState(720);
@@ -111,7 +112,7 @@ export function CandleChart({ candles, reference, decimals, note, status = "succ
           {reference !== null && <span className="flex items-center gap-1"><span className="h-0 w-3 border-t border-dashed border-foreground" />Verified contract target</span>}
         </div>
       </div>
-      {(compact || beginner) && <p className="decision-muted">1-minute exchange candles · {chartIsStale || status === "error" || error ? "Historical; not current" : "Last candle"} {fmtEt(last.t)} Central.</p>}
+      {(compact || beginner) && <p className="decision-muted">{source ? `${source} candles` : "1-minute exchange candles"} · {chartIsStale || status === "error" || error ? "Historical; not current" : "Last candle"} {fmtEt(last.t)} Central. <span>Separate from live trade feeds.</span></p>}
       <div ref={setEl} className="instrument-chart-body mt-2 w-full">
       <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} className="block h-auto max-w-full" role="img" aria-label={compact ? `1-minute exchange price candles${reference === null ? "" : " with verified contract target"}` : "1-minute candlestick chart with EMA 9, EMA 21 and window reference"}>
         {ticks.map((t) => (
