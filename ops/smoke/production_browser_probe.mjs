@@ -53,7 +53,15 @@ try {
     for(const expanded of [false,true]) {
       if(expanded) await evaluate(`(() => {const d=document.querySelector('section[aria-label="Current forecast"] details');if(d)d.open=true;return !!d;})()`);
       const result=await evaluate(`(() => {
-        const visible=e=>e.getClientRects().length>0 && getComputedStyle(e).visibility!=="hidden" && (e.checkVisibility?.({contentVisibilityAuto:true,visibilityProperty:true}) ?? true) && !e.closest("details:not([open])");
+        const visible=e=>{
+          // A closed details still renders its first summary. Its descendants
+          // are visible there, but never content within a closed outer details.
+          for(let parent=e.closest("details:not([open])");parent;parent=parent.parentElement?.closest("details:not([open])")){
+            const summary=parent.querySelector(":scope > summary");
+            if(!summary?.contains(e))return false;
+          }
+          return e.getClientRects().length>0 && getComputedStyle(e).visibility!=="hidden" && (e.checkVisibility?.({contentVisibilityAuto:true,visibilityProperty:true}) ?? true);
+        };
         return { viewport:document.documentElement.clientWidth, contentWidth:document.documentElement.scrollWidth,
           language:document.documentElement.lang,
           visibleButtons:[...document.querySelectorAll("button")].filter(visible).length,
