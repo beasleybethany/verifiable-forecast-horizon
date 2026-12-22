@@ -68,16 +68,16 @@ export function recordedSpotFaults(sources: unknown, observedAt: number): Record
   if (!Array.isArray(sources) || !Number.isFinite(observedAt)) return [];
   const venues = ["coinbase", "kraken", "bitstamp"] as const;
   const rows = sources.filter((r): r is Record<string, unknown> => !!r && typeof r === "object" && !Array.isArray(r));
-  if (sources.length && !rows.some(r=>venues.some(v=>v===r.source))) return [];
+  if (sources.length && !rows.some(r=>venues.some(v=>v===r["source"]))) return [];
   const faults: RecordedFeedFault[] = [];
   for (const venue of venues) {
     const required = venue !== "bitstamp";
-    const matches = rows.filter(r=>r.source===venue);
+    const matches = rows.filter(r=>r["source"]===venue);
     const r = matches.length===1 ? matches[0] : undefined;
-    if (!r || typeof r.price !== "number" || !Number.isFinite(r.price) || r.price<=0) {
+    if (!r || typeof r["price"] !== "number" || !Number.isFinite(r["price"]) || r["price"]<=0) {
       faults.push({venue,required,code:"FEED_RESPONSE_UNAVAILABLE"}); continue;
     }
-    const event = r.eventAt, received = r.receivedAt, latency = r.latencyMs;
+    const event = r["eventAt"], received = r["receivedAt"], latency = r["latencyMs"];
     if (typeof event !== "number" || typeof received !== "number" || typeof latency !== "number" ||
         ![event,received,latency].every(Number.isFinite) || latency<0 || event>received || received>observedAt) {
       faults.push({venue,required,code:"FEED_TIMESTAMP_INVALID"}); continue;
