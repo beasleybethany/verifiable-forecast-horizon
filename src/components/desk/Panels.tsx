@@ -4,7 +4,7 @@ import type { MarketView } from "@/lib/desk/types";
 import type { SpotView } from "@/hooks/useSpotFeeds";
 import { fmtCents, fmtClock, fmtPct, fmtUsd, windowPhase } from "@/lib/desk/format";
 import { cn } from "@/lib/utils";
-import { classifyFeedHealth } from "@/lib/desk/feed-health";
+import { liveFeedSummary } from "@/lib/desk/live-display-diagnostics";
 
 export function TelemetryGrid({ asset, spot, market, now }: { asset: AssetConfig; spot: SpotView | undefined; market: MarketView | undefined; now: number }) {
   const d = asset.decimals;
@@ -12,7 +12,7 @@ export function TelemetryGrid({ asset, spot, market, now }: { asset: AssetConfig
   const phase = market ? windowPhase(market.windowStart, market.windowEnd, now) : null;
   const delta = price != null && market?.reference != null ? price - market.reference : null;
   const deltaPct = delta != null && market?.reference ? (delta / market.reference) * 100 : null;
-  const feedDisagreement = spot?.spreadPct != null && spot.spreadPct > 0.15;
+  const feedDisagreement = spot?.spreadPct != null && spot.spreadPct >= 0.15;
   return (
     <section className="grid grid-cols-1 gap-3 sm:grid-cols-3" aria-label="Telemetry">
       <div className="desk-card">
@@ -21,9 +21,9 @@ export function TelemetryGrid({ asset, spot, market, now }: { asset: AssetConfig
         <div className="mt-1 text-xs text-muted-foreground">
           {asset.kind === "commodity"
             ? `No spot feed connected · settles on ${asset.settlementIndex}`
-            : `Feed health: ${classifyFeedHealth(spot).label} · ${spot?.feedsLive ?? 0}/${spot?.feedsTotal ?? 3} live · spread ${fmtPct(spot?.spreadPct ?? null, 3)}`}
+            : `Feed health: ${liveFeedSummary(spot)}`}
         </div>
-        {feedDisagreement && <p role="alert" className="mt-2 text-xs text-wa">Feed disagreement exceeds 0.15%; forecasts and orders are blocked until sources converge.</p>}
+        {feedDisagreement && <p role="alert" className="mt-2 text-xs text-wa">Feed disagreement exceeds 0.15%; forecasts and paper signals are blocked until sources converge.</p>}
       </div>
       <div className="desk-card">
         <div className="desk-label">Window countdown</div>
@@ -54,7 +54,7 @@ export function TelemetryGrid({ asset, spot, market, now }: { asset: AssetConfig
   );
 }
 
-export function DecisionBanner({ f, market, preview, onPreview }: { f: ForecastResult; market: Pick<MarketView, "mappingVerified" | "yesDirection"> | undefined; preview: boolean; onPreview: (v: boolean) => void }) {
+export function DecisionBanner({ f, market, preview, onPreview, sharedReason }: { f: ForecastResult; market: Pick<MarketView, "mappingVerified" | "yesDirection"> | undefined; preview: boolean; onPreview: (v: boolean) => void; sharedReason?: string }) {
   const pYes = f.pYes;
   const tone = f.signal === "ENTER YES" ? "text-up" : f.signal === "ENTER NO" ? "text-dn" : f.signal === "NO EDGE" ? "text-wa" : "text-foreground";
   const isUnvalidated = !f.modelValidated || f.gate === "validation";
@@ -79,8 +79,9 @@ export function DecisionBanner({ f, market, preview, onPreview }: { f: ForecastR
         {preview ? "Preview only" : signalLabel(f.signal, market?.mappingVerified ? market.yesDirection : null)}
       </div>
       <p className="mt-1 text-sm text-muted-foreground">
-        {f.reason}
+        {sharedReason ?? f.reason}
       </p>
+      {preview && sharedReason && sharedReason !== f.reason && <p className="mt-1 text-xs text-muted-foreground">Preview calculation (not a signal): {f.reason}</p>}
       <div className="desk-num mt-4 flex justify-between text-sm">
         <span className="text-up">P(YES) {pYes == null ? "—" : `${(pYes * 100).toFixed(1)}%`}</span>
         <span className="text-dn">P(NO) {pYes == null ? "—" : `${((1 - pYes) * 100).toFixed(1)}%`}</span>
@@ -182,7 +183,7 @@ export function IndicatorsCard({ asset, spot, market, pUp }: { asset: AssetConfi
           <span className="text-muted-foreground">Taker flow 60s</span>
           <span className={imb == null ? "" : imb >= 0 ? "text-up" : "text-dn"}>{imb == null ? "—" : `${imb >= 0 ? "buy" : "sell"} ${fmtPct(Math.abs(imb) * 100, 0)}`}</span>
         </li>
-        <li className="flex justify-between gap-2"><span className="text-muted-foreground">Exchange 60-second average (not settlement)</span><span>{fmtUsd(spot?.settleAvg60 ?? null, d)}</span></li>
+        <li className="flex justify-between gap-2"><span className="text-muted-foreground">Exchange 60s avg (not settlement)</span><span>{fmtUsd(spot?.settleAvg60 ?? null, d)}</span></li>
         <li className="flex justify-between gap-2"><span className="text-muted-foreground">Kalshi YES midpoint (not a model estimate)</span><span>{mid == null ? "—" : `${(mid * 100).toFixed(1)}%`}</span></li>
         <li className="flex justify-between gap-2"><span className="text-muted-foreground">Model P(UP)</span><span>{pUp == null || !Number.isFinite(pUp) || pUp < 0 || pUp > 1 ? "—" : `${(pUp * 100).toFixed(1)}%`}</span></li>
       </ul>

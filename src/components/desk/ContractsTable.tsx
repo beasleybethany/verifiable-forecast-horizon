@@ -4,15 +4,18 @@ import type { MarketView } from "@/lib/desk/types";
 import { fmtCents, fmtCentralTimestamp, fmtClock, fmtPct, windowPhase } from "@/lib/desk/format";
 import { projectPaperDecision } from "./PaperDecisionSummary";
 import { currentContract } from "./CurrentDecision";
+import { missingEdgeHint } from "@/lib/desk/live-display-diagnostics";
+import type { SpotView } from "@/hooks/useSpotFeeds";
 import { cn } from "@/lib/utils";
 
-export function ContractsTable({ markets, forecasts, quotesUsable, now, onSelect, selected }: {
+export function ContractsTable({ markets, forecasts, quotesUsable, now, onSelect, selected, spots }: {
   markets: readonly MarketView[];
   forecasts: Partial<Record<AssetId, ForecastResult>>;
   quotesUsable: boolean;
   now: number;
   onSelect: (a: AssetId) => void;
   selected: AssetId;
+  spots?: Partial<Record<AssetId, SpotView>>;
 }) {
   const isCurrent = (m: MarketView | undefined) =>
     quotesUsable && m != null && hasFreshMarketQuote(m.fetchedAt, now) && currentContract(m, now, "Fresh");
@@ -86,7 +89,7 @@ export function ContractsTable({ markets, forecasts, quotesUsable, now, onSelect
                   <td role="cell" className={cn(
                     edge == null ? "text-muted-foreground" : edge >= 0.065 ? "text-up font-semibold" : edge < 0 ? "text-dn" : "text-wa"
                   )}>
-<span aria-hidden="true" className="desk-responsive-label">Est. net edge</span><div className="desk-responsive-value">                    {!isVal || edge == null ? "—" : `${fmtPct(edge * 100, 1, true)} ${side}`}
+<span aria-hidden="true" className="desk-responsive-label">Est. net edge</span><div className="desk-responsive-value">                    {!isVal || edge == null ? <>— <span className="block text-xs font-normal">{missingEdgeHint(a.kind, fresh, f, spots?.[a.id])}</span></> : `${fmtPct(edge * 100, 1, true)} ${side}`}
                   </div></td>
                   <td role="cell"><span aria-hidden="true" className="desk-responsive-label">Quote observed</span><div className="desk-responsive-value"><span>{fmtCentralTimestamp(m.fetchedAt)}</span>{!fresh && <span className="block text-xs text-muted-foreground">Not a current quote</span>}</div></td>
                   <td role="cell" title={`sha256 ${m.rulesSha256} · ${m.verificationNote}`}><span aria-hidden="true" className="desk-responsive-label">Rules</span><div className="desk-responsive-value">
