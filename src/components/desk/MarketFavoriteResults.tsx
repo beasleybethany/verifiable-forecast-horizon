@@ -1,12 +1,43 @@
-import { benchmarkAssetCoverage, benchmarkAttribution, benchmarkCashflow, benchmarkCsv, benchmarkReadout, benchmarkSkipLabel } from "@/lib/desk/benchmark-readout";
+import { type BenchmarkExportRow, benchmarkAssetCoverage, benchmarkAttribution, benchmarkCashflow, benchmarkCsv, benchmarkReadout, benchmarkSkipLabel } from "@/lib/desk/benchmark-readout";
 import { useQuery } from "@tanstack/react-query";
 import { getPublicMarketFavorite } from "@/lib/desk-data.functions";
 import { BenchmarkVisuals } from "./BenchmarkVisuals";
 import { NetPaperResult, ResultReadout } from "./ResultReadout";
-import { fmtEt } from "@/lib/desk/format";
+import { fmtCentralTimestamp, fmtEt } from "@/lib/desk/format";
 
 function dollars(units: number | null) {
   return units == null ? "—" : new Intl.NumberFormat("en-US",{style:"currency",currency:"USD",maximumFractionDigits:4}).format(units/10_000);
+}
+
+function BenchmarkRow({ row }: { row: BenchmarkExportRow }) {
+  return <li className="py-2">
+    <strong>{row.asset}</strong>
+    <p>{row.side ? `Simulated ${row.side} at ${dollars(row.ask_units)} + ${dollars(row.fee_units)} estimated fee · ${row.official_result ? `Official: ${row.official_result} · ${row.pnl_units === null ? "score unavailable" : `net ${dollars(row.pnl_units)}`}` : "Waiting for official result"}` : row.skip_reason ? `Skipped: ${benchmarkSkipLabel(row.skip_reason)}` : "Incomplete check"}</p>
+    {row.ticker && <p className="break-all text-xs text-muted-foreground">{row.ticker}{row.quote_at && ` · quote observed ${fmtEt(Date.parse(row.quote_at))}`}</p>}
+  </li>;
+}
+
+function BenchmarkWindows({ rows }: { rows: readonly BenchmarkExportRow[] }) {
+  const windows = new Map<string, BenchmarkExportRow[]>();
+  for (const row of rows.slice(0, 24)) {
+    const window = windows.get(row.window_end);
+    if (window) window.push(row);
+    else windows.set(row.window_end, [row]);
+  }
+  return <div className="grid gap-3">
+    {[...windows].map(([close, checks]) => {
+      const skipped = checks.filter(row => row.side === null && row.skip_reason);
+      const visible = checks.filter(row => row.side !== null || !row.skip_reason);
+      return <section className="rounded-lg border px-3" key={close}>
+        <h4 className="border-b py-2 text-sm font-semibold">Closes {fmtCentralTimestamp(Date.parse(close))}</h4>
+        {!!visible.length && <ul className="divide-y">{visible.map(row => <BenchmarkRow key={row.series} row={row} />)}</ul>}
+        {!!skipped.length && <details>
+          <summary className="min-h-11 cursor-pointer py-3 text-sm">+ {skipped.length} skipped</summary>
+          <ul className="divide-y">{skipped.map(row => <BenchmarkRow key={row.series} row={row} />)}</ul>
+        </details>}
+      </section>;
+    })}
+  </div>;
 }
 
 export function MarketFavoriteResults({ compact = false, asset = null }: { compact?: boolean; asset?: string | null } = {}) {
@@ -39,6 +70,10 @@ export function MarketFavoriteResults({ compact = false, asset = null }: { compa
     {q.isPending ? <p>Loading benchmark results…</p> : q.isError ? <p>Benchmark unavailable. <button type="button" onClick={()=>void q.refetch()}>Retry</button></p> : rows.length === 0 ? <p>No benchmark checks for {asset ?? "any asset"} in the loaded history.</p> : <>
       <p>{rows.length} latest recorded checks · {wins} won · {losses} lost · {settled-wins-losses} break-even · {pending} waiting · {skipped} skipped.</p>
       <NetPaperResult net={net} precision={4} />
+      {attribution && <dl className="instrument-payoff" aria-label="Average simulated result after costs">
+        <div><dt>Average gain</dt><dd className="desk-num text-up">{attribution.avgGain !== null ? `+${dollars(attribution.avgGain)}` : "—"}</dd></div>
+        <div><dt>Average loss</dt><dd className="desk-num text-dn">{attribution.avgLoss !== null ? `−${dollars(-attribution.avgLoss)}` : "—"}</dd></div>
+      </dl>}
       {flow && <p className="text-sm text-muted-foreground">Settled only: {dollars(flow.payout)} gross payout − {dollars(flow.cost)} in simulated prices and estimated fees.</p>}
       {settled > 0 && !flow && <p role="status" className="text-sm text-muted-foreground">Some settled rows could not be independently reconciled from saved prices and fees.</p>}
       {attribution && <details className="rounded-md border border-border px-3">
@@ -71,11 +106,7 @@ export function MarketFavoriteResults({ compact = false, asset = null }: { compa
         <ul className="space-y-1 pb-3 text-sm">{reasons.map(([reason,n])=><li key={reason} className="flex justify-between gap-2"><span>{reason}</span><strong>{n}</strong></li>)}</ul>
       </details>}
       <p className="text-sm text-muted-foreground">Showing {Math.min(24,rows.length)} of {rows.length} matching checks, from the latest 500 across all assets.</p>
-      <ul className="divide-y">{rows.slice(0,24).map(row=><li key={`${row.series}:${row.window_end}`} className="py-2">
-        <strong>{row.asset}</strong> · closes {fmtEt(Date.parse(row.window_end))}
-        <p>{row.side ? `Simulated ${row.side} at ${dollars(row.ask_units)} + ${dollars(row.fee_units)} estimated fee · ${row.official_result ? `Official: ${row.official_result} · ${row.pnl_units===null?"score unavailable":`net ${dollars(row.pnl_units)}`}` : "Waiting for official result"}` : row.skip_reason ? `Skipped: ${benchmarkSkipLabel(row.skip_reason)}` : "Incomplete check"}</p>
-        {row.ticker && <p className="text-sm break-all">{row.ticker}{row.quote_at && ` · quote observed ${fmtEt(Date.parse(row.quote_at))}`}</p>}
-      </li>)}</ul>
+      <BenchmarkWindows rows={rows} />
     </>}
   </section>;
 }

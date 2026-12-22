@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { playResearchChime } from "@/lib/desk/research-audio";
-import { EXPERT_PREFERENCES, isQuietTime, type Density, type ExperiencePreferences } from "@/lib/desk/experience-preferences";
+import { EXPERT_PREFERENCES, isQuietTime, type Density, type DeskTheme, type ExperiencePreferences } from "@/lib/desk/experience-preferences";
 
 export function ExperiencePanel({ preferences, onChange, summary }: {
   preferences: ExperiencePreferences;
@@ -34,7 +34,7 @@ export function ExperiencePanel({ preferences, onChange, summary }: {
     <section className="desk-card space-y-3" aria-label="Research experience preferences">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="font-semibold">Research experience</h2>
-        <button type="button" className="min-h-11 rounded-md border border-border px-3 text-sm" onClick={() => onChange({ ...EXPERT_PREFERENCES })}>Apply expert preset (turns on audio)</button>
+        <button type="button" className="min-h-11 rounded-md border border-border px-3 text-sm" onClick={() => onChange({ ...EXPERT_PREFERENCES, theme: preferences.theme })}>Apply expert preset (turns on audio)</button>
       </div>
       <p className="text-sm text-muted-foreground">These preferences are saved in this browser, not your account. They don’t grant notification permission or change Telegram. Quiet hours silence new browser alerts and speech from 10 PM to 7 AM Central Time.</p>
       <div className="grid gap-2 sm:grid-cols-2">
@@ -44,6 +44,11 @@ export function ExperiencePanel({ preferences, onChange, summary }: {
             {label}
           </label>
         ))}
+        <label className="flex min-h-11 flex-wrap items-center gap-3 text-sm">Appearance
+          <select className="rounded border border-border bg-background p-2" value={preferences.theme} onChange={e => onChange({ ...preferences, theme: e.target.value as DeskTheme })}>
+            <option value="system">Match device</option><option value="paper">Observatory Paper</option><option value="night">Night Desk</option>
+          </select>
+        </label>
         <label className="flex min-h-11 flex-wrap items-center gap-3 text-sm">Amount of detail
           <select className="rounded border border-border bg-background p-2" value={preferences.density} onChange={e => onChange({ ...preferences, density: e.target.value as Density })}>
             <option value="minimal">Minimal</option><option value="balanced">Balanced</option><option value="expert">Expert</option>

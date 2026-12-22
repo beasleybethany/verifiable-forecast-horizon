@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { classifyFeedHealth, isFreshCriticalFeed, isFreshExchangeEvent, hasAgreedPrices } from "./feed-health";
+import { classifyFeedHealth, isFreshCriticalFeed, isFreshExchangeEvent, hasAgreedPrices, recordedSpotFaults, recordedFeedFaultLabel } from "./feed-health";
 
 describe("feed health display classification", () => {
   it("labels a complete healthy feed set healthy", () => {
@@ -77,4 +77,16 @@ describe("exchange event age and consensus", () => {
     expect(hasAgreedPrices(0.149)).toBe(true);
     for (const spread of [null, NaN, Infinity, -0.1, 0.15, 1]) expect(hasAgreedPrices(spread)).toBe(false);
   });
+});
+
+it("diagnoses an old trade that arrived promptly and distinguishes supplementary data",()=>{
+  const faults=recordedSpotFaults([{source:"coinbase",price:1,eventAt:96_000,receivedAt:100_000,latencyMs:50},
+    {source:"kraken",price:1,eventAt:95_999,receivedAt:100_000,latencyMs:50}],100_000);
+  expect(faults).toEqual([{venue:"kraken",required:true,code:"FEED_STALE",ageMs:4001},{venue:"bitstamp",required:false,code:"FEED_RESPONSE_UNAVAILABLE"}]);
+  expect(recordedFeedFaultLabel(faults[0]!)).toContain("limit 4s");
+});
+it("does not infer historical causes without source evidence",()=>{
+  expect(recordedSpotFaults(null,100_000)).toEqual([]);
+  expect(recordedSpotFaults([{token:"private"}],100_000)).toEqual([]);
+  expect(recordedSpotFaults([{source:"kraken",price:1,eventAt:100_001,receivedAt:100_000,latencyMs:10}],100_000)).toContainEqual({venue:"kraken",required:true,code:"FEED_TIMESTAMP_INVALID"});
 });
