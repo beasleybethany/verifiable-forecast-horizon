@@ -71,3 +71,12 @@ it("keeps the canonical reason visible in preview and exits with one tap",()=>{
  expect(exit).toHaveBeenCalledOnce();
  expect(screen.queryByText(/simulate NO/)).not.toBeInTheDocument();
 });
+
+it("permits the Home route to place the exchange review after the chart without changing evidence",()=>{
+  const {rerender}=render(<CurrentDecision {...props} />);
+  expect(screen.getByText("Review this market on Kalshi")).toBeVisible();
+  rerender(<CurrentDecision {...props} showReview={false}/>);
+  expect(screen.queryByText("Review this market on Kalshi")).not.toBeInTheDocument();
+  expect(screen.getByText("$100.00")).toBeVisible();
+  expect(screen.getByText("Fresh")).toBeVisible();
+});
