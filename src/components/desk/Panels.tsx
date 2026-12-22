@@ -120,9 +120,12 @@ export function MarketSizingCard(props: {
 }) {
   const { market, f, manual, onManual, bankroll, onBankroll } = props;
   const bank = Number(bankroll);
+  const isManual = manual.trim() !== "";
+  const price = Number(manual) / 100;
+  const hypothetical = isManual && Number.isFinite(price) && price >= 0.01 && price <= 0.99 && f.yesCost === price && Number.isFinite(f.edgeYes) ? f.edgeYes : null;
   const cost = f.side === "YES" ? f.yesCost : f.side === "NO" ? f.noCost : null;
   // Quarter-Kelly, capped at 5% of bankroll — paper sizing only.
-  const kelly = f.signal.startsWith("ENTER") && f.netEdge != null && cost != null && cost < 1 ? Math.min(0.05, (0.25 * f.netEdge) / (1 - cost)) : 0;
+  const kelly = !isManual && f.signal.startsWith("ENTER") && f.netEdge != null && cost != null && cost < 1 ? Math.min(0.05, (0.25 * f.netEdge) / (1 - cost)) : 0;
   const contracts = cost && bank > 0 ? Math.floor((bank * kelly) / cost) : 0;
   return (
     <div className="desk-card">
@@ -147,7 +150,14 @@ export function MarketSizingCard(props: {
           className="desk-num mt-1 w-full rounded-md border border-input bg-background px-2 py-1.5 text-sm text-foreground focus-visible:outline-2 focus-visible:outline-ring"
         />
       </label>
-      <div className="mt-3 border-t border-border pt-2 text-[11px] text-muted-foreground">Estimated net edge after costs</div>
+      {isManual ? <div className="mt-3 border-t border-border pt-2">
+        <p className="text-[11px] text-muted-foreground">Hypothetical YES edge after costs · not a signal</p>
+        <p className="desk-num text-lg font-semibold">{hypothetical === null ? "—" : fmtPct(hypothetical * 100, 1, true)}</p>
+        <p className="text-xs text-muted-foreground">{hypothetical === null ? "Requires a valid manual price and current probability evidence. " : "Illustrative only using the displayed probability estimate; no practice entry is available while manual pricing is on. "}{!f.modelValidated && "Model not validated. " }Live entry checks remain separate.</p>
+        {hypothetical !== null && <p className="text-xs text-muted-foreground">Estimated fee {fmtCents(f.yesFee)} · buffer {fmtCents(f.extraCost)}</p>}
+        <button type="button" className="min-h-11 text-sm underline" onClick={() => onManual("")}>Return to current quote</button>
+      </div> : <>
+      <div className="mt-3 border-t border-border pt-2 text-[11px] text-muted-foreground">Estimated net edge after costs · current quote</div>
       <div className={cn("desk-num text-lg font-semibold", f.netEdge == null ? "" : f.netEdge >= 0.065 ? "text-up" : f.netEdge < 0 ? "text-dn" : "text-wa")}>
         {f.netEdge == null || !f.modelValidated || f.gate === "validation" ? "—" : `${fmtPct(f.netEdge * 100, 1, true)} ${f.side ?? ""}`}
       </div>
@@ -160,6 +170,7 @@ export function MarketSizingCard(props: {
         fee {fmtCents(f.side === "NO" ? f.noFee : f.yesFee)} · buffer {fmtCents(f.extraCost)}
         {contracts > 0 && ` · paper size ${contracts} @ ${fmtCents(cost)}`}
       </div>
+      </>}
     </div>
   );
 }
