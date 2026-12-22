@@ -676,6 +676,37 @@ export type Database = {
         }
         Relationships: []
       }
+      horizon_alert_events: {
+        Row: {
+          event_id: string
+          kind: string
+          status: string
+          error_code: string | null
+          created_at: string
+          updated_at: string
+          sent_at: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          event_id: string
+          kind: string
+          status: string
+          error_code?: string | null
+          created_at?: string
+          updated_at?: string
+          sent_at?: string | null
+        }
+        Update: {
+          event_id?: string
+          kind?: string
+          status?: string
+          error_code?: string | null
+          created_at?: string
+          updated_at?: string
+          sent_at?: string | null
+        }
+        Relationships: []
+      }
       telegram_alerts: {
         Row: {
           asset: string

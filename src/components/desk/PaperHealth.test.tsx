@@ -18,3 +18,11 @@ it("shows a successful latest receipt separately from an earlier known blockage"
   expect(screen.getByText("Kalshi rate limit or cooldown blocked this run.")).toBeVisible();
   expect(screen.getByText(/Recent failure:/)).toHaveTextContent(/12:42:00 PM CST/);
 });
+
+it("shows an honest candle integrity failure without exposing raw diagnostics",async()=>{
+  vi.mocked(getPaperHealth).mockResolvedValue([{stage:"spot_ingest",status:"failed",startedAt:"2026-12-21T18:42:32Z",finishedAt:"2026-12-21T18:42:33Z",recentFailure:{code:"spot-ingestion-integrity",finishedAt:"2026-12-21T18:42:33Z"}}]);
+  const client=new QueryClient({defaultOptions:{queries:{retry:false}}});
+  render(<QueryClientProvider client={client}><PaperHealth/></QueryClientProvider>);
+  expect(await screen.findByText("Last run failed")).toBeVisible();
+  expect(screen.getByText("Closed price history failed freshness or integrity checks.")).toBeVisible();
+});

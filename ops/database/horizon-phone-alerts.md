@@ -1,0 +1,24 @@
+# Horizon phone alerts: release and migration plan (not an applied migration)
+
+## Why
+The original Telegram sender only ran in the full worker; the unattended paper scope explicitly skipped it. The old ledger is constrained to simulated ENTER signals and cannot represent test or health events. The new additive table reserves each event before one outbound attempt; terminal rows cannot be reclaimed. Telegram has no application idempotency key for sendMessage. This intentionally favors no duplicate ping over guaranteed delivery: a crash after reservation or a lost API response may leave delivery unknown and is never automatically repeated.
+
+## Safe release (required before production)
+1. Confirm original alerts/trading safeguards and scheduler trial restoration; do not change cron, precision capture, secrets or paper gates. Keep `TELEGRAM_ALERTS_ENABLED` unset/off. Confirm schema backups and existing table count/grants; use a supported backup with documented restore to an isolated staging project. No real chat/token needed for staging. Inspect the actual deployment's auth/route tree and verify legitimate owner, non-owner, anonymous, missing bearer access. 
+2. Apply **only** `horizon-alert-events.sql` to the authorized isolated staging project once, test concurrent duplicate insertion, RLS denying anon/authenticated direct read and write, service-role no DELETE, allowed one terminal update, rejected second update, status response, credential absence, mock API responses (accepted, 429/rejected, timeout/unknown), quiet hours Central and explicit test override. Rehearse rollback: turn feature off and revert app to prior verified deployment while leaving append-only dedup records in place. Confirm ordinary checkpoint and settlement receipts still advance. Never copy live credentials or send a real test from a staging instance.
+3. Only after verified backup/staging/rollback and trial release sequence, apply reviewed additive migration with feature off, verify policy and public status; promote exact tested application deployment; observe two complete windows for baseline before enabling automatic delivery. Owner chooses production secret setup; do not use public preview envs, logs, source code or chat for secrets. If regression, turn feature off and roll back the app, retain audit records.
+4. After owner verifies the intended private Telegram chat and enters real values, test once from the owner-authenticated route. Telegram API acceptance is not proof of actual iPhone sound. User confirms with screen locked and browser closed, quiet hours settings and phone Focus/mute settings checked.
+
+## Production-only server environment
+- `TELEGRAM_BOT_TOKEN`: BotFather token for the intended bot (sensitive).
+- `TELEGRAM_CHAT_ID`: numeric positive personal chat ID for the owner; no groups.
+- `TELEGRAM_ALERTS_ENABLED=on`: explicit automatic worker alert opt-in; defaults off. Owner test works without automatic opt-in.
+- `TELEGRAM_QUIET_HOURS=off`: optional; default 10 PM–7 AM Central silent delivery.
+- `TELEGRAM_CRITICAL_DURING_QUIET_HOURS=on`: optional; only health alerts may request sound during quiet hours. Owner manual tests request sound even during quiet hours. 
+- Existing `FORECAST_OWNER_USER_ID`: unchanged configured auth boundary.
+- Prior legacy `TELEGRAM_BOT_TOKEN_ROTATED`/`TELEGRAM_TARGET_CHAT_ID` are not silently used for new destinations; new sender requires the canonical names. Historical legacy ledger remains unchanged. Do not rotate/delete old secrets without owner authorization.
+
+No rate-limit or provider queries are added by alerts. Ordinary paper mode only invokes the new health/read-only saved paper signal sender after normal work, only with enough time before the next minute. No new alert dispatch in precision mode. A user's local browser settings do not configure the always-on server. Delayed settlement alerts describe receipt delay, not proof of upstream delay. Checkpoint alert requires two consecutive all-five recorded misses and only a recent incident start. Missing rows and model abstentions are not recorded misses. Kalshi alert requires a confirmed current 429 deadline with >60s remaining in the same server isolate; persistence across serverless isolates cannot be inferred. One cooldown event per quarter-hour.
+
+## Secondary Web Push
+The existing PWA manifest and local chime are a separate browser-only path, not proof of background Web Push. Before enabling server Web Push, add an owner-authenticated opt-in/revocation and encrypted payload subscription registry with endpoint allowlist/SSRF protections, separate VAPID keys and private staging test. Needed server values would be `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` (keep private key server-only); do not create fake values or copy any credentials into preview. Verify actual iOS Home Screen delivery and user device settings. 
