@@ -13,6 +13,8 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as MethodologyRouteImport } from './routes/methodology'
 import { Route as ApiWorkerRouteImport } from './routes/api.worker'
 import { Route as DeskSectionRouteImport } from './routes/desk.$section'
+import { Route as ApiAlertsStatusRouteImport } from './routes/api.alerts.status'
+import { Route as ApiAlertsTestRouteImport } from './routes/api.alerts.test_'
 import { Route as ApiPublicWorkerRouteImport } from './routes/api.public.worker'
 
 const IndexRoute = IndexRouteImport.update({
@@ -35,6 +37,16 @@ const DeskSectionRoute = DeskSectionRouteImport.update({
   path: '/desk/$section',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiAlertsStatusRoute = ApiAlertsStatusRouteImport.update({
+  id: '/api/alerts/status',
+  path: '/api/alerts/status',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAlertsTestRoute = ApiAlertsTestRouteImport.update({
+  id: '/api/alerts/test_',
+  path: '/api/alerts/test',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiPublicWorkerRoute = ApiPublicWorkerRouteImport.update({
   id: '/api/public/worker',
   path: '/api/public/worker',
@@ -46,6 +58,8 @@ export interface FileRoutesByFullPath {
   '/methodology': typeof MethodologyRoute
   '/api/worker': typeof ApiWorkerRoute
   '/desk/$section': typeof DeskSectionRoute
+  '/api/alerts/status': typeof ApiAlertsStatusRoute
+  '/api/alerts/test': typeof ApiAlertsTestRoute
   '/api/public/worker': typeof ApiPublicWorkerRoute
 }
 export interface FileRoutesByTo {
@@ -53,6 +67,8 @@ export interface FileRoutesByTo {
   '/methodology': typeof MethodologyRoute
   '/api/worker': typeof ApiWorkerRoute
   '/desk/$section': typeof DeskSectionRoute
+  '/api/alerts/status': typeof ApiAlertsStatusRoute
+  '/api/alerts/test': typeof ApiAlertsTestRoute
   '/api/public/worker': typeof ApiPublicWorkerRoute
 }
 export interface FileRoutesById {
@@ -61,6 +77,8 @@ export interface FileRoutesById {
   '/methodology': typeof MethodologyRoute
   '/api/worker': typeof ApiWorkerRoute
   '/desk/$section': typeof DeskSectionRoute
+  '/api/alerts/status': typeof ApiAlertsStatusRoute
+  '/api/alerts/test_': typeof ApiAlertsTestRoute
   '/api/public/worker': typeof ApiPublicWorkerRoute
 }
 export interface FileRouteTypes {
@@ -70,6 +88,8 @@ export interface FileRouteTypes {
     | '/methodology'
     | '/api/worker'
     | '/desk/$section'
+    | '/api/alerts/status'
+    | '/api/alerts/test'
     | '/api/public/worker'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -77,6 +97,8 @@ export interface FileRouteTypes {
     | '/methodology'
     | '/api/worker'
     | '/desk/$section'
+    | '/api/alerts/status'
+    | '/api/alerts/test'
     | '/api/public/worker'
   id:
     | '__root__'
@@ -84,6 +106,8 @@ export interface FileRouteTypes {
     | '/methodology'
     | '/api/worker'
     | '/desk/$section'
+    | '/api/alerts/status'
+    | '/api/alerts/test_'
     | '/api/public/worker'
   fileRoutesById: FileRoutesById
 }
@@ -92,6 +116,8 @@ export interface RootRouteChildren {
   MethodologyRoute: typeof MethodologyRoute
   ApiWorkerRoute: typeof ApiWorkerRoute
   DeskSectionRoute: typeof DeskSectionRoute
+  ApiAlertsStatusRoute: typeof ApiAlertsStatusRoute
+  ApiAlertsTestRoute: typeof ApiAlertsTestRoute
   ApiPublicWorkerRoute: typeof ApiPublicWorkerRoute
 }
 
@@ -125,6 +151,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DeskSectionRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/alerts/status': {
+      id: '/api/alerts/status'
+      path: '/api/alerts/status'
+      fullPath: '/api/alerts/status'
+      preLoaderRoute: typeof ApiAlertsStatusRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/alerts/test_': {
+      id: '/api/alerts/test_'
+      path: '/api/alerts/test'
+      fullPath: '/api/alerts/test'
+      preLoaderRoute: typeof ApiAlertsTestRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/worker': {
       id: '/api/public/worker'
       path: '/api/public/worker'
@@ -140,6 +180,8 @@ const rootRouteChildren: RootRouteChildren = {
   MethodologyRoute: MethodologyRoute,
   ApiWorkerRoute: ApiWorkerRoute,
   DeskSectionRoute: DeskSectionRoute,
+  ApiAlertsStatusRoute: ApiAlertsStatusRoute,
+  ApiAlertsTestRoute: ApiAlertsTestRoute,
   ApiPublicWorkerRoute: ApiPublicWorkerRoute,
 }
 export const routeTree = rootRouteImport
