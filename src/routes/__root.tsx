@@ -10,6 +10,8 @@ import {
 } from "@tanstack/react-router";
 import { useEffect, type ReactNode } from "react";
 
+import { PublicSpeedInsights } from "@/components/PublicSpeedInsights";
+
 import appCss from "../styles.css?url";
 import { publicBuildRevision } from "../lib/build-revision";
 import { reportLovableError } from "../lib/lovable-error-reporting";
@@ -164,6 +166,7 @@ function RootComponent() {
     <QueryClientProvider client={queryClient}>
       {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
       <Outlet />
+      <PublicSpeedInsights />
     </QueryClientProvider>
   );
 }
