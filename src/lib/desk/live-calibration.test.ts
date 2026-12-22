@@ -57,3 +57,32 @@ it("weights calibration bins by number of official results",()=>{
   expect(x.ece).toBeCloseTo((.3*2+.1)/3);
   expect(liveCalibration([],"BTC").ece).toBeNull();
 });
+
+  describe("boundary calibration fixtures on distinct settled windows", () => {
+    const window = (i: number, probability: number, outcome: "YES" | "NO"): CalibrationRecord => {
+      const t = start + i * 900_000;
+      return {...row, ticker: `FIXTURE-${i}`, probability, official_result: outcome,
+        window_start: iso(t), window_end: iso(t+900_000), scheduled_at: iso(t+720_000),
+        captured_at: iso(t+720_100), settled_at: iso(t+900_100), yes_ask:.51, no_ask:.51};
+    };
+    it("withholds empty samples", () => {
+      const s = liveCalibration([], "BTC");
+      expect(s).toMatchObject({n:0,brier:null,ece:null,accuracy:null,bins:[],paired:{n:0,forecastBrier:null,marketBrier:null}});
+      expect(matchedBrierSkill(s.paired.n,s.paired.forecastBrier,s.paired.marketBrier)).toBeNull();
+    });
+    it("scores p=0 and p=1 with all YES outcomes using hand-calculated values", () => {
+      const s=liveCalibration(Array.from({length:30},(_,i)=>window(i,i<15?0:1,"YES")),"BTC");
+      expect(s.n).toBe(30);
+      expect(s.brier).toBeCloseTo(.5); // 15 errors of 1 squared, 15 of 0
+      expect(s.ece).toBeCloseTo(.5); // bins both contain 15, distances 1 and 0
+      expect(s.bins).toEqual([{label:"0–10%",n:15,predicted:0,actual:1},{label:"90–100%",n:15,predicted:1,actual:1}]);
+      expect(s.paired.forecastBrier).toBeCloseTo(.5);
+      expect(s.paired.marketBrier).toBeCloseTo(.25);
+      expect(matchedBrierSkill(s.paired.n,s.paired.forecastBrier,s.paired.marketBrier)).toBeCloseTo(-1);
+    });
+    it("scores perfect p=0 forecasts when all outcomes are NO", () => {
+      const s=liveCalibration(Array.from({length:30},(_,i)=>window(i,0,"NO")),"BTC");
+      expect(s.brier).toBe(0); expect(s.ece).toBe(0); expect(s.accuracy).toBe(1);
+      expect(matchedBrierSkill(s.paired.n,s.paired.forecastBrier,s.paired.marketBrier)).toBe(1);
+    });
+  });
