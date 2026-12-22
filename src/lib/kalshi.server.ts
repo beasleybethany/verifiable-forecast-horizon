@@ -116,7 +116,8 @@ function failureCategory(error: unknown): string {
   return name === "TimeoutError" ? "timeout" : name === "AbortError" ? "aborted" : name === "TypeError" ? "transport" : "unknown";
 }
 
-function assertPublicAvailable() {
+/** Also used by the process-local market quote cache before returning any saved response. */
+export function assertPublicAvailable() {
   if (publicBackoff && Date.now() < publicBackoff.until) {
     throw new KalshiError(publicBackoff.message, publicBackoff.status);
   }

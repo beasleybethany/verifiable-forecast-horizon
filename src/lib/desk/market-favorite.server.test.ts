@@ -1,7 +1,7 @@
 import {afterEach, describe,expect,it,vi} from "vitest";
 import type {Admin} from "./server/admin";
 const {get,read} = vi.hoisted(()=>({get:vi.fn(),read:vi.fn()}));
-vi.mock("../kalshi.server",()=>({kalshiGet:get,sha256Hex:vi.fn(async (s:string)=>s)}));
+vi.mock("../kalshi.server",()=>({kalshiGet:get,assertPublicAvailable:vi.fn(),sha256Hex:vi.fn(async (s:string)=>s)}));
 vi.mock("./markets.server",()=>({readMarkets:read}));
 import {captureMarketFavorites,settleMarketFavorites} from "./market-favorite.server";
 const open = Date.parse("2026-12-21T15:45:00Z"), at=open+693_000, end=open+900_000;

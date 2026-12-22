@@ -59,6 +59,31 @@ describe("public Kalshi transport", () => {
     await expect(kalshiGet("/markets")).resolves.toMatchObject({signed:false});
     expect(mock).toHaveBeenCalledTimes(2);
   });
+  it.each([429, -1])("blocks completed market cache hits during real public backoff (%s)", async status => {
+    vi.useFakeTimers();
+    const now = 1_800_000_000_000;
+    vi.setSystemTime(now);
+    const listing = () => new Response(JSON.stringify({ markets: [{
+      ticker: "TEST", status: "open", open_time: new Date(now - 600_000).toISOString(),
+      close_time: new Date(now + 300_000).toISOString(),
+    }] }), { status: 200 });
+    const mock = vi.fn().mockResolvedValueOnce(listing());
+    if (status === 429) mock.mockResolvedValueOnce(new Response("", { status: 429 }));
+    else mock.mockRejectedValueOnce(new TypeError("network")).mockRejectedValueOnce(new TypeError("network"));
+    vi.stubGlobal("fetch", mock);
+    const { readMarkets } = await import("./desk/markets.server");
+    const path = "/markets?tickers=TEST";
+    expect(await readMarkets(path)).toMatchObject({ fetchedAt: now });
+    vi.advanceTimersByTime(200);
+    await expect(readMarkets("/markets?tickers=OTHER")).rejects.toMatchObject({status});
+    await expect(readMarkets(path)).rejects.toMatchObject({status});
+    expect(mock).toHaveBeenCalledTimes(status === 429 ? 2 : 3);
+    vi.advanceTimersByTime(status === 429 ? 30_001 : 15_001);
+    mock.mockResolvedValueOnce(listing());
+    expect(await readMarkets(path)).toMatchObject({ fetchedAt: Date.now() });
+    expect(mock).toHaveBeenCalledTimes(status === 429 ? 3 : 4);
+  });
+
   it("does not leave later requests hanging if the original probe invocation is interrupted", async()=>{
     vi.useFakeTimers();
     vi.setSystemTime(1_800_000_000_000);
