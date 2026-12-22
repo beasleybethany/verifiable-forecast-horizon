@@ -57,11 +57,13 @@ try {
         return { viewport:document.documentElement.clientWidth, contentWidth:document.documentElement.scrollWidth,
           language:document.documentElement.lang,
           visibleButtons:[...document.querySelectorAll("button")].filter(visible).length,
+          visibleAssetChooser:[...document.querySelectorAll("select")].some(visible),
+          visibleForecastDetails:[...document.querySelectorAll('section[aria-label="Current forecast"] summary')].some(visible),
           missingImageAlt:[...document.querySelectorAll("img")].filter(e=>visible(e)&&!e.hasAttribute("alt")).length,
           mainCount:document.querySelectorAll("main").length,tableCount:document.querySelectorAll("table").length };
       })()`);
       const ax=await call("Accessibility.getFullAXTree");
-      const controls=ax.nodes.filter(n=>!n.ignored&&["button","link"].includes(n.role?.value));
+      const controls=ax.nodes.filter(n=>!n.ignored&&["button","link","combobox","DisclosureTriangle"].includes(n.role?.value));
       const unnamed=controls.filter(n=>!String(n.name?.value??"").trim());
       const unnamedDiagnostics=[];
       for(const n of unnamed) {
@@ -75,7 +77,7 @@ try {
       const unnamedButtons=unnamed.filter(n=>n.role?.value==="button").length;
       const unnamedLinks=unnamed.filter(n=>n.role?.value==="link").length;
       console.log(JSON.stringify({width,height,mobile,expanded,...result,axControls:controls.length,unnamedButtons,unnamedLinks,unnamedDiagnostics,uncaughtExceptions:exceptions.length}));
-      if(!result.language||result.mainCount!==1||!result.visibleButtons||!controls.length||result.contentWidth>result.viewport+2||unnamedButtons||unnamedLinks||result.missingImageAlt||exceptions.length)throw Error("Browser smoke or basic accessibility checks failed");
+      if(!result.language||result.mainCount!==1||!result.visibleAssetChooser||!result.visibleForecastDetails||!controls.length||result.contentWidth>result.viewport+2||unnamed.length||result.missingImageAlt||exceptions.length)throw Error("Browser smoke or basic accessibility checks failed");
     }
   }
   console.log("PASS: Desktop and emulated mobile render, no document overflow, basic accessible names and image alt checks, no uncaught JS exceptions. Not WCAG certification or exact SHA attestation.");
