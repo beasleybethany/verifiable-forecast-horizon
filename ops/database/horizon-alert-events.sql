@@ -3,7 +3,7 @@
 BEGIN;
 CREATE TABLE public.horizon_alert_events (
   event_id text PRIMARY KEY CHECK (length(event_id) BETWEEN 6 AND 190),
-  kind text NOT NULL CHECK (kind IN ('test','signal','health')),
+  kind text NOT NULL CHECK (kind IN ('test','signal','health','command')),
   status text NOT NULL CHECK (status IN ('reserved','sent','failed','unknown')),
   error_code text CHECK (error_code IN ('provider_rejected','delivery_unknown','ledger_unavailable')),
   created_at timestamptz NOT NULL DEFAULT now(),

@@ -41,7 +41,7 @@ export async function dispatchTelegram(event: AlertEvent, ledger: AlertLedger, o
   if (!validEvent(event)) return "delivery_unknown";
   const config=telegramConfiguration(options.env);
   if (!config.credentials) return "not_configured";
-  if (event.kind!=="test"&&!config.automatic) return "disabled";
+  if (event.kind!=="test"&&event.kind!=="command"&&!config.automatic) return "disabled";
   const claim=await ledger.reserve(event);
   if(claim==="duplicate")return "duplicate";
   if(claim!=="reserved")return "ledger_unavailable";
