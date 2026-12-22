@@ -45,18 +45,18 @@ describe("mobile research navigation", () => {
     expect(details.open).toBe(true);
 
     const mobileNav = screen.getByRole("navigation", { name: "Mobile research navigation" });
-    const forecast = within(mobileNav).getByRole("link", { name: "Forecast" });
+    const forecast = within(mobileNav).getByRole("link", { name: "Home" });
     expect(forecast.getAttribute("href")).toBe("/");
     expect(forecast.getAttribute("aria-current")).toBe("page");
-    expect(within(mobileNav).getByRole("link", { name: "Manual Practice" }).getAttribute("href")).toBe("/desk/paper-trading-ev");
-    expect(within(mobileNav).getByRole("link", { name: "Results" }).getAttribute("href")).toBe("/desk/track-record");
-    expect(within(mobileNav).getByRole("link", { name: "Forecast details" }).getAttribute("href")).toBe("/desk/prediction-engine");
+    expect(within(mobileNav).getByRole("link", { name: "Practice Mode" }).getAttribute("href")).toBe("/desk/paper-trading-ev");
+    expect(within(mobileNav).getByRole("link", { name: "Past Results" }).getAttribute("href")).toBe("/desk/track-record");
+    expect(within(mobileNav).getByRole("link", { name: "How This Guess Works" }).getAttribute("href")).toBe("/desk/prediction-engine");
     const summary = details.querySelector("summary")!;
     fireEvent.keyDown(summary, { key: "Escape" });
     expect(details.open).toBe(false);
     expect(document.activeElement).toBe(summary);
     act(() => { details.open = true; });
-    fireEvent.click(within(mobileNav).getByRole("link", { name: /^Minute Intelligence$/ }));
+    fireEvent.click(within(mobileNav).getByRole("link", { name: /^Minute-by-Minute Check-Ins$/ }));
 
     await screen.findByText("Minute destination");
     expect(details.open).toBe(false);

@@ -15,7 +15,7 @@ it("shows a successful latest receipt separately from an earlier known blockage"
   const client=new QueryClient({defaultOptions:{queries:{retry:false}}});
   render(<QueryClientProvider client={client}><PaperHealth/></QueryClientProvider>);
   expect(await screen.findByText("Recent run completed")).toBeVisible();
-  expect(screen.getByText("Kalshi rate limit or cooldown blocked this run.")).toBeVisible();
+  expect(screen.getByText("Kalshi is limiting requests or a cooldown blocked this check.")).toBeVisible();
   expect(screen.getByText(/Recent failure:/)).toHaveTextContent(/12:42:00 PM CST/);
 });
 
@@ -24,5 +24,5 @@ it("shows an honest candle integrity failure without exposing raw diagnostics",a
   const client=new QueryClient({defaultOptions:{queries:{retry:false}}});
   render(<QueryClientProvider client={client}><PaperHealth/></QueryClientProvider>);
   expect(await screen.findByText("Last run failed")).toBeVisible();
-  expect(screen.getByText("Closed price history failed freshness or integrity checks.")).toBeVisible();
+  expect(screen.getByText("Saved price history failed freshness or integrity checks.")).toBeVisible();
 });

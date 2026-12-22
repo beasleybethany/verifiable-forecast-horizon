@@ -25,7 +25,7 @@ it("unifies an eligible call, Central close, probability, estimated cost and res
 });
 it.each(["Stale","Cooling down"] as const)("keeps old quote timestamps but suppresses the target, call and estimate during %s",status=>{
   render(<CurrentDecision {...props} quoteStatus={status} live={false}/>);
-  expect(screen.getByRole("heading",{name:"No signal"})).toBeVisible();
+  expect(screen.getByRole("heading",{name:"Wait — no signal"})).toBeVisible();
   expect(screen.getByText(props.blocker)).toBeVisible();
   expect(screen.getByText("No estimate doesn’t mean 50/50.")).toBeVisible();
   expect(screen.queryByText("$100.00")).not.toBeInTheDocument();
@@ -34,10 +34,10 @@ it.each(["Stale","Cooling down"] as const)("keeps old quote timestamps but suppr
 });
 it("shows no recommendation if the cost gate or model validation fails",()=>{
   const {rerender}=render(<CurrentDecision {...props} forecast={{...props.forecast,noFee:.7}}/>);
-  expect(screen.getByRole("heading",{name:"No signal"})).toBeVisible();
+  expect(screen.getByRole("heading",{name:"Wait — no signal"})).toBeVisible();
   expect(screen.getByText(/would exceed/)).toBeVisible();
   rerender(<CurrentDecision {...props} forecast={{...props.forecast,gate:"validation",modelValidated:false}}/>);
-  expect(screen.getByText("Unvalidated estimate, not a signal.")).toBeVisible();
+  expect(screen.getByText("Early estimate; not validated and not a signal.")).toBeVisible();
   expect(screen.queryByText(/estimated total/)).not.toBeInTheDocument();
 });
 it("does not label a commodity or preview estimate as an eligible signal",()=>{
@@ -45,7 +45,7 @@ it("does not label a commodity or preview estimate as an eligible signal",()=>{
   expect(screen.getByRole("heading",{name:"Market data only"})).toBeVisible();
   expect(screen.queryByText("YES 31.0%")).not.toBeInTheDocument();
   rerender(<CurrentDecision {...props} preview/>);
-  expect(screen.getByRole("heading",{name:"No signal"})).toBeVisible();
+  expect(screen.getByRole("heading",{name:"Wait — no signal"})).toBeVisible();
   expect(screen.queryByText("YES 31.0%")).not.toBeInTheDocument();
 });
 
@@ -56,7 +56,7 @@ it("expires the displayed contract, quote badge and signal together on the next 
   expect(screen.getByText("YES 31.0%")).toBeVisible();
   rerender(<CurrentDecision {...props} now={now + 4500} quoteStatus="Stale" live={false} />);
   expect(screen.getByText(/^Stale/)).toBeVisible();
-  expect(screen.getByRole("heading", {name:"No signal"})).toBeVisible();
+  expect(screen.getByRole("heading", {name:"Wait — no signal"})).toBeVisible();
   expect(screen.queryByText("$100.00")).not.toBeInTheDocument();
   expect(screen.queryByText("YES 31.0%")).not.toBeInTheDocument();
   expect(screen.queryByText(/estimated total/)).not.toBeInTheDocument();
@@ -66,7 +66,7 @@ it("keeps the canonical reason visible in preview and exits with one tap",()=>{
  const exit=vi.fn();
  render(<CurrentDecision {...props} preview live={false} sharedReason="The last market update is out of date." onReturnLive={exit}/>);
  expect(screen.getByText("The last market update is out of date.")).toBeVisible();
- expect(screen.getByRole("heading",{name:"No signal"})).toBeVisible();
+ expect(screen.getByRole("heading",{name:"Wait — no signal"})).toBeVisible();
  fireEvent.click(screen.getByRole("button",{name:"Return to live inputs"}));
  expect(exit).toHaveBeenCalledOnce();
  expect(screen.queryByText(/simulate NO/)).not.toBeInTheDocument();

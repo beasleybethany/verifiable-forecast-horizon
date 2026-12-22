@@ -10,9 +10,9 @@ export type QuoteStatus = "Connecting" | "Unavailable" | "Cooling down" | "Stale
 export function quoteLabel(status: QuoteStatus, hasPrice: boolean) {
   return status === "Fresh" && !hasPrice ? "No price offered" : status;
 }
-export function DataTimes({ asset, now, quote, quoteAt, spot, spotAt, marketOnly = false }: {
+export function DataTimes({ asset, now, quote, quoteAt, spot, spotAt, marketOnly = false, beginner = false }: {
   asset: AssetId; now: number; quote: string; quoteAt?: number | null | undefined;
-  spot?: SpotView | undefined; spotAt?: number | null | undefined; marketOnly?: boolean;
+  spot?: SpotView | undefined; spotAt?: number | null | undefined; marketOnly?: boolean; beginner?: boolean;
 }) {
   const query = useQuery({
     enabled: !marketOnly, queryKey: ["historical-candle-coverage"], queryFn: () => getPublicHistoricalCoverage(),
@@ -27,8 +27,8 @@ export function DataTimes({ asset, now, quote, quoteAt, spot, spotAt, marketOnly
   const seen = (ms?: number | null) => ms != null && ms > 0 && Number.isFinite(new Date(ms).getTime())
     ? <time className="whitespace-nowrap" dateTime={new Date(ms).toISOString()} title={fmtCentralTimestamp(ms)} aria-label={fmtCentralTimestamp(ms)}>{clock.format(ms)}</time> : "No verified timestamp";
   return <dl className="forecast-summary-health" aria-label={`${asset} data sources`}>
-    <div><dt>Kalshi contract quote</dt><dd>{quote}<br/><span className="text-xs text-muted-foreground">Last snapshot: {seen(quoteAt)}</span></dd></div>
-    <div><dt>Live exchange prices</dt><dd>{marketOnly ? "Not supported" : liveFeedSummary(spot)}<br/><span className="text-xs text-muted-foreground">Last received: {seen(spotAt)}</span></dd></div>
-    <div><dt>Stored training prices</dt><dd>{historyStatus}<br/><span className="text-xs text-muted-foreground">Latest 1-minute candle: {seen(latest)}</span></dd></div>
+    <div><dt>{beginner ? "Kalshi prices" : "Kalshi contract quote"}</dt><dd>{quote}<br/><span className="text-xs text-muted-foreground">Last snapshot: {seen(quoteAt)}</span></dd></div>
+    <div><dt>{beginner ? "Live asset prices" : "Live exchange prices"}</dt><dd>{marketOnly ? "Not supported" : liveFeedSummary(spot)}<br/><span className="text-xs text-muted-foreground">Last received: {seen(spotAt)}</span></dd></div>
+    <div><dt>{beginner ? "Saved price history" : "Stored training prices"}</dt><dd>{historyStatus}<br/><span className="text-xs text-muted-foreground">Latest 1-minute candle: {seen(latest)}</span></dd></div>
   </dl>;
 }

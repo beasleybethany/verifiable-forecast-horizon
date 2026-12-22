@@ -108,6 +108,7 @@ export function DeskHeader(props: {
             type="button"
             onClick={() => onAsset(a.id)}
             aria-current={a.id === asset ? "true" : undefined}
+            aria-pressed={a.id === asset}
             className={cn(
               "desk-num shrink-0 rounded-xl border px-4 py-2.5 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-ring",
               a.id === asset ? "border-muted-foreground bg-secondary text-foreground" : "border-border text-muted-foreground hover:text-foreground",

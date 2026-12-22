@@ -5,9 +5,9 @@ import { Orbit, LayoutDashboard, ChartCandlestick, BrainCircuit, Timer, ChartNoA
 
 const icons = [LayoutDashboard, ChartCandlestick, BrainCircuit, Timer, ChartNoAxesCombined, FlaskConical, Calculator, Archive, Activity, MessageSquare, Bell, BookOpen, Settings, Shield];
 const primary = [
-  { id: "home", label: "Forecast" },
-  { id: "track-record", label: "Results" },
-  { id: "markets", label: "Markets" },
+  { id: "home", label: "Home" },
+  { id: "track-record", label: "Past Results" },
+  { id: "markets", label: "Live Markets" },
 ] as const;
 const researchGroups = [
   { label: "Markets & evidence", ids: ["prediction-engine", "minute-intelligence", "evidence-archive", "methodology"] },
@@ -46,7 +46,7 @@ export function DeskNavigation({ active }: { active: Workspace }) {
         <div className="workspace-more-menu">
           {researchGroups.map(group => <div key={group.label} className="workspace-more-group">
             <p>{group.label}</p>
-            {group.ids.map(id => itemLink(workspace(id), id === "prediction-engine" ? "Forecast details" : id === "paper-trading-ev" ? "Manual Practice" : undefined))}
+            {group.ids.map(id => itemLink(workspace(id), undefined))}
           </div>)}
         </div>
       </details>

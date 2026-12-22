@@ -262,7 +262,7 @@ it("labels a missed paper check separately even when Kalshi settled NO", () => {
     asset: null, onClear: () => {}, clearedAt: null,
   }));
   expect(html).toContain("Missed check");
-  expect(html).toContain("Kalshi outcome");
+  expect(html).toContain("Actual Winner");
   expect(html).toContain("Latest recorded check:");
   expect(html).not.toContain("Simulated trade waiting for score");
 });
@@ -272,9 +272,9 @@ it("puts coverage next to scored counts without a perfect-accuracy headline", ()
     rows: [row(), row({ minute: 6, missed: true }), row({ minute: 9, direction: null })],
     asset: null, onClear: () => {}, clearedAt: null,
   }));
-  expect(html).toContain("correct out of");
+  expect(html).toContain("right out of");
   expect(html).toContain("marked missed");
-  expect(html).toContain("other unscored");
+  expect(html).toContain("not scored for other reasons");
   expect(html).not.toContain("100.0%");
   expect(html).toContain("doesn’t establish reliability");
 });
@@ -344,7 +344,7 @@ it("groups public skip reasons for unique automatic checks without counting miss
     {reason:validation,count:2},{reason:missing,count:1},{reason:"No specific reason recorded.",count:1},
   ]});
   const html = renderToStaticMarkup(createElement(TrackRecord,{rows,asset:null,onClear:()=>{},clearedAt:null}));
-  expect(html).toContain("Why Horizon skipped entries");
+  expect(html).toContain("Why the app skipped practice trades");
   expect(html).not.toContain("provider diagnostic that must not be displayed");
 });
 

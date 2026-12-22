@@ -123,6 +123,9 @@ describe("dashboard button accessible names", () => {
   it("opens Live Markets directly and reports a connecting feed", async () => {
     await dashboard("markets");
     expect(screen.getByRole("heading", { name: "Live Markets" })).toBeInTheDocument();
+    expect(screen.getByText("See current prices, active rounds, quick trend clues")).toBeVisible();
+    expect(screen.getByText("Live Price", { exact: true })).toBeVisible();
+    expect(screen.getByText("Distance to Goal")).toBeVisible();
     expect(screen.getByRole("status", { name: "Market feed status" })).toHaveTextContent("Connecting to the market feed");
   });
   it("keeps Live Markets available when browser storage is blocked", async () => {
@@ -136,9 +139,9 @@ describe("dashboard button accessible names", () => {
   it.each(["success", "pending", "error"] as const)("names every visible track record button with history %s", async status => {
     mocks.status = status;
     await dashboard("track-record");
-    expect(screen.getByRole("heading", { name: "Results", level: 1 })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Past Results", level: 1 })).toBeInTheDocument();
     expect(screen.getByRole("combobox",{name:"Filter paper results by asset"})).toHaveAccessibleName();
-    if (status === "pending") expect(screen.queryByRole("button",{name:"Export CSV"})).not.toBeInTheDocument();
+    if (status === "pending") expect(screen.queryByRole("button",{name:"Download Spreadsheet (CSV)"})).not.toBeInTheDocument();
     else checkAllButtons();
   });
   it("names dashboard and expanded system diagnostics buttons", async () => {
@@ -146,7 +149,7 @@ describe("dashboard button accessible names", () => {
     expect(screen.getByRole("combobox")).toHaveAccessibleName("Choose market asset");
     expect(screen.getByRole("region",{name:"Current forecast"})).toBeInTheDocument();
     expect(screen.getByRole("region",{name:"Paper results overview"})).toBeInTheDocument();
-    expect(screen.getAllByRole("heading",{name:"No signal"})).toHaveLength(1);
+    expect(screen.getAllByRole("heading",{name:"Wait — no signal"})).toHaveLength(1);
     cleanup();
     await dashboard("system-health");
     checkAllButtons();
@@ -156,11 +159,11 @@ describe("dashboard button accessible names", () => {
   it("navigates from Command Center to the dedicated Track Record workspace", async () => {
     await dashboard();
     const navigation = screen.getByRole("navigation", { name: "Research workspaces" });
-    const trackRecord = within(navigation).getByRole("link", { name: "Results" });
+    const trackRecord = within(navigation).getByRole("link", { name: "Past Results" });
     expect(trackRecord).toHaveAttribute("href", "/desk/track-record");
     fireEvent.click(trackRecord);
-    await screen.findByRole("heading", { name: "Results", level: 1 });
-    expect(within(navigation).getByRole("link", { name: "Results" })).toHaveAttribute("aria-current", "page");
+    await screen.findByRole("heading", { name: "Past Results", level: 1 });
+    expect(within(navigation).getByRole("link", { name: "Past Results" })).toHaveAttribute("aria-current", "page");
   });
   it("uses one Results filter across the model and the benchmark, including benchmark-only assets", async () => {
     const {router}=await dashboard("track-record");
@@ -174,7 +177,7 @@ describe("dashboard button accessible names", () => {
     expect(screen.getByText("GOLD_TEST")).toBeInTheDocument();
     expect(screen.getByText("Why checks were skipped")).toBeVisible();
     fireEvent.change(filter,{target:{value:"BTC"}});
-    expect(await screen.findByRole("heading",{name:"Horizon’s forecast record"})).toBeVisible();
+    expect(await screen.findByRole("heading",{name:"App’s Guess Record"})).toBeVisible();
     expect(router.state.location.searchStr).toBe("?asset=BTC");
     expect(screen.queryByText("GOLD_TEST")).not.toBeInTheDocument();
     expect(screen.getByText("BTC_TEST")).toBeInTheDocument();

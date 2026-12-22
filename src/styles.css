@@ -665,3 +665,21 @@
 .benchmark-matrix td[data-coverage="incomplete"] { background: var(--dn-soft); color: var(--dn); }
 .benchmark-matrix td[data-coverage="skipped"] { border-style: dotted; }
 .benchmark-matrix td[data-coverage="absent"] { color: var(--muted-foreground); font-weight: 400; }
+
+/* Beginner quote strip: price review, never an entry/order control. */
+.quick-quote-strip { display:grid; gap:.35rem; min-width:0; }
+.quick-quote-caption { font-size:.72rem; line-height:1.25; color:var(--muted-foreground); margin:0; }
+.quick-quote-button { display:grid; gap:.1rem; place-items:center; min-height:56px; padding:.35rem .25rem; border:1px solid var(--border); border-radius:.65rem; background:var(--secondary); font-size:.69rem; color:var(--foreground); }
+.quick-quote-button[data-direction="up"] { border-color:color-mix(in srgb,var(--up) 50%,var(--border)); background:var(--up-soft); color:var(--up); }
+.quick-quote-button[data-direction="down"] { border-color:color-mix(in srgb,var(--dn) 50%,var(--border)); background:var(--dn-soft); color:var(--dn); }
+.quick-quote-button strong { font-size:1.05rem; line-height:1.15; font-variant-numeric:tabular-nums; color:var(--foreground); }
+.quick-quote-button:disabled { opacity:.62; cursor:not-allowed; }
+.quick-quote-button:focus-visible { outline:2px solid var(--ring); outline-offset:2px; }
+.quick-quote-small { font-size:.63rem; color:var(--muted-foreground); }
+.decision-wait-note { font-size:.72rem; color:var(--muted-foreground); }
+@media (max-width:500px) {
+ .horizon-workspace .decision-workspace .decision-home-card { padding:.6rem;gap:.38rem; }
+ .horizon-workspace .decision-workspace .instrument-price-chart { padding:.65rem; }
+ .quick-quote-button { min-height:48px;padding:.25rem; }
+ .quick-quote-caption { font-size:.68rem; }
+}
