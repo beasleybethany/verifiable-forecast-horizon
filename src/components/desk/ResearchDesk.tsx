@@ -7,7 +7,7 @@ import { backendSnapshotLabel } from "@/lib/desk/connection-copy";
 import { DeskNavigation } from "@/components/desk/DeskNavigation";
 import { WORKSPACES, type Workspace } from "@/lib/desk/workspaces";
 import { useQueries, useQuery } from "@tanstack/react-query";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ASSETS, getAsset, type AssetId } from "@/lib/desk/assets";
 import { DEFAULT_CONFIG, NO_GUARDS, forecast, hasFreshMarketQuote, type ForecastResult, type LiveInput } from "@/lib/desk/forecast";
 import type { Candle, MarketView } from "@/lib/desk/types";
@@ -59,6 +59,17 @@ export function ResearchDesk({ section, resultAsset = null, onResultAsset }: {
   resultAsset?: string | null;
   onResultAsset?: (asset: string | null) => void;
 }) {
+  const printTime = useRef<HTMLTimeElement>(null);
+  useEffect(() => {
+    const stamp = () => {
+      if (!printTime.current) return;
+      const now = new Date();
+      printTime.current.dateTime = now.toISOString();
+      printTime.current.textContent = `${fmtCentralTimestamp(now.getTime())} · ${now.toISOString().slice(0, 19)} UTC`;
+    };
+    window.addEventListener("beforeprint", stamp);
+    return () => window.removeEventListener("beforeprint", stamp);
+  }, []);
   const [asset, setAsset] = useState<AssetId>("BTC");
   const [preferences, setPreferences] = useState<ExperiencePreferences>(DEFAULT_PREFERENCES);
   const sound = preferences.sound;
@@ -242,12 +253,17 @@ export function ResearchDesk({ section, resultAsset = null, onResultAsset }: {
   </TrackRecordAvailability>;
   const model = guards[asset]?.model;
   return (
-    <div className="horizon-workspace" data-density={preferences.density} data-reduced-motion={preferences.reducedMotion ? "true" : "false"}>
+    <div className="horizon-workspace" data-theme={preferences.theme} data-density={preferences.density} data-reduced-motion={preferences.reducedMotion ? "true" : "false"}>
       <DeskNavigation active={section} />
       <main id="workspace-main" className={`horizon-desk workspace-content${section === "home" ? " decision-workspace" : ""}`}>
         {section !== "track-record" && <DeskHeader compact={section === "home"} asset={asset} onAsset={chooseAsset} status={stream.status} auth={stream.state?.kalshiAuth ?? null} sound={sound}
           onSound={() => changePreferences({ ...preferences, sound: !sound })}
           notifications={alerts} notificationPermission={notificationPermission} onNotifications={() => void toggleNotifications()} />}
+        <div className="instrument-print-header" aria-hidden="true">
+          <strong>Horizon Observatory · {section === "track-record" ? "Results" : section === "home" ? "Forecast" : title.label}</strong>
+          <p>Exported at <time ref={printTime} /></p>
+        </div>
+        <p className="observatory-strip"><span>Read-only research</span><span>Official Kalshi settlement</span><span>No live or demo orders</span></p>
         <PreviewNotice />
         {section !== "home" && <header className="workspace-page-heading">{section === "track-record" ? <h1>Results</h1> : <h2>{section === "paper-trading-ev" ? "Manual Practice" : title.label}</h2>}<p>{section === "paper-trading-ev" ? "Optional pretend trades saved on this device" : title.description}</p></header>}
         {section === "home" && <>
@@ -267,7 +283,7 @@ export function ResearchDesk({ section, resultAsset = null, onResultAsset }: {
               <ExpandedCryptoCoverage now={now} open={expandedOpen} primaryPaused={quoteCooldown || stream.status !== "healthy"} />
             </div>
           </details>
-          <p className="decision-footer">Market research only. No live or demo orders. <a href="/methodology" className="underline">How Horizon works</a></p>
+          <p className="decision-footer"><a href="/methodology" className="underline">How Horizon works</a></p>
         </>}
         {section === "markets" && <>
           <section className="px-2 text-xs text-muted-foreground" role="status" aria-label="Market feed status">
@@ -286,10 +302,15 @@ export function ResearchDesk({ section, resultAsset = null, onResultAsset }: {
             {stream.state?.errors.length ? <p className="text-muted-foreground">Some data sources reported errors. See System Health for details.</p> : null}
           </section>
           {telemetry}
-          <section className="desk-card"><h3 className="desk-label">{cfg.label} · data sources</h3>{dataStatus}</section>
-          {exchangeChart}
-          <IndicatorsCard asset={cfg} spot={spots[asset]} market={verifiedMarket} pUp={currentEstimate ? f.pUp : null} />
           <ContractsTable markets={markets} forecasts={canonicalForecasts} quotesUsable={stream.status === "healthy" && !quoteCooldown} now={now} onSelect={chooseAsset} selected={asset} spots={spots} />
+          {exchangeChart}
+          <details className="desk-card decision-research">
+            <summary>{cfg.label} data sources and indicators</summary>
+            {dataStatus}
+            <div className="mt-3 grid gap-3">
+              <IndicatorsCard asset={cfg} spot={spots[asset]} market={verifiedMarket} pUp={currentEstimate ? f.pUp : null} />
+            </div>
+          </details>
           <p className="text-xs text-muted-foreground">Gold, silver and WTI have no Horizon model forecast. Where quotes qualify, their market-favorite simulations are tracked separately in Results. These snapshots aren’t a continuous order book.</p>
         </>}
         {section === "prediction-engine" && <>
@@ -308,7 +329,7 @@ export function ResearchDesk({ section, resultAsset = null, onResultAsset }: {
           </dl></section>
         </>}
         {section === "minute-intelligence" && <>
-          <PaperHealth />
+          <PaperHealth compact />
           <CheckpointTimeline asset={asset} market={market} now={now} marketOnly={cfg.kind === "commodity"} />
         </>}
         {section === "track-record" && <>

@@ -14,6 +14,38 @@ export function FairMarketComparison({paired,baseline}:{paired:ReturnType<typeof
   </div>;
 }
 
+function CalibrationPlot({ bins }: { bins: ReturnType<typeof liveCalibration>["bins"] }) {
+  const x = (p: number) => 42 + p * 250;
+  const y = (p: number) => 173 - p * 142;
+  return <figure className="instrument-calibration">
+    <svg viewBox="0 0 320 205" role="img" aria-label="Reliability plot. Horizontal: mean predicted YES. Vertical: official YES rate by bin. Exact values follow in the table.">
+      {[0, 0.5, 1].map(p => <g key={p}>
+        <line x1={x(0)} x2={x(1)} y1={y(p)} y2={y(p)} className="stroke-border"/>
+        <text x="5" y={y(p) + 4} fontSize="10" className="fill-muted-foreground">{p * 100}%</text>
+        <text x={x(p)} y="190" textAnchor="middle" fontSize="10" className="fill-muted-foreground">{p * 100}%</text>
+      </g>)}
+      <line x1={x(0)} y1={y(0)} x2={x(1)} y2={y(1)} strokeDasharray="4 3" className="stroke-muted-foreground"/>
+      {bins.map(bin => {
+        const z = 1.96;
+        const variance = z * z / bin.n;
+        const center = (bin.actual + variance / 2) / (1 + variance);
+        const radius = z * Math.sqrt(bin.actual * (1 - bin.actual) / bin.n + variance / (4 * bin.n)) / (1 + variance);
+        const lo = y(Math.max(0, center - radius));
+        const hi = y(Math.min(1, center + radius));
+        const at = x(bin.predicted);
+        return <g key={bin.label}>
+          <title>{bin.label} · {bin.n} windows · observed {(100 * bin.actual).toFixed(1)}%</title>
+          <line x1={at} x2={at} y1={lo} y2={hi} className="stroke-primary" strokeWidth="2"/>
+          <line x1={at-4} x2={at+4} y1={lo} y2={lo} className="stroke-primary"/>
+          <line x1={at-4} x2={at+4} y1={hi} y2={hi} className="stroke-primary"/>
+          <circle cx={at} cy={y(bin.actual)} r="3.5" className="fill-primary"/>
+        </g>;
+      })}
+    </svg>
+    <figcaption className="text-xs text-muted-foreground">Dashed line: ideal calibration. Bars: nominal 95% Wilson intervals within each bin; they do not account for dependence across windows.</figcaption>
+  </figure>;
+}
+
 export function LiveCalibrationPanel({rows,asset}:{rows:readonly CalibrationRecord[];asset:string}) {
   const stats=liveCalibration(rows,asset);
   const pct=(n:number|null)=>n===null?"—":(n*100).toFixed(1)+"%";
@@ -23,6 +55,7 @@ export function LiveCalibrationPanel({rows,asset}:{rows:readonly CalibrationReco
     <p className="text-sm">Model {stats.version??"—"} · {stats.n} eligible windows {stats.n<30?"· insufficient sample":""}</p>
     {stats.n < 30 ? <p className="text-sm font-medium">Too early to judge calibration.</p> : <div className="grid grid-cols-2 gap-2 text-sm"><div>Brier score (lower is better)<p className="text-xl desk-num">{stats.brier?.toFixed(4)??"—"}</p></div><div>Direction accuracy<p className="text-xl desk-num">{pct(stats.accuracy)}</p></div></div>}
     <FairMarketComparison paired={stats.paired} baseline={stats.version==="baseline-gauss"} />
+    {stats.n>0&&<CalibrationPlot bins={stats.bins} />}
     {stats.n>0&&<div className="overflow-x-auto"><table role="table" className="desk-responsive-table w-full text-sm"><thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">Predicted YES bin</th><th role="columnheader" scope="col">N</th><th role="columnheader" scope="col">Mean estimate</th><th role="columnheader" scope="col">Official YES rate</th></tr></thead><tbody role="rowgroup">{stats.bins.map(b=><tr role="row" key={b.label}><td role="cell"><span aria-hidden="true" className="desk-responsive-label">Predicted YES bin</span><div className="desk-responsive-value">{b.label}</div></td><td role="cell"><span aria-hidden="true" className="desk-responsive-label">Sample count</span><div className="desk-responsive-value">{b.n}</div></td><td role="cell"><span aria-hidden="true" className="desk-responsive-label">Mean estimate</span><div className="desk-responsive-value">{pct(b.predicted)}</div></td><td role="cell"><span aria-hidden="true" className="desk-responsive-label">Official YES rate</span><div className="desk-responsive-value">{pct(b.actual)}</div></td></tr>)}</tbody></table></div>}
   </section>;
 }

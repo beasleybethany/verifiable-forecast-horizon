@@ -35,9 +35,9 @@ export function ContractsTable({ markets, forecasts, quotesUsable, now, onSelect
   });
 
   return (
-    <section className="desk-card overflow-hidden p-0">
+    <section className="desk-card instrument-contracts overflow-hidden p-0">
       <div className="flex items-center justify-between px-4 pt-3">
-        <div className="desk-label">Verified contract windows</div>
+        <h3 className="decision-chart-heading">Contract windows</h3>
         <span className="text-[11px] text-muted-foreground">Kalshi quote snapshots</span>
       </div>
       <div className="mt-2 overflow-x-auto">
@@ -96,7 +96,11 @@ export function ContractsTable({ markets, forecasts, quotesUsable, now, onSelect
                     <span className={m.mappingVerified ? "text-up" : "text-dn"}>
                       {m.mappingVerified ? "Verified" : "Unverified"}
                     </span>
-                    <span className="ml-1 text-muted-foreground">{m.rulesSha256.slice(0, 8)}</span>
+                    <details className="instrument-audit">
+                      <summary>Audit details</summary>
+                      <p className="break-all desk-num">SHA-256 {m.rulesSha256 || "unavailable"}</p>
+                      <p>{m.verificationNote}</p>
+                    </details>
                   </div></td>
                   <td role="cell" className="text-muted-foreground"><span aria-hidden="true" className="desk-responsive-label">Status</span><div className="desk-responsive-value">
                     {entry && f ? (
@@ -104,7 +108,7 @@ export function ContractsTable({ markets, forecasts, quotesUsable, now, onSelect
                         {entry.direction === "UP" ? "Up" : "Down"} · simulate {entry.side}
                       </span>
                     ) : (
-                      !fresh ? "Snapshot only" : windowPhase(m.windowStart, m.windowEnd, now)
+                      !fresh ? <span className="instrument-snapshot">Snapshot only</span> : windowPhase(m.windowStart, m.windowEnd, now)
                     )}
                   </div></td>
                 </tr>

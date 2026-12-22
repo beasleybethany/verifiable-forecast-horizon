@@ -6,7 +6,7 @@ import { displayedQuoteAge } from "@/lib/desk/live-display-diagnostics";
 import { quoteLabel, type QuoteStatus } from "./DataStatus";
 import { fmtCentralTimestamp, fmtClock, fmtEt, fmtUsd } from "@/lib/desk/format";
 import { displayProbability, probabilityLabel } from "@/lib/desk/observatory-display";
-import type { ForecastResult } from "@/lib/desk/forecast";
+import { MAX_MARKET_QUOTE_AGE_MS, type ForecastResult } from "@/lib/desk/forecast";
 import type { MarketView } from "@/lib/desk/types";
 
 export function currentContract(market: MarketView | undefined, now: number, status: QuoteStatus): market is MarketView {
@@ -42,12 +42,18 @@ export function CurrentDecision({ asset, decimals, market, now, quoteStatus, coo
     : forecast.gate ? clearReason[forecast.gate] ?? d.why
     : p === null || !hasQuote ? "There isn’t enough verified data for a paper signal." : d.why);
   const quoteTime = market && Number.isFinite(market.fetchedAt) && market.fetchedAt > 0 && market.fetchedAt <= now ? market.fetchedAt : null;
+  const quoteAge = quoteTime !== null ? now - quoteTime : null;
+  const freshRemaining = contract && live && !preview && quoteAge !== null
+    ? Math.max(0, 1 - quoteAge / MAX_MARKET_QUOTE_AGE_MS) : null;
   const quoteText = quoteLabel(quoteStatus, hasQuote) + (quoteStatus === "Stale" ? displayedQuoteAge(now, quoteTime) : quoteStatus === "Cooling down" && cooldownNote ? " · "+cooldownNote : "");
   const target = contract?.reference != null && contract.reference > 0 ? fmtUsd(contract.reference, decimals) : "—";
   return <section className="desk-card decision-home-card" aria-label="Current forecast">
     <div className="decision-home-top">
       <p className="decision-eyebrow">{asset} · 15-minute forecast</p>
-      <span className="forecast-research-badge">Paper only</span>
+      <div className="instrument-top-badges">
+        {contract && <span className="instrument-clock desk-num" aria-label="Time left">{fmtClock(contract.windowEnd - now)} left</span>}
+        <span className="forecast-research-badge">Paper only</span>
+      </div>
     </div>
     <div className="decision-home-call" data-state={entry ? "qualified" : marketOnly ? "market" : "waiting"}>
       <h2>{marketOnly ? "Market data only" : entry ? `${entry.direction === "UP" ? "Up" : "Down"} · simulate ${entry.side}` : "No signal"}</h2>
@@ -56,8 +62,7 @@ export function CurrentDecision({ asset, decimals, market, now, quoteStatus, coo
     </div>
     <dl className="decision-home-facts" aria-label="Current contract">
       <div><dt>Target</dt><dd>{target}</dd></div>
-      <div><dt>Closes (Central)</dt><dd>{contract ? fmtEt(contract.windowEnd) : "—"}</dd>
-        {contract && <span className="decision-muted"> {fmtClock(contract.windowEnd - now)} left</span>}</div>
+      <div><dt>Closes (Central)</dt><dd>{contract ? fmtEt(contract.windowEnd) : "—"}</dd></div>
       <div><dt>Model estimate</dt><dd>{p === null ? "—" : `YES ${probabilityLabel(p)}`}</dd>
         {p !== null && <span className="decision-muted">NO {probabilityLabel(1 - p)}</span>}</div>
     </dl>
@@ -65,7 +70,8 @@ export function CurrentDecision({ asset, decimals, market, now, quoteStatus, coo
       <strong>1 simulated contract · {fmtUsd(entry.allIn, 4).replace(/(\.\d{2})0+$/, "$1")} estimated total</strong>
       <p>Includes the observed ask, estimated fee, and price movement allowance. This card places no orders.</p>
     </div> : <p className="decision-note">{marketOnly ? "Quotes are separate from the benchmark." : p === null ? "No estimate doesn’t mean 50/50." : forecast.modelValidated ? "An estimate alone isn’t a signal." : "Unvalidated estimate, not a signal."}</p>}
-    <p className="decision-quote"><Clock3 size={14} aria-hidden="true" /><span>Kalshi quote: <strong>{quoteText}</strong>{quoteTime !== null && <> · {fmtCentralTimestamp(quoteTime)}</>}</span></p>
+    {freshRemaining !== null && <div className="instrument-freshness" aria-hidden="true"><i style={{ width: `${freshRemaining * 100}%` }} /></div>}
+    <p className="decision-quote" data-quote={quoteStatus}><Clock3 size={14} aria-hidden="true" /><span>Kalshi quote: <strong>{quoteText}</strong>{quoteTime !== null && <> · {fmtCentralTimestamp(quoteTime)}{quoteStatus === "Fresh" && quoteAge !== null && ` · ${(quoteAge / 1000).toFixed(1)}s old`}</>}</span></p>
     <div className="decision-home-actions">
       <details className="forecast-summary-evidence">
         <summary><ChevronDown size={16} aria-hidden="true" /> {marketOnly ? "Market details" : entry ? "Why this signal?" : "Why no signal?"}</summary>
