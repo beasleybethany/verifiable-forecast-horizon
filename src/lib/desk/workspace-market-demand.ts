@@ -6,3 +6,8 @@ export function needsLiveMarketData(section: Workspace, browserAlerts: boolean, 
   if (browserAlerts || chime) return true;
   return section !== "track-record" && section !== "evidence-archive" && section !== "ai-research-assistant" && section !== "methodology";
 }
+
+/** Only these views show one asset; preserve all-asset notification coverage. */
+export function focusSelectedAsset(section: Workspace, browserAlerts: boolean, chime: boolean): boolean {
+  return !browserAlerts && !chime && (section === "home" || section === "prediction-engine");
+}

@@ -14,7 +14,7 @@ import type { Candle, MarketView } from "@/lib/desk/types";
 import { getCandles } from "@/lib/desk.functions";
 import { hasFreshLookback } from "@/lib/desk/candle-integrity";
 import { getPublicTrackRecords, getPublicDiagnostics, getPublicSettlementEvidence } from "@/lib/desk-data.functions";
-import { needsLiveMarketData } from "@/lib/desk/workspace-market-demand";
+import { needsLiveMarketData, focusSelectedAsset } from "@/lib/desk/workspace-market-demand";
 import { useBackendStream } from "@/hooks/useBackendStream";
 import { useSpotFeeds, type SpotView } from "@/hooks/useSpotFeeds";
 import { DeskHeader } from "@/components/desk/DeskHeader";
@@ -127,12 +127,13 @@ export function ResearchDesk({ section, resultAsset = null, onResultAsset, evide
   };
 
   const liveEnabled = needsLiveMarketData(section, alerts, sound);
-  const stream = useBackendStream(liveEnabled);
+  const selectedOnly = focusSelectedAsset(section, alerts, sound);
+  const stream = useBackendStream(liveEnabled, selectedOnly ? asset : undefined);
   const markets: MarketView[] = stream.state?.markets ?? [];
 
   const candleQs = useQueries({
     queries: CRYPTO.map((a) => ({
-      enabled: liveEnabled,
+      enabled: liveEnabled && (!selectedOnly || a.id === asset),
       queryKey: ["candles", a.id],
       queryFn: () => getCandles({ data: { asset: a.id } }),
       refetchInterval: 30000,
@@ -216,7 +217,7 @@ export function ResearchDesk({ section, resultAsset = null, onResultAsset, evide
     : market.windowStart > now ? "Unavailable" : "Fresh";
   const verifiedMarket = currentContract(market, now, quoteStatus) ? market : undefined;
   const current = Boolean(verifiedMarket && f.quality !== "LOW" && !preview && manualYes === null);
-  const blocker = quoteCooldown ? ("Kalshi is limiting quote requests. " + cooldownNote)
+  const blocker = quoteCooldown ? ("Kalshi is limiting quote requests. " + cooldownNote + ". This is a quote retry, not a scheduled signal. New quotes are checked automatically.")
     : quoteStatus === "Contract closed" ? "This contract has closed. Waiting for the next verified window."
     : quoteStatus === "Rules unverified" ? "The contract’s YES and NO rules haven’t been verified."
     : quoteStatus === "Unavailable" ? "No current Kalshi contract quote is available for this asset."

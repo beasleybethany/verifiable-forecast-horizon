@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { getDeskState } from "./desk.functions";
+import { getDeskState, getSelectedDeskState } from "./desk.functions";
 import { loadMarkets } from "./desk/markets.server";
 import { loadGuards } from "./desk/guards.server";
 import { recordCheckpoints } from "./desk/checkpoint.server";
@@ -71,4 +71,16 @@ it("does not expose a rejected market read exception", async () => {
   expect(state.markets).toEqual([]);
   expect(state.errors).toContain("One or more market reads were unavailable.");
   expect(JSON.stringify(state)).not.toContain("private market exception");
+});
+
+it("selected public view uses only the selected market and guard; no writes", async () => {
+  vi.mocked(loadGuards).mockResolvedValue({BTC:NO_GUARDS,ETH:NO_GUARDS});
+  vi.mocked(loadMarkets).mockResolvedValueOnce({views:[],signed:false});
+  const result=await getSelectedDeskState({data:{asset:"ETH"}});
+  expect(loadMarkets).toHaveBeenLastCalledWith(expect.any(Number),expect.any(Array),"ETH");
+  expect(Object.keys(result.guards)).toEqual(["ETH"]);
+  expect(result.checkpointsWritten).toBe(0);
+  expect(result.settlementsWritten).toBe(0);
+  expect(recordCheckpoints).not.toHaveBeenCalled();
+  expect(settlePending).not.toHaveBeenCalled();
 });

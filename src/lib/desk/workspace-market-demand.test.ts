@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { needsLiveMarketData } from "./workspace-market-demand";
+import { needsLiveMarketData, focusSelectedAsset } from "./workspace-market-demand";
 import { WORKSPACES } from "./workspaces";
 
 describe("live market data demand", () => {
@@ -17,4 +17,12 @@ describe("live market data demand", () => {
     for (const id of ["home","markets","prediction-engine","minute-intelligence","paper-trading-ev","system-health","research-laboratory","settings","alerts-notifications","owner-administration"] as const)
       expect(needsLiveMarketData(id,false,false)).toBe(true);
   });
+});
+
+it("focuses only single-asset forecasts when all-asset alerts are off",()=>{
+  for (const {id} of WORKSPACES) {
+    expect(focusSelectedAsset(id,false,false)).toBe(id==="home"||id==="prediction-engine");
+    expect(focusSelectedAsset(id,true,false)).toBe(false);
+    expect(focusSelectedAsset(id,false,true)).toBe(false);
+  }
 });
