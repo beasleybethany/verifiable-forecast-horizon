@@ -2,7 +2,7 @@ import { LiveCalibrationPanel } from "./LiveCalibrationPanel";
 import { useMemo, useState, type ReactNode } from "react";
 import { captureDelayMs, checkpointCorrect, hasRecordedPosition, publicPaperSkipLabel, recordedPaperPnl, recordPUp, trackRecordCsv, type PublicRecord } from "@/lib/desk/public-research";
 import { WindowAuditCard } from "./WindowAuditCard";
-import { fmtEt } from "@/lib/desk/format";
+import { fmtCentralTimestamp } from "@/lib/desk/format";
 import { cn } from "@/lib/utils";
 import { PAPER_ENTRY_MINUTE } from "@/lib/desk/paper-schedule";
 import { MARKS } from "@/lib/desk/forecast";
@@ -183,10 +183,10 @@ export function TrackRecord({ rows, asset, onClear, onRestore, clearedAt }: {
   const [visibleLimit, setVisibleLimit] = useState(200);
   const visibleRows = view.slice(0, visibleLimit);
   const s = summarize(view);
-  const latestPaper = view.filter(isAutomaticPaper).reduce<RecordRow | null>((latest, row) =>
+  const latestPaper = view.filter(row => isAutomaticPaper(row) && Number.isFinite(Date.parse(row.captured_at))).reduce<RecordRow | null>((latest, row) =>
     !latest || Date.parse(row.captured_at) > Date.parse(latest.captured_at) ? row : latest, null);
   const latestPaperTime = latestPaper && Number.isFinite(Date.parse(latestPaper.captured_at))
-    ? `${fmtEt(Date.parse(latestPaper.captured_at))} Central` : null;
+    ? fmtCentralTimestamp(Date.parse(latestPaper.captured_at)) : null;
 
   const exportCsv = () => {
     const blob = new Blob([trackRecordCsv(view)], { type: "text/csv" });
@@ -289,7 +289,7 @@ export function TrackRecord({ rows, asset, onClear, onRestore, clearedAt }: {
                 const delay = captureDelayMs(r);
                 return (
                   <tr role="row" key={r.id} className={cn(r.missed && "opacity-50")}>
-                    <td role="cell" title={r.ticker}><span aria-hidden="true" className="desk-responsive-label">Window</span><div className="desk-responsive-value">{fmtEt(Date.parse(r.window_end))}</div></td>
+                    <td role="cell" title={r.ticker}><span aria-hidden="true" className="desk-responsive-label">Window</span><div className="desk-responsive-value">{fmtCentralTimestamp(Date.parse(r.window_end))}</div></td>
                     <td role="cell"><span aria-hidden="true" className="desk-responsive-label">Checkpoint</span><div className="desk-responsive-value">
                       <details>
                         <summary className="cursor-pointer whitespace-nowrap">
