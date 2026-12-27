@@ -347,3 +347,9 @@ it("groups public skip reasons for unique automatic checks without counting miss
   expect(html).toContain("Why Horizon skipped entries");
   expect(html).not.toContain("provider diagnostic that must not be displayed");
 });
+
+it("shows the actual date on historical checks instead of implying they occurred today", () => {
+  const html=renderToStaticMarkup(createElement(TrackRecord,{rows:[row({kind:"paper",minute:11,captured_at:"2026-12-25T08:41:33Z",window_end:"2026-12-25T08:45:00Z"})],asset:null,onClear:()=>{},clearedAt:null}));
+  expect(html).toContain("Latest recorded check: Dec 25, 2:41:33 AM CST");
+  expect(html).toContain("Dec 25, 2:45:00 AM CST");
+});

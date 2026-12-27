@@ -24,8 +24,14 @@ export function DataTimes({ asset, now, quote, quoteAt, spot, spotAt, marketOnly
     : history?.status === "missing" ? "No stored candle"
     : Number.isFinite(latest) ? (hasFreshClosedCandle(latest, now) ? "Fresh" : "Stale") : "Unavailable";
   const clock = new Intl.DateTimeFormat("en-US", { timeZone:"America/Chicago", hour:"numeric", minute:"2-digit", second:"2-digit", timeZoneName:"short" });
-  const seen = (ms?: number | null) => ms != null && ms > 0 && Number.isFinite(new Date(ms).getTime())
-    ? <time className="whitespace-nowrap" dateTime={new Date(ms).toISOString()} title={fmtCentralTimestamp(ms)} aria-label={fmtCentralTimestamp(ms)}>{clock.format(ms)}</time> : "No verified timestamp";
+  const centralDay = new Intl.DateTimeFormat("en-US", { timeZone:"America/Chicago", year:"numeric", month:"numeric", day:"numeric" });
+  const seen = (ms?: number | null) => {
+    if (ms == null || ms <= 0 || !Number.isFinite(new Date(ms).getTime())) return "No verified timestamp";
+    const exact = fmtCentralTimestamp(ms);
+    // Compact same-day timestamps; never hide the date on days-old evidence.
+    const sameDay = Number.isFinite(new Date(now).getTime()) && centralDay.format(ms) === centralDay.format(now);
+    return <time className={sameDay ? "whitespace-nowrap" : ""} dateTime={new Date(ms).toISOString()} title={exact} aria-label={exact}>{sameDay ? clock.format(ms) : exact}</time>;
+  };
   return <dl className="forecast-summary-health" aria-label={`${asset} data sources`}>
     <div><dt>Kalshi contract quote</dt><dd>{quote}<br/><span className="text-xs text-muted-foreground">Last snapshot: {seen(quoteAt)}</span></dd></div>
     <div><dt>Live exchange prices</dt><dd>{marketOnly ? "Not supported" : liveFeedSummary(spot)}<br/><span className="text-xs text-muted-foreground">Last received: {seen(spotAt)}</span></dd></div>

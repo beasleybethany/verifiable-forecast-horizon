@@ -32,3 +32,11 @@ it("never enables test when ledger isn't ready",async()=>{
   mount();expect(await screen.findByText(/delivery ledger unavailable/)).toBeVisible();
   expect(screen.getByRole("button",{name:"Send test Telegram alert"})).toBeDisabled();
 });
+it("does not imply historical acceptance means this deployment can deliver", async()=>{
+  const fetcher=vi.fn(async()=>Response.json({...status,configured:false,lastSentAt:"2026-12-25T08:47:38Z"}));vi.stubGlobal("fetch",fetcher);
+  mount();
+  expect(await screen.findByText(/Telegram alerts are not configured on this deployment/)).toBeVisible();
+  expect(screen.getByText(/historical delivery, not confirmation of current configuration/)).toBeVisible();
+  expect(screen.getByText(/Test unavailable until Telegram is configured/)).toBeVisible();
+  expect(screen.getByRole("button",{name:"Send test Telegram alert"})).toBeDisabled();
+});
