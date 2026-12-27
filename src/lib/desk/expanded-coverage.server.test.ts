@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 const get = vi.hoisted(()=>vi.fn());
 const cooldown = vi.hoisted(()=>vi.fn(()=>0));
-vi.mock("../kalshi.server",()=>({kalshiGet:get,kalshiPublicCooldownMs:cooldown,sha256Hex:vi.fn()}));
+vi.mock("../kalshi.server",()=>({kalshiGet:get,assertPublicAvailable:vi.fn(),kalshiPublicCooldownMs:cooldown,sha256Hex:vi.fn()}));
 const start=Date.UTC(2026,11,7,13,30);
 describe("expanded crypto read-only coverage",()=>{
   afterEach(()=>{vi.useRealTimers();vi.resetModules();get.mockReset();cooldown.mockReset();cooldown.mockReturnValue(0);});

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-const get = vi.hoisted(() => vi.fn());
-vi.mock("../kalshi.server", () => ({ kalshiGet: get, sha256Hex: vi.fn(async () => "rules-hash") }));
+const { get, assertAvailable } = vi.hoisted(() => ({ get: vi.fn(), assertAvailable: vi.fn() }));
+vi.mock("../kalshi.server", () => ({ kalshiGet: get, assertPublicAvailable: assertAvailable, sha256Hex: vi.fn(async () => "rules-hash") }));
 
 const now = Date.parse("2026-12-21T07:21:00Z");
 const end = Date.parse("2026-12-21T07:30:00Z");
@@ -24,12 +24,13 @@ const btc = "KXBTC15M-WINDOW";
 
 afterEach(() => {
   get.mockReset();
+  assertAvailable.mockReset();
   vi.useRealTimers();
   vi.resetModules();
 });
 
 describe("current Kalshi market reads", () => {
-  it("shares overlapping desk/worker requests, but never reuses a completed quote", async () => {
+  it("shares overlapping desk/worker requests and expires completed quotes", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(now);
     const { loadMarkets } = await import("./markets.server");
@@ -111,4 +112,113 @@ it("offers original snapshots only for verified current markets and not in the p
   const result=await loadMarkets(now,[],"crypto",collect);
   expect(collect.mock.calls).toEqual([["KXBTC15M",{market:valid.body.markets[0],fetchedAt:now}]]);
   expect(Object.keys(result).sort()).toEqual(["signed","views"]);
+});
+
+describe("completed process-local quote cache", () => {
+  it("only shares identical paths, preserves actual receipt time, and expires at 1s", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(now);
+    const { readMarkets } = await import("./markets.server");
+    const path = listing("KXBTC15M");
+    get.mockResolvedValue(response(btc));
+    const first = await readMarkets(path);
+    vi.setSystemTime(now + 999);
+    expect(await readMarkets(path)).toMatchObject({ fetchedAt: first.fetchedAt });
+    expect(get).toHaveBeenCalledTimes(1);
+    await readMarkets(listing("KXETH15M"));
+    expect(get).toHaveBeenCalledTimes(2);
+    vi.setSystemTime(now + 1000);
+    expect(await readMarkets(path)).toMatchObject({ fetchedAt: now + 1000 });
+    expect(get).toHaveBeenCalledTimes(3);
+  });
+
+  it("does not cache an empty or rejected response, and recovers on the next read", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(now);
+    const { readMarkets } = await import("./markets.server");
+    const path = listing("KXBTC15M");
+    get.mockResolvedValueOnce(empty).mockRejectedValueOnce(new Error("read failed")).mockResolvedValue(response(btc));
+    expect((await readMarkets(path)).body.markets).toEqual([]);
+    await expect(readMarkets(path)).rejects.toThrow("read failed");
+    expect((await readMarkets(path)).body.markets).toHaveLength(1);
+    expect(get).toHaveBeenCalledTimes(3);
+  });
+
+  it.each(["Kalshi HTTP 429", "Kalshi network failure on both production hosts"])("does not return saved responses during %s", async reason => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(now);
+    const { readMarkets } = await import("./markets.server");
+    const path = listing("KXBTC15M");
+    get.mockResolvedValue(response(btc));
+    await readMarkets(path);
+    vi.setSystemTime(now + 200);
+    assertAvailable.mockImplementation(() => { throw new Error(reason); });
+    await expect(readMarkets(path)).rejects.toThrow(reason);
+    expect(get).toHaveBeenCalledTimes(1);
+    assertAvailable.mockReset();
+    expect(await readMarkets(path)).toMatchObject({ fetchedAt: now + 200 });
+    expect(get).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not reuse a completed listing across a market close or future opening", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(end - 200);
+    const { readMarkets } = await import("./markets.server");
+    get.mockResolvedValueOnce(response(btc)).mockResolvedValueOnce(response("KXBTC15M-NEXT", end + 900_000));
+    const path = listing("KXBTC15M");
+    await readMarkets(path);
+    vi.setSystemTime(end);
+    expect((await readMarkets(path)).body.markets[0]?.ticker).toBe("KXBTC15M-NEXT");
+    expect(get).toHaveBeenCalledTimes(2);
+    const futurePath = listing("KXETH15M");
+    get.mockResolvedValue(response("KXETH15M-NEXT", end + 900_000));
+    vi.setSystemTime(end - 200);
+    await readMarkets(futurePath);
+    vi.setSystemTime(end);
+    await readMarkets(futurePath);
+    expect(get).toHaveBeenCalledTimes(4);
+  });
+
+  it("does not reuse a quote captured before a scheduled checkpoint minute", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const checkpoint = start + 12 * 60_000;
+    vi.setSystemTime(checkpoint - 250);
+    const { readMarkets } = await import("./markets.server");
+    get.mockResolvedValue(response(btc));
+    const path = listing("KXBTC15M");
+    await readMarkets(path);
+    vi.setSystemTime(checkpoint);
+    expect(await readMarkets(path)).toMatchObject({ fetchedAt: checkpoint });
+    expect(get).toHaveBeenCalledTimes(2);
+  });
+
+  it("bounds completed cache size without resetting receipt time", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(now);
+    const { readMarkets } = await import("./markets.server");
+    get.mockResolvedValue(response(btc));
+    for (let i = 0; i < 33; i++) await readMarkets("/markets?tickers=" + i);
+    expect(get).toHaveBeenCalledTimes(33);
+    await readMarkets("/markets?tickers=32");
+    expect(get).toHaveBeenCalledTimes(33);
+    await readMarkets("/markets?tickers=0");
+    expect(get).toHaveBeenCalledTimes(34);
+  });
+
+  it("does not save a response if cooldown starts during the in-flight request", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(now);
+    const { readMarkets } = await import("./markets.server");
+    let finish!: (value: ReturnType<typeof response>) => void;
+    get.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; })).mockResolvedValue(response(btc));
+    const path = listing("KXBTC15M");
+    const first = readMarkets(path);
+    assertAvailable.mockImplementation(() => { throw new Error("Kalshi HTTP 429"); });
+    finish(response(btc));
+    await first;
+    assertAvailable.mockReset();
+    vi.setSystemTime(now + 100);
+    expect(await readMarkets(path)).toMatchObject({ fetchedAt: now + 100 });
+    expect(get).toHaveBeenCalledTimes(2);
+  });
 });
