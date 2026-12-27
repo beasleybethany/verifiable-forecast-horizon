@@ -36,3 +36,9 @@ it("applies the same cost cap as the decision card and exposes a native asset bu
   expect(screen.getByRole("button",{name:"TEST-CONTRACT",pressed:true})).toBeVisible();
   expect(screen.queryByText(/simulate/i)).not.toBeInTheDocument();
 });
+
+it("does not imply contracts are absent when still connecting",()=>{
+ render(<ContractsTable markets={[]} forecasts={{}} quotesUsable={false} now={now} selected="BTC" onSelect={()=>{}} emptyMessage="Connecting to Kalshi — waiting for verified contracts."/>);
+ expect(screen.getByText(/Connecting to Kalshi/)).toBeVisible();
+ expect(screen.queryByText("No verified active contracts returned.")).not.toBeInTheDocument();
+});

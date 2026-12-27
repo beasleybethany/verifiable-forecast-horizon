@@ -28,3 +28,18 @@ it("counts down from the observed deadline without treating expiry as a fresh qu
   expect(cooldownDetail(undefined,30000,40000)).toContain("retry time unavailable");
   expect(cooldownDetail(10000,0,11000)).toBe("");
 });
+
+it("identifies the verified candle input shortage instead of misblaming live exchange feeds",()=>{
+ const f={gate:"feed",reason:"Data quality LOW — stale, incomplete or disagreeing exchange feeds"} as ForecastResult;
+ const live={healthy:true,median:100,feedsLive:2,spreadPct:.001,bars:[]};
+ const reason=explainRecordedLiveReason(f,spot,live);
+ expect(reason).toContain("0/61 usable");
+ expect(reason).not.toContain("Bitstamp");
+ expect(missingEdgeHint("crypto",true,f,spot,live)).toBe(reason);
+});
+it("names exact reported age and limit without using a supplementary venue as a blocker",()=>{
+ const f={gate:"feed",reason:"Spot feed stale or incomplete"} as ForecastResult;
+ const reason=explainRecordedLiveReason(f,{...spot,sources:[{source:"coinbase",live:true},{source:"kraken",live:false,ageMs:4500,latencyMs:500}]} as unknown as SpotView);
+ expect(reason).toContain("Kraken not fresh; event 5.0s old (limit 4s)");
+ expect(reason).not.toContain("Bitstamp");
+});

@@ -1,5 +1,5 @@
 import { ASSETS, type AssetId } from "@/lib/desk/assets";
-import { hasFreshMarketQuote, type ForecastResult } from "@/lib/desk/forecast";
+import { hasFreshMarketQuote, type ForecastResult, type LiveInput } from "@/lib/desk/forecast";
 import type { MarketView } from "@/lib/desk/types";
 import { fmtCents, fmtCentralTimestamp, fmtClock, fmtPct, windowPhase } from "@/lib/desk/format";
 import { projectPaperDecision } from "./PaperDecisionSummary";
@@ -8,7 +8,7 @@ import { missingEdgeHint } from "@/lib/desk/live-display-diagnostics";
 import type { SpotView } from "@/hooks/useSpotFeeds";
 import { cn } from "@/lib/utils";
 
-export function ContractsTable({ markets, forecasts, quotesUsable, now, onSelect, selected, spots }: {
+export function ContractsTable({ markets, forecasts, quotesUsable, now, onSelect, selected, spots, liveInputs, emptyMessage = "No verified active contracts returned." }: {
   markets: readonly MarketView[];
   forecasts: Partial<Record<AssetId, ForecastResult>>;
   quotesUsable: boolean;
@@ -16,6 +16,8 @@ export function ContractsTable({ markets, forecasts, quotesUsable, now, onSelect
   onSelect: (a: AssetId) => void;
   selected: AssetId;
   spots?: Partial<Record<AssetId, SpotView>>;
+  liveInputs?: Partial<Record<AssetId, LiveInput>>;
+  emptyMessage?: string;
 }) {
   const isCurrent = (m: MarketView | undefined) =>
     quotesUsable && m != null && hasFreshMarketQuote(m.fetchedAt, now) && currentContract(m, now, "Fresh");
@@ -56,7 +58,7 @@ export function ContractsTable({ markets, forecasts, quotesUsable, now, onSelect
           </thead>
           <tbody role="rowgroup">
             {markets.length === 0 && (
-              <tr role="row"><td role="cell" colSpan={8} className="py-6 text-center text-muted-foreground">No verified active contracts returned.</td></tr>
+              <tr role="row"><td role="cell" colSpan={8} className="py-6 text-center text-muted-foreground">{emptyMessage}</td></tr>
             )}
             {sortedAssets.map((a) => {
               const m = markets.find((x) => x.asset === a.id);
@@ -89,7 +91,7 @@ export function ContractsTable({ markets, forecasts, quotesUsable, now, onSelect
                   <td role="cell" className={cn(
                     edge == null ? "text-muted-foreground" : edge >= 0.065 ? "text-up font-semibold" : edge < 0 ? "text-dn" : "text-wa"
                   )}>
-<span aria-hidden="true" className="desk-responsive-label">Est. net edge</span><div className="desk-responsive-value">                    {!isVal || edge == null ? <>— <span className="block text-xs font-normal">{missingEdgeHint(a.kind, fresh, f, spots?.[a.id])}</span></> : `${fmtPct(edge * 100, 1, true)} ${side}`}
+<span aria-hidden="true" className="desk-responsive-label">Est. net edge</span><div className="desk-responsive-value">                    {!isVal || edge == null ? <>— <span className="block text-xs font-normal">{missingEdgeHint(a.kind, fresh, f, spots?.[a.id], liveInputs?.[a.id])}</span></> : `${fmtPct(edge * 100, 1, true)} ${side}`}
                   </div></td>
                   <td role="cell"><span aria-hidden="true" className="desk-responsive-label">Quote observed</span><div className="desk-responsive-value"><span>{fmtCentralTimestamp(m.fetchedAt)}</span>{!fresh && <span className="block text-xs text-muted-foreground">Not a current quote</span>}</div></td>
                   <td role="cell" title={`sha256 ${m.rulesSha256} · ${m.verificationNote}`}><span aria-hidden="true" className="desk-responsive-label">Rules</span><div className="desk-responsive-value">

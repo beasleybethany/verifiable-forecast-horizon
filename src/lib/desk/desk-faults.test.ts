@@ -24,3 +24,11 @@ describe("diagnostic display priority independent of entry decisions",()=>{
     expect(faults.map(f=>f.code)).toEqual(["SNAPSHOT_UNAVAILABLE"]);
   });
 });
+
+it("reports missing usable closed-lookback evidence and avoids an opaque feed fault",()=>{
+ const forecast={gate:"feed",reason:"Data quality LOW",secondsLeft:0,side:null} as ForecastResult;
+ const spot={feedsLive:2,feedsTotal:3,spreadPct:.001,sources:[{source:"coinbase",live:true},{source:"kraken",live:true}]} as unknown as SpotView;
+ const faults=observedDeskFaults({now:10000,cooldownNote:"",healthySnapshot:true,market:undefined,forecast,spot,guards:undefined,guardEvidenceAvailable:false,marketOnly:false,live:{healthy:true,median:100,feedsLive:2,spreadPct:.001,bars:[]}});
+ expect(faults.find(f=>f.code==="CANDLE_LOOKBACK_INCOMPLETE")?.message).toContain("0/61 usable");
+ expect(faults.map(f=>f.code)).not.toContain("FEED_EVIDENCE_UNAVAILABLE");
+});
