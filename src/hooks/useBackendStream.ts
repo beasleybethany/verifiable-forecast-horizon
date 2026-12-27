@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { getDeskState } from "@/lib/desk.functions";
+import { getDeskState, getSelectedDeskState } from "@/lib/desk.functions";
+import type { AssetId } from "@/lib/desk/assets";
 import type { DeskState } from "@/lib/desk/types";
 
 export type StreamStatus = "connecting" | "healthy" | "stale" | "paused";
@@ -30,7 +31,7 @@ export function marketPollDelay(cooldownMs: number | undefined): number {
  * Backend heartbeat: polls the server snapshot (live Kalshi data, signed with the account key).
  * Marks the stream stale when no snapshot arrives within 4s and backs off exponentially on failures.
  */
-export function useBackendStream(enabled = true) {
+export function useBackendStream(enabled = true, selectedAsset?: AssetId) {
   const [snapshot, setSnapshot] = useState<{ state: DeskState | null; lastReceived: number | null; clockOffset: number; clientNow: number }>({ state: null, lastReceived: null, clockOffset: 0, clientNow: 0 });
   const { state, lastReceived, clockOffset, clientNow } = snapshot;
   const [retry, setRetry] = useState(0);
@@ -57,7 +58,7 @@ export function useBackendStream(enabled = true) {
     const tick = async () => {
       const sent = Date.now();
       try {
-        const s = await getDeskState();
+        const s = await (selectedAsset ? getSelectedDeskState({ data: {asset:selectedAsset} }) : getDeskState());
         if (cancelled) return;
         const recv = Date.now();
         if (isOlderDeskSnapshot(acceptedRef.current, s)) {
@@ -91,7 +92,7 @@ export function useBackendStream(enabled = true) {
     if (remaining > 0) timer = setTimeout(tick, remaining);
     else void tick();
     return () => { cancelled = true; if (timer) clearTimeout(timer); };
-  }, [enabled]);
+  }, [enabled, selectedAsset]);
 
   useEffect(() => {
     const updateClock = () => setSnapshot(previous => ({ ...previous, clientNow: Date.now() }));

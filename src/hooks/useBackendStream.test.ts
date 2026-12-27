@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, renderHook } from "@testing-library/react";
 import type { DeskState } from "@/lib/desk/types";
-import { getDeskState } from "@/lib/desk.functions";
-vi.mock("@/lib/desk.functions", () => ({ getDeskState: vi.fn() }));
+import { getDeskState, getSelectedDeskState } from "@/lib/desk.functions";
+vi.mock("@/lib/desk.functions", () => ({ getDeskState: vi.fn(), getSelectedDeskState: vi.fn() }));
 import { isOlderDeskSnapshot, marketPollDelay, useBackendStream } from "./useBackendStream";
 
 describe("public market polling", () => {
@@ -104,4 +104,19 @@ describe("pausing passive workspace polling", () => {
     await act(async()=>{await vi.advanceTimersByTimeAsync(10_000);});
     expect(getDeskState).toHaveBeenCalledTimes(1);
   });
+});
+
+it("requests only the chosen asset and does not bypass known cooldown on switching assets", async () => {
+  vi.useFakeTimers();
+  const now=Date.now();
+  vi.mocked(getSelectedDeskState).mockResolvedValue({serverNow:now,markets:[],marketCooldownMs:30_000} as unknown as DeskState);
+  const {rerender}=renderHook(({asset}:{asset:"BTC"|"ETH"})=>useBackendStream(true,asset),{initialProps:{asset:"BTC"}});
+  await act(async()=>{await Promise.resolve();});
+  expect(getSelectedDeskState).toHaveBeenCalledWith({data:{asset:"BTC"}});
+  expect(getDeskState).not.toHaveBeenCalled();
+  rerender({asset:"ETH"});
+  await act(async()=>{await vi.advanceTimersByTimeAsync(29_000);});
+  expect(getSelectedDeskState).toHaveBeenCalledTimes(1);
+  await act(async()=>{await vi.advanceTimersByTimeAsync(1500);});
+  expect(getSelectedDeskState).toHaveBeenLastCalledWith({data:{asset:"ETH"}});
 });

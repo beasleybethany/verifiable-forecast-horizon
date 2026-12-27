@@ -222,3 +222,30 @@ describe("completed process-local quote cache", () => {
     expect(get).toHaveBeenCalledTimes(2);
   });
 });
+
+it("loads only the selected market on cold open and rollover, retaining original timestamps", async () => {
+  vi.useFakeTimers({toFake:["Date"]});
+  vi.setSystemTime(now);
+  const {loadMarkets}=await import("./markets.server");
+  get.mockResolvedValue(response(btc));
+  expect((await loadMarkets(now, [], "BTC")).views).toMatchObject([{asset:"BTC", ticker:btc, fetchedAt:now}]);
+  expect(get.mock.calls.map(([path])=>path)).toEqual([listing("KXBTC15M")]);
+  vi.setSystemTime(now+2000);
+  await loadMarkets(now+2000, [], "BTC");
+  expect(get.mock.calls.map(([path])=>path)).toEqual([listing("KXBTC15M"), `/markets?tickers=${btc}`]);
+  vi.setSystemTime(end);
+  get.mockResolvedValue(response("KXBTC15M-NEXT",end+900_000));
+  expect((await loadMarkets(end, [], "BTC")).views).toMatchObject([{ticker:"KXBTC15M-NEXT",fetchedAt:end}]);
+  expect(get.mock.calls.map(([path])=>path)).toEqual([listing("KXBTC15M"), `/markets?tickers=${btc}`, listing("KXBTC15M")]);
+});
+
+it("selected asset still honors a real provider cooldown, no alternate path", async () => {
+  vi.useFakeTimers({toFake:["Date"]});
+  vi.setSystemTime(now);
+  const {loadMarkets}=await import("./markets.server");
+  assertAvailable.mockImplementation(()=>{throw Error("Kalshi 429");});
+  const errors:string[]=[];
+  expect((await loadMarkets(now,errors,"BTC")).views).toEqual([]);
+  expect(errors).toEqual(["KXBTC15M: Kalshi 429"]);
+  expect(get).not.toHaveBeenCalled();
+});

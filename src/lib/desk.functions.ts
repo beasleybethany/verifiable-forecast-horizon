@@ -1,6 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { ASSET_IDS, getAsset } from "./desk/assets";
+import { ASSET_IDS, getAsset, type AssetId } from "./desk/assets";
 import type { Candle, DeskState } from "./desk/types";
 import { NO_GUARDS, type Guards } from "./desk/forecast";
 import { checkKalshiAuth, kalshiPublicCooldownMs } from "./kalshi.server";
@@ -35,13 +35,13 @@ function publicGuard(input: Guards): Guards {
 
 // Public dashboard reads must not invoke checkpoint or settlement writers.
 // The authenticated scheduled worker owns those operations and their lease.
-export const getDeskState = createServerFn({ method: "GET" }).handler(async (): Promise<DeskState> => {
+async function readDeskState(asset?: AssetId): Promise<DeskState> {
   const t0 = Date.now();
   const errors: string[] = [];
   const marketErrors: string[] = [];
   const [kalshiAuth, loaded] = await Promise.all([
     checkKalshiAuth().catch(() => "unavailable" as const),
-    loadMarkets(t0, marketErrors).catch(() => {
+    loadMarkets(t0, marketErrors, asset ?? "all").catch(() => {
       marketErrors.push("Market snapshot unavailable");
       return { views: [], signed: false };
     }),
@@ -52,16 +52,24 @@ export const getDeskState = createServerFn({ method: "GET" }).handler(async (): 
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { loadGuards } = await import("./desk/guards.server");
     const loadedGuards = await loadGuards(supabaseAdmin);
-    for (const asset of ASSET_IDS) {
-      const guard = loadedGuards[asset];
-      if (guard) guards[asset] = publicGuard(guard);
+    for (const id of asset ? [asset] : ASSET_IDS) {
+      const guard = loadedGuards[id];
+      if (guard) guards[id] = publicGuard(guard);
     }
   } catch {
     errors.push("Safety guard data unavailable");
   }
   for (const m of loaded.views) guards[m.asset] ??= NO_GUARDS;
   return { type: "state", serverNow: Date.now(), kalshiAuth, signedRequests: loaded.signed, markets: loaded.views, guards, errors, marketCooldownMs: kalshiPublicCooldownMs(), latencyMs: Date.now() - t0, checkpointsWritten: 0, settlementsWritten: 0 };
-});
+}
+
+export const getDeskState = createServerFn({ method: "GET" }).handler(() => readDeskState());
+
+// The single-asset Forecast view need not discover every other market before
+// showing the user a fresh verified quote. No changed freshness or gate logic.
+export const getSelectedDeskState = createServerFn({ method: "GET" })
+  .inputValidator((data) => z.object({ asset: z.enum(ASSET_IDS) }).parse(data))
+  .handler(({ data }) => readDeskState(data.asset));
 
 export const getCandles = createServerFn({ method: "GET" })
   .inputValidator((d) => z.object({ asset: z.enum(["BTC", "ETH", "SOL", "XRP", "DOGE", "GOLD", "SILVER", "OIL"]) }).parse(d))

@@ -1,5 +1,5 @@
 // Loads the current open 15-minute Kalshi market per asset (public research reads).
-import { ASSETS, type AssetConfig } from "./assets";
+import { ASSETS, type AssetConfig, type AssetId } from "./assets";
 import type { MarketView } from "./types";
 import { verifyRules } from "./forecast";
 import { assertPublicAvailable, kalshiGet, sha256Hex } from "../kalshi.server";
@@ -144,9 +144,9 @@ async function toView(m: RawMarket, asset: AssetConfig, url: string, fetchedAt: 
 
 export type MarketSnapshot = Readonly<{market: RawMarket; fetchedAt: number}>;
 
-export async function loadMarkets(now: number, errors: string[], scope: "all" | "crypto" = "all",
+export async function loadMarkets(now: number, errors: string[], scope: "all" | "crypto" | AssetId = "all",
   onSnapshot?: (series: string, snapshot: MarketSnapshot) => void): Promise<{ views: MarketView[]; signed: boolean }> {
-  const assets = scope === "crypto" ? ASSETS.filter(a => a.kind === "crypto") : ASSETS;
+  const assets = scope === "all" ? ASSETS : scope === "crypto" ? ASSETS.filter(a => a.kind === "crypto") : ASSETS.filter(a => a.id === scope);
   const cached = assets.map((a) => tickerCache.get(a.series)).filter((c): c is { ticker: string; windowEnd: number } => !!c && c.windowEnd > now);
   const raws = new Map<string, { m: RawMarket; url: string; fetchedAt: number }>();
   let signed = false;
