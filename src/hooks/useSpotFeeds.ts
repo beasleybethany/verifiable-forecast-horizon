@@ -68,7 +68,7 @@ function median(xs: number[]) {
 }
 
 /** Live multi-exchange composite for every crypto asset, straight from public exchange websockets. */
-export function useSpotFeeds(candlesByAsset: Partial<Record<AssetId, Candle[]>>) {
+export function useSpotFeeds(candlesByAsset: Partial<Record<AssetId, Candle[]>>, enabled = true) {
   const store = useRef<Record<string, AssetState>>({});
   const [views, setViews] = useState<Partial<Record<AssetId, SpotView>>>({});
   const [feeds, setFeeds] = useState<FeedStatus[]>(FEEDS.map((f) => ({ source: f.source, connected: false, reconnects: 0 })));
@@ -78,6 +78,7 @@ export function useSpotFeeds(candlesByAsset: Partial<Record<AssetId, Candle[]>>)
 
   // Seed time-aware EMAs from 1m candles so they are meaningful before many live ticks arrive.
   useEffect(() => {
+    if (!enabled) return;
     for (const [id, candles] of Object.entries(candlesByAsset)) {
       const s = get(id);
       if (s.seeded || !candles?.length) continue;
@@ -86,9 +87,15 @@ export function useSpotFeeds(candlesByAsset: Partial<Record<AssetId, Candle[]>>)
       for (const c of candles) { e9 = ema(e9, c.c, 60000, 9 * 60000); e21 = ema(e21, c.c, 60000, 21 * 60000); }
       s.ema9 = e9; s.ema21 = e21; s.emaAt = (candles.at(-1)?.t ?? Date.now()) + 60000; s.seeded = true;
     }
-  }, [candlesByAsset]);
+  }, [candlesByAsset, enabled]);
 
   useEffect(() => {
+    if (!enabled) {
+      store.current = {};
+      setViews({});
+      setFeeds(FEEDS.map(f => ({ source: f.source, connected: false, reconnects: 0 })));
+      return;
+    }
     const setConn = (source: FeedSource, connected: boolean, bump = false) =>
       setFeeds((prev) => prev.map((f) => (f.source === source ? { ...f, connected, reconnects: f.reconnects + (bump ? 1 : 0) } : f)));
 
@@ -180,7 +187,7 @@ export function useSpotFeeds(candlesByAsset: Partial<Record<AssetId, Candle[]>>)
       clearInterval(id);
       disconnect.forEach(stop => stop());
     };
-  }, []);
+  }, [enabled]);
 
-  return { views, feeds };
+  return enabled ? { views, feeds } : { views: {}, feeds: [] };
 }

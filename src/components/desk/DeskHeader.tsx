@@ -7,7 +7,7 @@ import { cn } from "@/lib/utils";
 
 const ASSET_NAMES: Record<AssetId,string> = { BTC:"Bitcoin",ETH:"Ethereum",SOL:"Solana",XRP:"XRP",DOGE:"Dogecoin",GOLD:"Gold",SILVER:"Silver",OIL:"Oil" };
 
-const STATUS_TEXT: Record<StreamStatus, string> = { connecting: "Backend connecting…", healthy: "Backend live", stale: "Backend stale" };
+const STATUS_TEXT: Record<StreamStatus, string> = { connecting: "Backend connecting…", healthy: "Backend live", stale: "Backend stale", paused: "Live checks paused on this page" };
 
 export function DeskHeader(props: {
   compact?: boolean;
@@ -57,7 +57,7 @@ export function DeskHeader(props: {
             title="Credential check only. A verified key does not guarantee a fresh contract quote."
           >
             <KeyRound className="size-3.5" aria-hidden />
-            {auth ? AUTH_LABEL[auth] : "Checking key…"}
+            {auth ? AUTH_LABEL[auth] : status === "paused" ? "Key not checked on this page" : "Checking key…"}
           </span>
           <a href="/desk/system-health"
             title="Open System Health for backend snapshot and feed diagnostics."
@@ -67,7 +67,7 @@ export function DeskHeader(props: {
               status === "healthy" ? "border-up/40 text-up" : status === "stale" ? "border-dn/40 text-dn" : "border-wa/40 text-wa",
             )}
           >
-            <span className={cn("size-1.5 rounded-full bg-current", status !== "stale" && "animate-desk-pulse")} />
+            <span className={cn("size-1.5 rounded-full bg-current", (status === "healthy" || status === "connecting") && "animate-desk-pulse")} />
             {STATUS_TEXT[status]}
             {status === "stale" && props.lastSnapshotAt != null && Number.isFinite(props.lastSnapshotAt) && <span>· last snapshot {fmtCentralTimestamp(props.lastSnapshotAt)}</span>}
           </a>

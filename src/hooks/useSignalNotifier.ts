@@ -34,6 +34,7 @@ export function useSignalNotifier(
   enabled: boolean,
   sound: boolean,
   quiet = true,
+  liveTracking = true,
 ) {
   const previous = useRef<Map<string, string>>(new Map());
   const initialized = useRef(false);
@@ -45,6 +46,11 @@ export function useSignalNotifier(
   }, []);
 
   useEffect(() => {
+    if (!liveTracking) {
+      previous.current.clear();
+      initialized.current = false;
+      return;
+    }
     if (!markets.length) return;
 
     if (!initialized.current) {
@@ -82,5 +88,5 @@ export function useSignalNotifier(
       const active = new Set(markets.map((market) => market.ticker));
       previous.current = new Map([...previous.current].filter(([ticker]) => active.has(ticker)));
     }
-  }, [markets, forecasts, enabled, sound, quiet]);
+  }, [markets, forecasts, enabled, sound, quiet, liveTracking]);
 }
