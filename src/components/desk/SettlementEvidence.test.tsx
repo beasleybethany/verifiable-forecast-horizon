@@ -18,7 +18,7 @@ it("filters recent records, shows Central time and retains the exact source time
 it("shows archive scope, actual matching count and verified receipt delay without guessing", () => {
   const common = { received_at: "2026-12-22T04:20:33Z", result: "YES", rules_sha256: "test", source_url: "" };
   render(<SettlementEvidence status="success" rows={[{...common,id:1,ticker:"KXETH15M-EXACT",close_at:"2026-12-22T04:15:00Z"},{...common,id:2,ticker:"KXBTC15M-UNKNOWN",result:"NO"}]} />);
-  expect(screen.getByText(/All public assets loaded/)).toBeVisible();
+  expect(screen.getByText(/archive covers recent public records across assets/i)).toBeVisible();
   expect(screen.getByText(/Showing 2 of 2 latest loaded records/)).toBeVisible();
   expect(screen.getByText("Delayed (+5m 33s)")).toBeVisible();
   fireEvent.click(screen.getAllByText("Details")[0]!);
@@ -37,4 +37,10 @@ it("uses a URL-controlled query and distinguishes the two-minute boundary", () =
   expect(screen.queryByText("KXBTC15M-EXACT")).not.toBeInTheDocument();
   fireEvent.change(screen.getByRole("searchbox"),{target:{value:"BTC"}});
   expect(changed).toHaveBeenCalledWith("BTC");
+});
+
+it("never claims records are loaded while waiting for the archive",()=>{
+ render(<SettlementEvidence rows={[]} status="pending"/>);
+ expect(screen.getByText("Loading settlement evidence…")).toBeVisible();
+ expect(screen.queryByText(/All public assets loaded/)).not.toBeInTheDocument();
 });

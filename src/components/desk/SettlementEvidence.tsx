@@ -9,7 +9,7 @@ export function SettlementEvidence({ status, rows, retrying, onRetry, tickerFilt
   const visible = rows.filter(row => row.ticker.toLowerCase().includes(filter.trim().toLowerCase()));
   return <section className="desk-card">
     <h3 className="desk-label">Recent public settlement evidence</h3>
-    <p className="mt-1 text-xs text-muted-foreground">All public assets loaded, independent of the selected asset above. Use the ticker filter to narrow the archive.</p>
+    <p className="mt-1 text-xs text-muted-foreground">The archive covers recent public records across assets, independent of the selected asset above. Use the ticker filter to narrow the loaded records.</p>
     {status !== "success" ? <p role={status === "error" ? "alert" : "status"} className="mt-2 text-sm">{status === "error" ? "Settlement evidence unavailable." : "Loading settlement evidence…"}</p> :
       rows.length === 0 ? <p className="mt-2 text-sm">No public settlement evidence returned.</p> : <>
         <p className="mt-2 text-sm">Showing {visible.length} of {rows.length} latest loaded records (up to 40).</p>

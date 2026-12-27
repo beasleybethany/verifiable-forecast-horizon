@@ -1,12 +1,13 @@
-import { CRITICAL_FEED_MAX_AGE_SEC, DEFAULT_CONFIG, hasFreshMarketQuote, type ForecastResult, type Guards } from "./forecast";
+import { CRITICAL_FEED_MAX_AGE_SEC, DEFAULT_CONFIG, hasFreshMarketQuote, type ForecastResult, type Guards, type LiveInput } from "./forecast";
 import { MAX_FEED_DISAGREEMENT_PCT, hasAgreedPrices } from "./feed-health";
 import type { MarketView } from "./types";
+import { closedLookbackNote } from "./live-display-diagnostics";
 import type { SpotView } from "@/hooks/useSpotFeeds";
 
 /** Presentation order, not the decision engine's gate order. */
 export const DISPLAY_FAULT_ORDER = [
   "KALSHI_COOLDOWN","SNAPSHOT_UNAVAILABLE","QUOTE_STALE","CONTRACT_UNVERIFIED","REFERENCE_MISSING","WINDOW_CLOSED",
-  "MODEL_INVALID","FEED_STALE","FEED_MISSING","FEED_DISAGREEMENT","FEED_EVIDENCE_UNAVAILABLE","FEATURES_INCOMPLETE",
+  "MODEL_INVALID","FEED_STALE","FEED_MISSING","FEED_DISAGREEMENT","CANDLE_LOOKBACK_INCOMPLETE","FEED_EVIDENCE_UNAVAILABLE","FEATURES_INCOMPLETE",
   "MODEL_GUARDS_UNAVAILABLE","MODEL_UNVALIDATED","OUTSIDE_ENTRY_WINDOW","ANOMALY_BLOCK","DRIFT_BLOCK","ACCURACY_BLOCK",
   "FEE_UNVERIFIED","QUOTES_UNUSABLE","EDGE_INSUFFICIENT","PAPER_COST_CAP","PRICE_MISMATCH","TRAINING_STORE_LAG",
 ] as const;
@@ -18,7 +19,7 @@ export function sortObservedFaults(faults: readonly DiagnosticFault[]): Diagnost
 
 type Input = {now:number; cooldownNote:string; healthySnapshot:boolean; market:MarketView|undefined;
   spot:SpotView|undefined; forecast:ForecastResult; guards:Guards|undefined; guardEvidenceAvailable:boolean;
-  marketOnly:boolean;};
+  marketOnly:boolean; live?:LiveInput;};
 const valid = (v:number|null|undefined):v is number => typeof v==="number"&&Number.isFinite(v);
 const seconds = (ms:number) => (ms/1000).toFixed(3)+"s";
 /** Only list observed public faults. The existing engine decides entry and headline;
@@ -50,7 +51,9 @@ export function observedDeskFaults(i:Input):DiagnosticFault[] {
       }
       if(valid(i.spot.spreadPct)&&i.spot.spreadPct>=MAX_FEED_DISAGREEMENT_PCT&&!hasAgreedPrices(i.spot.spreadPct)) add("FEED_DISAGREEMENT","Venue spread "+i.spot.spreadPct.toFixed(3)+"%; must be below "+MAX_FEED_DISAGREEMENT_PCT+"%.");
     }
-    if(f.gate==="feed" && !out.some(x=>["FEED_STALE","FEED_MISSING","FEED_DISAGREEMENT","QUOTE_STALE"].includes(x.code))) add("FEED_EVIDENCE_UNAVAILABLE","Required exchange or feature evidence did not pass the recorded feed check; additional cause unverified.");
+    const lookback = closedLookbackNote(i.live);
+    if (lookback) add("CANDLE_LOOKBACK_INCOMPLETE",lookback);
+    if(f.gate==="feed" && !out.some(x=>["FEED_STALE","FEED_MISSING","FEED_DISAGREEMENT","CANDLE_LOOKBACK_INCOMPLETE","QUOTE_STALE"].includes(x.code))) add("FEED_EVIDENCE_UNAVAILABLE","Required exchange or feature evidence did not pass the recorded feed check; additional cause unverified.");
     if(f.gate==="features") add("FEATURES_INCOMPLETE",f.reason);
     if(!i.guardEvidenceAvailable) add("MODEL_GUARDS_UNAVAILABLE","Current validation and safeguard evidence unavailable.");
     else if(g&&!g.modelRejected && (!g.model || !g.model.validated || g.model.status!=="current_production")) add("MODEL_UNVALIDATED","No current validated model; eligible validation count must come from recorded validation evidence.");

@@ -149,6 +149,7 @@ export function signalLabel(signal: string, yesDirection: Direction | null): str
 }
 
 export const CRITICAL_FEED_MAX_AGE_SEC = 4;
+export const MIN_LIVE_CLOSED_BARS = 61;
 export const MAX_MARKET_QUOTE_AGE_MS = CRITICAL_FEED_MAX_AGE_SEC * 1000;
 
 export function hasFreshMarketQuote(fetchedAt: number, observedAt: number): boolean {
@@ -163,8 +164,8 @@ function quality(live: LiveInput): Quality {
     return !feed || !Number.isFinite(feed.ageSec) || feed.ageSec < 0 || feed.ageSec > CRITICAL_FEED_MAX_AGE_SEC;
   });
   if (criticalFeedUnavailable || !hasAgreedPrices(live.spreadPct)) return "LOW";
-  if (live.feedsLive >= 3 && live.bars.length >= 61 && (live.spreadPct ?? 1) < 0.15) return "HIGH";
-  if (live.feedsLive >= 2 && live.bars.length >= 61) return "MEDIUM";
+  if (live.feedsLive >= 3 && live.bars.length >= MIN_LIVE_CLOSED_BARS && (live.spreadPct ?? 1) < 0.15) return "HIGH";
+  if (live.feedsLive >= 2 && live.bars.length >= MIN_LIVE_CLOSED_BARS) return "MEDIUM";
   return "LOW";
 }
 

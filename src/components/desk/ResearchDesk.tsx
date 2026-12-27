@@ -159,18 +159,21 @@ export function ResearchDesk({ section, resultAsset = null, onResultAsset, evide
   const now = stream.now;
   const manualYes = (() => { const n = Number(manual); return manual !== "" && n >= 1 && n <= 99 ? n / 100 : null; })();
 
-  const { forecasts, canonicalForecasts } = useMemo(() => {
+  const { forecasts, canonicalForecasts, liveInputs } = useMemo(() => {
     const forecasts: Partial<Record<AssetId, ForecastResult>> = {};
     const canonicalForecasts: Partial<Record<AssetId, ForecastResult>> = {};
+    const liveInputs: Partial<Record<AssetId, LiveInput>> = {};
     for (const m of markets) {
+      const live = toLive(spots[m.asset], closedByAsset[m.asset], now);
+      liveInputs[m.asset] = live;
       const pair = evaluateForecastPair({
-        market: m, live: toLive(spots[m.asset], closedByAsset[m.asset], now),
+        market: m, live,
         guards: guards[m.asset] ?? NO_GUARDS, now,
       }, preview, m.asset === asset ? manualYes : null);
       forecasts[m.asset] = pair.display;
       canonicalForecasts[m.asset] = pair.canonical;
     }
-    return { forecasts, canonicalForecasts };
+    return { forecasts, canonicalForecasts, liveInputs };
   }, [markets, spots, closedByAsset, guards, now, preview, manualYes, asset]);
 
   const cfg = getAsset(asset);
@@ -222,11 +225,11 @@ export function ResearchDesk({ section, resultAsset = null, onResultAsset, evide
     : quoteStatus === "Rules unverified" ? "The contract’s YES and NO rules haven’t been verified."
     : quoteStatus === "Unavailable" ? "No current Kalshi contract quote is available for this asset."
     : estimateBlocker({ preview: false, stream: stream.status,
-      hasMarket: market != null, mappingVerified: market?.mappingVerified === true, quoteFresh, current: Boolean(verifiedMarket && canonical.quality !== "LOW"), reason: explainRecordedLiveReason(canonical, spots[asset]) });
+      hasMarket: market != null, mappingVerified: market?.mappingVerified === true, quoteFresh, current: Boolean(verifiedMarket && canonical.quality !== "LOW"), reason: explainRecordedLiveReason(canonical, spots[asset], liveInputs[asset]) });
   const canonicalCurrent = currentContract(market, now, quoteStatus) && canonical.quality !== "LOW";
   const projected = projectPaperDecision({forecast:canonical,market,now,live:canonicalCurrent,blocker});
   const sharedReason = cfg.kind === "commodity" ? "Market data only" : projected.why;
-  const activeFaults = observedDeskFaults({now,cooldownNote,healthySnapshot:stream.status==="healthy",market,spot:spots[asset],forecast:canonical,guards:guards[asset],guardEvidenceAvailable:!!stream.state&&stream.status==="healthy"&&!stream.state.errors.includes("Safety guard data unavailable")&&!!guards[asset],marketOnly:cfg.kind==="commodity"});
+  const activeFaults = observedDeskFaults({now,cooldownNote,healthySnapshot:stream.status==="healthy",market,spot:spots[asset],forecast:canonical,guards:guards[asset],guardEvidenceAvailable:!!stream.state&&stream.status==="healthy"&&!stream.state.errors.includes("Safety guard data unavailable")&&!!guards[asset],marketOnly:cfg.kind==="commodity",...(liveInputs[asset] ? {live:liveInputs[asset]} : {})});
   const practicePauseReason = preview || manualYes !== null ? "Preview is on. Turn it off to save a practice entry."
     : cfg.kind !== "crypto" ? "Practice is only available on supported crypto contracts."
     : quoteCooldown ? blocker : stream.status === "connecting" ? "Waiting to connect to Kalshi market data."
@@ -311,7 +314,7 @@ export function ResearchDesk({ section, resultAsset = null, onResultAsset, evide
             {stream.state?.errors.length ? <p className="text-muted-foreground">Some data sources reported errors. See System Health for details.</p> : null}
           </section>
           {telemetry}
-          <ContractsTable markets={markets} forecasts={canonicalForecasts} quotesUsable={stream.status === "healthy" && !quoteCooldown} now={now} onSelect={chooseAsset} selected={asset} spots={spots} />
+          <ContractsTable markets={markets} forecasts={canonicalForecasts} quotesUsable={stream.status === "healthy" && !quoteCooldown} now={now} onSelect={chooseAsset} selected={asset} spots={spots} liveInputs={liveInputs} emptyMessage={stream.status === "connecting" ? "Connecting to Kalshi — waiting for verified contracts." : quoteCooldown ? "Kalshi quote requests are paused. Waiting for a verified quote." : stream.status === "stale" ? "Market feed delayed — waiting for verified contracts." : stream.state?.errors.length ? "No verified contracts available; one or more market reads failed." : "No verified active contracts returned."} />
           {exchangeChart}
           <details className="desk-card decision-research">
             <summary>{cfg.label} data sources and indicators</summary>
