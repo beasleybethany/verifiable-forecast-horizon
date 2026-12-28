@@ -1,4 +1,4 @@
-import {useState} from "react";
+import {useMemo,useState} from "react";
 import { liveCalibration, matchedBrierSkill, CALIBRATION_MARKS, type CalibrationMark, type CalibrationRecord } from "@/lib/desk/live-calibration";
 
 export function FairMarketComparison({paired,baseline}:{paired:ReturnType<typeof liveCalibration>["paired"];baseline:boolean}) {
@@ -50,8 +50,14 @@ function CalibrationPlot({ bins }: { bins: ReturnType<typeof liveCalibration>["b
 }
 
 export function LiveCalibrationPanel({rows,asset}:{rows:readonly CalibrationRecord[];asset:string}) {
+  const statsByMark=useMemo(()=>({3:liveCalibration(rows,asset,3),6:liveCalibration(rows,asset,6),9:liveCalibration(rows,asset,9),12:liveCalibration(rows,asset,12)}),[rows,asset]);
+  return <CalibrationReadout asset={asset} statsByMark={statsByMark}/>;
+}
+
+export type CalibrationByMark = Record<CalibrationMark,ReturnType<typeof liveCalibration>>;
+export function CalibrationReadout({statsByMark,asset}:{statsByMark:CalibrationByMark;asset:string}) {
   const [minute,setMinute] = useState<CalibrationMark>(3);
-  const stats=liveCalibration(rows,asset,minute);
+  const stats=statsByMark[minute];
   const pct=(n:number|null)=>n===null?"—":(n*100).toFixed(1)+"%";
   return <section className="desk-card space-y-3" aria-label="Probability calibration against official outcomes">
     <h3 className="desk-label">{asset} · probability calibration</h3>

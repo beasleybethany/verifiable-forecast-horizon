@@ -13,7 +13,7 @@ import { DEFAULT_CONFIG, NO_GUARDS, forecast, hasFreshMarketQuote, type Forecast
 import type { Candle, MarketView } from "@/lib/desk/types";
 import { getCandles } from "@/lib/desk.functions";
 import { hasFreshLookback } from "@/lib/desk/candle-integrity";
-import { getPublicTrackRecords, getPublicDiagnostics, getPublicSettlementEvidence } from "@/lib/desk-data.functions";
+import { getPublicTrackRecords, getPublicHomePaperSummary, getPublicHomeCalibration, getPublicDiagnostics, getPublicSettlementEvidence } from "@/lib/desk-data.functions";
 import { needsLiveMarketData, focusSelectedAsset } from "@/lib/desk/workspace-market-demand";
 import { useBackendStream } from "@/hooks/useBackendStream";
 import { useSpotFeeds, type SpotView } from "@/hooks/useSpotFeeds";
@@ -24,7 +24,7 @@ import { OfflineValidationReadout } from "@/components/desk/OfflineValidationRea
 import { ValidationEvidencePanel } from "@/components/desk/ValidationEvidencePanel";
 import { HistoricalCoveragePanel } from "@/components/desk/HistoricalCoveragePanel";
 import { ExpandedCryptoCoverage } from "@/components/desk/ExpandedCryptoCoverage";
-import { LiveCalibrationPanel } from "@/components/desk/LiveCalibrationPanel";
+import { CalibrationReadout } from "@/components/desk/LiveCalibrationPanel";
 import { PracticeTrades } from "@/components/desk/PracticeTrades";
 import { OwnerResearchConsole } from "@/components/desk/OwnerResearchConsole";
 import { CheckpointTimeline } from "@/components/desk/CheckpointTimeline";
@@ -183,13 +183,25 @@ export function ResearchDesk({ section, resultAsset = null, onResultAsset, evide
 
   useSignalNotifier(markets, canonicalForecasts, alerts, sound, preferences.quiet, liveEnabled);
 
-  const needsHistory = section === "home" || section === "track-record" || section === "paper-trading-ev";
+  const needsHistory = section === "track-record" || section === "paper-trading-ev";
   const records = useQuery({
     enabled: needsHistory,
     queryKey: ["records"],
     queryFn: () => getPublicTrackRecords(),
     refetchInterval: 60000,
     staleTime: 30000,
+  });
+  const homePaper = useQuery({
+    enabled: section === "home",
+    queryKey: ["home-paper-summary"],
+    queryFn: () => getPublicHomePaperSummary(),
+    refetchInterval: 60_000, staleTime: 30_000,
+  });
+  const homeCalibration = useQuery({
+    enabled: section === "home" && expandedOpen,
+    queryKey: ["home-calibration",asset],
+    queryFn: () => getPublicHomeCalibration({data:{asset}}),
+    refetchInterval: expandedOpen ? 60_000 : false, staleTime: 30_000,
   });
   const diagnostics = useQuery({
     enabled: section === "system-health",
@@ -281,7 +293,7 @@ export function ResearchDesk({ section, resultAsset = null, onResultAsset, evide
           <div className="decision-hero">{forecastSummary}{exchangeChart}</div>
           {cfg.kind !== "commodity" && !preview && manualYes === null && <div className="home-market-review"><KalshiMarketReview contract={verifiedMarket ?? null} now={now} /></div>}
           <p className="observatory-strip"><span>Read-only research</span><span>Official Kalshi settlement</span><span>No live or demo orders</span></p>
-          <PaperResultsPreview rows={records.data ?? []} status={records.status} />
+          <PaperResultsPreview summary={homePaper.data} status={homePaper.status} />
           <details className="desk-card decision-research" onToggle={event=>setExpandedOpen(event.currentTarget.open)}>
             <summary>Forecast evidence and comparison</summary>
             <div className="mt-3 grid gap-3">
@@ -291,8 +303,8 @@ export function ResearchDesk({ section, resultAsset = null, onResultAsset, evide
                 <a className="decision-result-link" href="/desk/minute-intelligence">Minute Intelligence</a>
                 <a className="decision-result-link" href="/desk/system-health">System Health</a>
               </div>
-              {records.status === "success" ? <LiveCalibrationPanel rows={records.data ?? []} asset={asset} />
-                : <p role="status">{records.status === "error" ? "Comparison history unavailable." : "Loading comparison history…"}</p>}
+              {homeCalibration.status === "success" && homeCalibration.data ? <CalibrationReadout statsByMark={homeCalibration.data} asset={asset} />
+                : <p role="status">{homeCalibration.status === "error" ? "Comparison history unavailable." : "Loading comparison history…"}</p>}
               <ExpandedCryptoCoverage now={now} open={expandedOpen} primaryPaused={quoteCooldown || stream.status !== "healthy"} />
             </div>
           </details>
