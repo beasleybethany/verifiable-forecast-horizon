@@ -7,7 +7,8 @@ export function needsLiveMarketData(section: Workspace, browserAlerts: boolean, 
   return section !== "track-record" && section !== "evidence-archive" && section !== "ai-research-assistant" && section !== "methodology";
 }
 
-/** Only these views show one asset; preserve all-asset notification coverage. */
+/** These views show one selected asset, including their spoken-summary preview.
+ * Keep every asset on all-market screens and when notifications/sound are enabled. */
 export function focusSelectedAsset(section: Workspace, browserAlerts: boolean, chime: boolean): boolean {
-  return !browserAlerts && !chime && (section === "home" || section === "prediction-engine");
+  return !browserAlerts && !chime && (["home", "prediction-engine", "minute-intelligence", "research-laboratory", "paper-trading-ev", "settings", "alerts-notifications"] as readonly Workspace[]).includes(section);
 }
