@@ -1,10 +1,14 @@
 import { useEffect, useState } from "react";
 import { hasFreshMarketQuote } from "@/lib/desk/forecast";
 import { capturePracticeTrade, practiceCost, practiceOutcome, parsePracticeTrades, type PracticeSide, type PracticeTrade } from "@/lib/desk/practice-trades";
+import { advanceExitStudy, canStudy, newExitStudy, parseExitStudies, studyBid, studyKey, type ExitStudy } from "@/lib/desk/practice-exit";
+import { protectionMeta, RISK_POLICY, trailingStopCents } from "@/lib/desk/risk-policy";
 import type { MarketView } from "@/lib/desk/types";
 import type { PublicRecord } from "@/lib/desk/public-research";
 
 const STORAGE = "horizon.practice-trades.v1";
+const STUDIES = "horizon.practice-exit-study.v1";
+const TRIGGERS = {hard_stop:"Hard stop",stop_loss:"Stop loss",take_profit:"Take profit",trailing_stop:"Trailing stop"} as const;
 const UNRESOLVED_AFTER_MS = 2 * 60 * 60 * 1000;
 const central = new Intl.DateTimeFormat("en-US", { timeZone: "America/Chicago", month: "short", day: "numeric", hour: "numeric", minute: "2-digit", second: "2-digit", timeZoneName: "short" });
 
@@ -13,21 +17,42 @@ export function PracticeTrades({ market, now, enabled, feeVerified, records, rec
   recordsStatus?: "pending" | "error" | "success"; blockedReason?: string;
 }) {
   const [trades, setTrades] = useState<PracticeTrade[]>([]);
+  const [studies, setStudies] = useState<ExitStudy[]>([]);
+  const [studyStorageError, setStudyStorageError] = useState(false);
   const [storage, setStorage] = useState<"loading" | "ready" | "unavailable">("loading");
   const [message, setMessage] = useState("");
   const [hidden, setHidden] = useState<string[]>([]);
   useEffect(() => {
     function refresh() {
-      try { setTrades(parsePracticeTrades(localStorage.getItem(STORAGE))); setStorage("ready"); }
+      try {
+        const current=parsePracticeTrades(localStorage.getItem(STORAGE));
+        setTrades(current); setStudies(parseExitStudies(localStorage.getItem(STUDIES),current)); setStorage("ready");
+      }
       catch { setStorage("unavailable"); }
     }
     function onStorage(event: StorageEvent) {
-      if (event.key === STORAGE || event.key === null) refresh();
+      if (event.key === STORAGE || event.key === STUDIES || event.key === null) refresh();
     }
     refresh();
     window.addEventListener("storage", onStorage);
     return () => window.removeEventListener("storage", onStorage);
   }, []);
+  const studyEnabled=enabled && !blockedReason;
+  // Observe only actual fresh quotes while this route is open. No requests, orders, or retroactive fills.
+  useEffect(() => {
+    if (storage !== "ready") return;
+    try {
+      const currentTrades=parsePracticeTrades(localStorage.getItem(STORAGE));
+      const current=parseExitStudies(localStorage.getItem(STUDIES),currentTrades);
+      const updated=current.map(study=>{
+        const t=currentTrades.find(row=>studyKey(row)===study.key);
+        return t ? advanceExitStudy(t,study,market,now,studyEnabled,feeVerified) : study;
+      });
+      if (updated.some((row,i)=>row!==current[i])) {
+        localStorage.setItem(STUDIES,JSON.stringify(updated)); setStudies(updated);
+      }
+    } catch { setStudyStorageError(true); }
+  }, [market,now,studyEnabled,feeVerified,storage,trades]);
   const yes = enabled ? capturePracticeTrade(market, "YES", now, feeVerified) : null;
   const no = enabled ? capturePracticeTrade(market, "NO", now, feeVerified) : null;
   const already = trades.some(t => t.ticker === market?.ticker);
@@ -58,6 +83,12 @@ export function PracticeTrades({ market, now, enabled, feeVerified, records, rec
       localStorage.setItem(STORAGE, JSON.stringify(next));
       setTrades(next);
       setMessage("Practice trade saved. No order was sent.");
+      if (studyEnabled && feeVerified && canStudy(t)) {
+        try {
+          const armed=[...parseExitStudies(localStorage.getItem(STUDIES),next),newExitStudy(t)];
+          localStorage.setItem(STUDIES,JSON.stringify(armed)); setStudies(armed);
+        } catch { setStudyStorageError(true); }
+      }
     } catch { setMessage("Practice trade could not be saved. No order was sent."); }
   }
   return <section className="desk-card space-y-4" aria-label="Practice trades">
@@ -66,6 +97,12 @@ export function PracticeTrades({ market, now, enabled, feeVerified, records, rec
       <span className="forecast-research-badge">Pretend money only</span>
     </div>
     <p className="text-sm text-muted-foreground">Try one contract at the current asking price, including estimated costs. No order is sent. These entries stay in this browser. They don’t count toward Horizon’s model or market-favorite results.</p>
+    <div className="rounded-lg border border-border p-3 text-sm space-y-1" aria-label="Automatic simulated exit study">
+      <h4 className="font-semibold">Automatic simulated exits</h4>
+      <p>New practice entries from {RISK_POLICY.minEntryPriceCents}¢ to {RISK_POLICY.maxEntryPriceCents}¢ with verified fees include a separate stop-loss, hard-stop, trailing-stop and take-profit study.</p>
+      <p className="text-xs text-muted-foreground">Keep this Practice page open on the selected coin. The study pauses when quotes are stale, coverage is interrupted, or you leave the page. A bid is an estimate, not a guaranteed fill. The original hold-to-settlement result stays unchanged.</p>
+      {studyStorageError && <p role="status">Exit study storage unavailable. Do not rely on automatic simulated exits.</p>}
+    </div>
     <div className="rounded-lg border border-border bg-secondary/40 p-3">
       <h4 className="font-semibold">{storage === "loading" ? "Opening your practice log…"
         : storage === "unavailable" ? "Practice log unavailable"
@@ -97,9 +134,18 @@ export function PracticeTrades({ market, now, enabled, feeVerified, records, rec
               : recordsStatus === "pending" ? "Checking official result…"
               : unresolved ? "Unresolved — no exact matching official result in loaded records"
               : "Waiting for a matching official result";
+            const study=studies.find(row=>row.key===studyKey(t));
+            const levels=study ? protectionMeta(t.price) : null;
+            const bid=study ? studyBid(t,market,now,studyEnabled,feeVerified) : null;
+            const trailing=study ? trailingStopCents(study.highWater,t.price) : null;
             return <li key={t.ticker} className="rounded-md border border-border p-3 text-sm">
               <p className="font-medium">{t.asset} · Practice {t.side}</p>
               <p>{label}</p>
+              {study && levels && <div className="mt-2 rounded-md border border-border p-2 text-xs space-y-1" aria-label="Simulated exit comparison">
+                <p className="font-medium">Separate exit study · {study.exit ? TRIGGERS[study.exit.trigger] : now>=t.end ? "Window ended; no observed exit" : studyStorageError || bid===null ? "Paused — waiting for fresh matching bid" : "Monitoring matching bid"}</p>
+                {study.exit ? <><p>Observed bid {study.exit.bid}¢ · After estimated entry and exit costs: <strong>{study.exit.net>0?"+":""}{study.exit.net}¢ simulated</strong></p><p>Quote observed {central.format(study.exit.quoteAt)} · Exit fee {study.exit.fee}¢ · Allowance {study.exit.allowance}¢</p></>
+                  : <><p>Stop {levels.stopLossCents}¢ · Hard stop {levels.hardStopCents}¢ · Profit target {levels.takeProfitCents}¢{trailing!==null&&` · Trailing stop ${trailing}¢`}</p>{bid!==null&&<p>Observed bid {bid}¢ · Normal stop confirmations {study.breaches}/{RISK_POLICY.confirmPolls}</p>}</>}
+              </div>}
               {unresolved && <div className="mt-1 text-xs text-muted-foreground">
                 <p>This is not a loss. Horizon will score it if matching evidence appears.</p>
                 <button type="button" className="min-h-11 underline" onClick={() => setHidden(current => [...current, t.ticker])}>Hide for this session</button>

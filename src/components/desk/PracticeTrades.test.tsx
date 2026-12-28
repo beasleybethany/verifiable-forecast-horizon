@@ -69,3 +69,16 @@ it("marks an old unmatched practice entry unresolved and hides it reversibly wit
   fireEvent.click(screen.getByRole("button", { name: "Show 1 hidden entry" }));
   expect(screen.getByText(/Unresolved — no exact matching/)).toBeVisible();
 });
+it("automatically records a separate simulated exit without overwriting official settlement results",()=>{
+  const now=Date.now();
+  const market={ticker:"TEST-EXIT",asset:"BTC",rulesSha256:"mock",mappingVerified:true,status:"active",windowStart:now-60_000,windowEnd:now+60_000,fetchedAt:now,yesAsk:.50,noAsk:.51,yesBid:.49} as MarketView;
+  const {rerender}=render(<PracticeTrades market={market} now={now} enabled feeVerified records={[]} />);
+  fireEvent.click(screen.getByRole("button",{name:/Practice YES/}));
+  expect(screen.getByText(/Separate exit study/)).toBeVisible();
+  const original=localStorage.getItem("horizon.practice-trades.v1");
+  rerender(<PracticeTrades market={{...market,yesBid:.76,fetchedAt:now+2000}} now={now+2000} enabled feeVerified records={[]}/>);
+  expect(screen.getByText(/Separate exit study · Take profit/)).toBeVisible();
+  expect(screen.getByText("+20¢ simulated")).toBeVisible();
+  expect(screen.getByText("Waiting for a matching official result")).toBeVisible();
+  expect(localStorage.getItem("horizon.practice-trades.v1")).toBe(original);
+});
