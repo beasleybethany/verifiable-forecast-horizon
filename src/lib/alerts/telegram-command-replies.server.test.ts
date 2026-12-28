@@ -14,6 +14,20 @@ describe("Telegram read-only research responses",()=>{
   const text=await commandReply(admin,{name:"signal",asset:"BTC"},now);
   expect(text).toContain("unvalidated baseline");expect(text).toContain("WAIT");expect(text).toContain("not a quote or trade instruction");expect(text).toContain("marketTicker=KXBTC15M-26DEC280900-00");
  });
+ it("explains the recorded blocker without exposing arbitrary raw error text",async()=>{
+  const row={ticker:"KXBTC15M-26DEC280915-15",captured_at:new Date(now-1000).toISOString(),window_end:new Date(now+600000).toISOString(),p_up_baseline:null,model_validated:false,missed:false,gate:"feed",reason:"private provider error"};
+  const text=await commandReply(mockAdmin({data:row,error:null}),{name:"signal",asset:"BTC"},now);
+  expect(text).toContain("This round is still open.");expect(text).toContain("Required live price evidence was missing, too old, or disagreed.");expect(text).not.toContain("private provider error");
+  const quote=await commandReply(mockAdmin({data:{...row,reason:"Kalshi market quote older than four seconds at evidence completion"},error:null}),{name:"signal",asset:"BTC"},now);
+  expect(quote).toContain("Kalshi quote was too old");
+ });
+ it("labels expired rounds and preserves the recorded forecast bounds",async()=>{
+  const row={ticker:"KXBTC15M-26DEC280900-00",captured_at:new Date(now-180000).toISOString(),window_end:new Date(now).toISOString(),p_up_baseline:0,model_validated:false,missed:false,gate:"window"};
+  const text=await commandReply(mockAdmin({data:row,error:null}),{name:"signal",asset:"BTC"},now);
+  expect(text).toContain("This round has already ended.");expect(text).toContain("DOWN · P(UP) 1.0%");expect(text).toContain("outside the paper-entry time window");
+  const miss=await commandReply(mockAdmin({data:{...row,missed:true},error:null}),{name:"signal",asset:"BTC"},now);
+  expect(miss).toContain("missed its capture deadline");expect(miss).not.toContain("P(UP)");
+ });
  it("does not infer a forecast when missing or data unavailable",async()=>{
   expect(await commandReply(mockAdmin({data:null,error:null}),{name:"signal",asset:"ETH"},now)).toContain("no recorded checkpoint");
   expect(await commandReply(mockAdmin({data:null,error:{message:"secret data"}}),{name:"signal"},now)).not.toContain("secret data");

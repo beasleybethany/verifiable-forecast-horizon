@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { isStrikeTie } from "./settlement-tie";
 import { settlePending } from "./settle.server";
-import { kalshiGet } from "../kalshi.server";
+import { kalshiGet, sha256Hex } from "../kalshi.server";
 import type { Admin } from "./server/admin";
 
 vi.mock("../kalshi.server", () => ({ kalshiGet: vi.fn(), sha256Hex: vi.fn() }));
@@ -32,6 +32,7 @@ describe("SOL four-decimal settlement known answers: existing policy only", () =
       select: vi.fn().mockReturnThis(),
       eq: vi.fn().mockReturnThis(),
       lt: vi.fn().mockReturnThis(),
+      gte: vi.fn().mockReturnThis(),
       order: vi.fn().mockReturnThis(),
       limit: vi.fn().mockReturnThis(),
       abortSignal: vi.fn().mockResolvedValue({data:[{ticker}],error:null}),
@@ -57,6 +58,33 @@ describe("SOL four-decimal settlement known answers: existing policy only", () =
     expect(out.checks).toHaveLength(1);
     expect(out.checks[0]).toMatchObject({category,ok:false,blocks:category==="settlement_mismatch"});
     expect(rpc).not.toHaveBeenCalled();
-    expect(from).toHaveBeenCalledTimes(1);
+    expect(from).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("fresh settlement lane is not blocked by retained old ties",()=>{
+  it("grades a verified current result while leaving the old tie untouched in one provider request",async()=>{
+    vi.clearAllMocks();
+    const close=now-900000,open=close-900000;
+    const recentTicker="KXBTC15M-recent",oldTicker="KXBTC15M-old";
+    const date=(v:number)=>new Date(v).toISOString(), hash="a".repeat(64);
+    const recent={id:"recent",ticker:recentTicker,asset:"BTC",minute:9,window_start:date(open),window_end:date(close),rules_sha256:hash,reference:100,missed:false,signal:"NO SIGNAL",direction:"UP",p_up_baseline:.51};
+    const old={id:"old",ticker:oldTicker,asset:"BTC",minute:9,window_end:date(now-7200000)};
+    const responses=[{data:[recent],error:null},{data:[{window_end:old.window_end}],error:null},{data:[old],error:null}];
+    const from=vi.fn((table:string)=>{
+      const chain={select:vi.fn().mockReturnThis(),eq:vi.fn().mockReturnThis(),lt:vi.fn().mockReturnThis(),gte:vi.fn().mockReturnThis(),order:vi.fn().mockReturnThis(),limit:vi.fn().mockReturnThis(),abortSignal:vi.fn().mockImplementation(async()=>responses.shift()),not:vi.fn().mockReturnThis(),insert:vi.fn().mockResolvedValue({error:null}),upsert:vi.fn().mockResolvedValue({error:null})};
+      if(table==="records"&&!responses.length)chain.limit.mockResolvedValue({data:[],error:null});
+      return chain;
+    });
+    vi.mocked(sha256Hex).mockResolvedValue(hash);
+    const market=(ticker:string,expiration_value:number)=>({ticker,market_type:"binary",strike_type:"greater_or_equal",rules_primary:"If the index is at least the reference, the market resolves to Yes.",status:"finalized",result:"yes",floor_strike:100,expiration_value,settlement_value_dollars:"1",open_time:date(open),close_time:date(close)});
+    vi.mocked(kalshiGet).mockResolvedValue({body:{markets:[market(oldTicker,100),market(recentTicker,101)]},url:"https://example.invalid/markets",signed:true} as Awaited<ReturnType<typeof kalshiGet>>);
+    const rpc=vi.fn().mockResolvedValue({data:1,error:null});
+    const out=await settlePending({from,rpc} as unknown as Admin,now);
+    expect(kalshiGet).toHaveBeenCalledTimes(1);
+    expect(kalshiGet).toHaveBeenCalledWith("/markets?tickers="+recentTicker+","+oldTicker);
+    expect(rpc).toHaveBeenCalledWith("apply_settlements",{p:[expect.objectContaining({id:"recent",official_result:"YES",official_direction:"UP"})]});
+    expect(out.settled).toBe(1);
+    expect(out.checks.some(c=>c.category==="settlement_tie")).toBe(true);
   });
 });
