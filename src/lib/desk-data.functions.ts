@@ -25,6 +25,59 @@ export const getPublicTrackRecords = createServerFn({ method: "GET" }).handler(a
   }
 });
 
+// Home requires exact totals, not the full public record log. Select only
+// rows/columns which can change those totals and aggregate before serialization.
+export const getPublicHomePaperSummary = createServerFn({ method: "GET" }).handler(async () => {
+  try {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { summarizePaper } = await import("./desk/paper-summary");
+    const { paperSkipReason } = await import("./desk/public-research");
+    const rows: import("./desk/paper-summary").PaperRecord[] = [];
+    for (let from = 0; ; from += 500) {
+      const { data, error } = await supabaseAdmin.from("records")
+        .select("kind,minute,ticker,window_start,captured_at,missed,signal,side,entry_price,fees,net_pnl,official_result,gate")
+        .or("kind.eq.paper,and(kind.eq.prediction,side.in.(YES,NO))")
+        .order("captured_at", { ascending: true }).order("id", { ascending: true })
+        .range(from, from + 499);
+      if (error || !data) throw new Error("paper read failed");
+      rows.push(...data.map(row => {
+        const label = paperSkipReason(row.gate);
+        return { ...row, ...(label ? {skip_reason:label} : {}) };
+      }));
+      if (data.length < 500) break;
+    }
+    return summarizePaper(rows.reverse());
+  } catch {
+    throw new Error("Paper results unavailable");
+  }
+});
+
+// Keep all eligible history for one selected asset so the original duplicate,
+// timing, version and 500-window rules apply without an arbitrary row cutoff.
+export const getPublicHomeCalibration = createServerFn({ method: "GET" })
+  .inputValidator(value => z.object({ asset: z.enum(["BTC","ETH","SOL","XRP","DOGE","GOLD","SILVER","OIL"]) }).parse(value))
+  .handler(async ({data: {asset}}) => {
+    try {
+      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+      const { liveCalibration, CALIBRATION_MARKS } = await import("./desk/live-calibration");
+      const rows: import("./desk/live-calibration").CalibrationRecord[] = [];
+      for (let from = 0; ; from += 500) {
+        const {data,error} = await supabaseAdmin.from("records")
+          .select("asset,ticker,kind,minute,missed,probability,official_result,model_version,rules_sha256,window_start,window_end,scheduled_at,captured_at,settled_at,yes_ask,no_ask")
+          .eq("asset",asset).eq("kind","prediction").eq("missed",false)
+          .in("minute",[...CALIBRATION_MARKS]).in("official_result",["YES","NO"]).not("probability","is",null)
+          .order("captured_at",{ascending:true}).order("id",{ascending:true}).range(from,from+499);
+        if(error || !data) throw new Error("calibration read failed");
+        rows.push(...data);
+        if(data.length < 500) break;
+      }
+      rows.reverse();
+      return {3:liveCalibration(rows,asset,3),6:liveCalibration(rows,asset,6),9:liveCalibration(rows,asset,9),12:liveCalibration(rows,asset,12)};
+    } catch {
+      throw new Error("Comparison history unavailable");
+    }
+  });
+
 export const getPublicDiagnostics = createServerFn({ method: "GET" }).handler(async (): Promise<{ incidents: PublicIncident[]; audits: PublicAudit[] }> => {
   try {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
