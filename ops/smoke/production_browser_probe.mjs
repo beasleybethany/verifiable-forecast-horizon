@@ -3,7 +3,7 @@ import { spawn } from "node:child_process";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-const url = "https://verifiable-forecast-horizon-five.vercel.app/";
+const url = "https://horizon-observatory.onrender.com/";
 const profile = await mkdtemp(join(tmpdir(), "forecast-smoke-"));
 const chrome = spawn("google-chrome", ["--headless=new","--no-sandbox","--disable-dev-shm-usage","--disable-background-networking","--remote-debugging-port=9222", "--user-data-dir="+profile,"about:blank"], {stdio:"ignore"});
 const sleep = ms => new Promise(resolve=>setTimeout(resolve,ms));
@@ -25,21 +25,22 @@ try {
     if(msg.id){const cb=pending.get(msg.id);if(cb){pending.delete(msg.id);msg.error?cb.reject(Error(msg.error.message)):cb.resolve(msg.result);}}
     if(msg.method==="Runtime.exceptionThrown")exceptions.push("Uncaught page exception");
   });
-  const call=(method,params={})=>new Promise((resolve,reject)=>{
+  const call=(method,params={},timeoutMs=15000)=>new Promise((resolve,reject)=>{
     const id=++seq;pending.set(id,{resolve,reject});ws.send(JSON.stringify({id,method,params}));
-    setTimeout(()=>{if(pending.delete(id))reject(Error("Browser command timeout: "+method));},15000).unref();
+    setTimeout(()=>{if(pending.delete(id))reject(Error("Browser command timeout: "+method));},timeoutMs).unref();
   });
   const evaluate=async expression=>{
     const r=await call("Runtime.evaluate",{expression,returnByValue:true,awaitPromise:true});
     if(r.exceptionDetails)throw Error("Browser evaluation failed");return r.result.value;
   };
   await call("Page.enable");await call("Runtime.enable");
-  for(const [width,height,mobile] of [[1440,900,false],[390,844,true]]) {
+  for(const [width,height,mobile] of [[1440,900,false],[390,844,true],[375,667,true]]) {
     exceptions.length=0;
     await call("Emulation.setDeviceMetricsOverride",{width,height,deviceScaleFactor:1,mobile});
-    await call("Page.navigate",{url});
+    // A free Render service can legitimately take about a minute to wake.
+    await call("Page.navigate",{url},75000);
     let state;
-    for(let attempt=0;attempt<30;attempt++){
+    for(let attempt=0;attempt<60;attempt++){
       await sleep(1000);
       try {
         state=await evaluate(`(() => ({ title: document.title, currentUrl: location.origin + location.pathname, ready: document.readyState, main: !!document.querySelector("main#workspace-main"), expected: !!document.querySelector('section[aria-label="Current forecast"] dl[aria-label="Current contract"]') && !!document.querySelector('a[href="/desk/track-record"]') && !!document.querySelector('a[href="/desk/system-health"]'), errorPage: document.body?.innerText.includes("This page didn't load") }))()`);
