@@ -80,3 +80,37 @@ it("permits the Home route to place the exchange review after the chart without 
   expect(screen.getByText("$100.00")).toBeVisible();
   expect(screen.getByText("Fresh")).toBeVisible();
 });
+
+it("shows a clearly unvalidated early direction with reversed mapping and entry opening time",()=>{
+  const earlier = now - 240_000;
+  render(<CurrentDecision {...props} now={earlier} market={{...market,fetchedAt:earlier-500}}
+    forecast={{...props.forecast,gate:"window",signal:"NO SIGNAL",modelValidated:false,inTargetWindow:false,pYes:.31}} />);
+  expect(screen.getByText("WAIT · No paper entry")).toBeVisible();
+  expect(screen.getByText("UP (NO) · 69.0% estimated")).toBeVisible();
+  expect(screen.getByText("Unvalidated settlement estimate; not a qualified signal.")).toBeVisible();
+  expect(screen.getByText(/Paper-entry checks open at Dec 21, 11:24:30 AM CST \(in 03:30\)/)).toBeVisible();
+  expect(screen.queryByText(/estimated total/)).not.toBeInTheDocument();
+});
+
+it("does not turn a balanced or missing estimate into a direction",()=>{
+  const {rerender}=render(<CurrentDecision {...props} forecast={{...props.forecast,pYes:.5,gate:"validation",modelValidated:false}}/>);
+  expect(screen.getByText("No clear direction · 50.0% UP")).toBeVisible();
+  rerender(<CurrentDecision {...props} forecast={{...props.forecast,pYes:.8}} now={now+4500}/>);
+  expect(screen.getByText("Direction unavailable")).toBeVisible();
+  expect(screen.getByText("WAIT · No paper entry")).toBeVisible();
+  expect(screen.queryByText(/DOWN \(YES\) ·/)).not.toBeInTheDocument();
+});
+
+it("separates a probability direction from the qualified cost-adjusted side",()=>{
+  render(<CurrentDecision {...props} forecast={{...props.forecast,pYes:.65}}/>);
+  expect(screen.getByText("DOWN (YES) · 65.0% estimated")).toBeVisible();
+  expect(screen.getByRole("heading",{name:"Up · simulate NO"})).toBeVisible();
+  expect(screen.getByText("Settlement probability, not a cost-adjusted paper entry.")).toBeVisible();
+});
+
+it("estimates the expected settlement against the target, not the most recent price movement",()=>{
+  render(<CurrentDecision {...props} market={{...market,yesDirection:"UP"}} forecast={{...props.forecast,pYes:.23,gate:"validation",modelValidated:false,signal:"NO SIGNAL"}} />);
+  expect(screen.getByText("Estimated finish vs target")).toBeVisible();
+  expect(screen.getByText("DOWN (NO) · 77.0% estimated")).toBeVisible();
+  expect(screen.getByText("WAIT · No paper entry")).toBeVisible();
+});
