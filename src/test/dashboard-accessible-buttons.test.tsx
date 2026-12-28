@@ -28,6 +28,8 @@ vi.mock("@/lib/desk.functions", () => ({ getCandles: vi.fn() }));
 // Public research reads are server RPCs, not part of this browser-only test.
 vi.mock("@/lib/desk-data.functions", () => ({
   getPublicTrackRecords: vi.fn().mockResolvedValue([]),
+  getPublicHomePaperSummary: vi.fn(),
+  getPublicHomeCalibration: vi.fn(),
   getPublicDiagnostics: vi.fn().mockResolvedValue({ incidents: [], audits: [] }),
   getPublicMarketFavorite: vi.fn(),
 }));
@@ -50,15 +52,15 @@ vi.mock("@tanstack/react-start", () => ({
 }));
 vi.mock("@tanstack/react-query", () => ({
   useQueries: () => [],
-  useQuery: ({ queryKey }: { queryKey: string[] }) => ({
-    data: queryKey[0] === "records" && mocks.status === "success" ? [] : queryKey[0] === "market-favorite-paper" ? {
+  useQuery: ({ queryKey, enabled }: { queryKey: string[]; enabled?: boolean }) => ({
+    data: queryKey[0] === "home-paper-summary" ? {trades:0,pendingPaper:0,paperSkipped:0,paperMissed:0,paper:0} : queryKey[0] === "home-calibration" && enabled ? Object.fromEntries([3,6,9,12].map(m=>[m,{n:0,version:null,ece:null,brier:null,accuracy:null,paired:{n:0,missing:0,forecastBrier:null,marketBrier:null},bins:[]}])) : queryKey[0] === "records" && mocks.status === "success" ? [] : queryKey[0] === "market-favorite-paper" ? {
       active:true,
       rows:[
         {asset:"BTC",series:"BTC",ticker:"BTC_TEST",window_end:"2026-12-21T17:30:00Z",quote_at:null,side:"YES",ask_units:5000,fee_units:200,official_result:"YES",pnl_units:4800,skip_reason:null},
         {asset:"GOLD",series:"GOLD",ticker:"GOLD_TEST",window_end:"2026-12-21T17:30:00Z",quote_at:null,side:null,ask_units:null,fee_units:null,official_result:null,pnl_units:null,skip_reason:"Kalshi quote unavailable or cooling down"},
       ],
     } : undefined,
-    status: queryKey[0] === "records" ? mocks.status : "pending",
+    status: queryKey[0] === "home-paper-summary" || (queryKey[0] === "home-calibration" && enabled) ? "success" : queryKey[0] === "records" ? mocks.status : "pending",
     isPending: queryKey[0] !== "market-favorite-paper" && (queryKey[0] !== "records" || mocks.status === "pending"),
     isError: queryKey[0] === "records" && mocks.status === "error",
     isFetching: false, refetch: vi.fn(),
@@ -144,7 +146,11 @@ describe("dashboard button accessible names", () => {
   it("names dashboard and expanded system diagnostics buttons", async () => {
     await dashboard();
     expect(screen.getByRole("combobox",{name:"Choose market asset"})).toHaveAccessibleName();
-    expect(screen.getByRole("combobox",{name:"Time checked"})).toHaveAccessibleName();
+    expect(screen.queryByRole("combobox",{name:"Time checked"})).not.toBeInTheDocument();
+    const details=screen.getByText("Forecast evidence and comparison").closest("details")!;
+    details.open=true;
+    fireEvent(details,new Event("toggle",{bubbles:true}));
+    expect(await screen.findByRole("combobox",{name:"Time checked"})).toHaveAccessibleName();
     expect(screen.getByRole("region",{name:"Current forecast"})).toBeInTheDocument();
     expect(screen.getByRole("region",{name:"Paper results overview"})).toBeInTheDocument();
     expect(screen.getAllByRole("heading",{name:"No signal"})).toHaveLength(1);
