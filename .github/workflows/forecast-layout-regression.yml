@@ -1,0 +1,95 @@
+name: Forecast layout regression
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - src/components/desk/CurrentDecision.tsx
+      - src/components/desk/CurrentDecision.test.tsx
+      - .github/workflows/forecast-layout-regression.yml
+permissions:
+  contents: read
+jobs:
+  layout:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      NITRO_PRESET: node-server
+      VITE_SUPABASE_URL: https://example.invalid
+      VITE_SUPABASE_PUBLISHABLE_KEY: ci-placeholder
+      SUPABASE_URL: https://example.invalid
+      SUPABASE_PUBLISHABLE_KEY: ci-placeholder
+      SUPABASE_SERVICE_ROLE_KEY: ci-placeholder
+      LOVABLE_CRON_SECRET: ci-placeholder-not-production
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.3.5'
+      - run: bun install --frozen-lockfile
+      - run: bunx vite build --config vite.independent.config.ts
+      - name: Check Forecast and Prediction Engine at desktop and phone sizes
+        run: |
+          set -eu
+          PORT=4186 HOST=127.0.0.1 node .output/server/index.mjs >/tmp/horizon-preview.log 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          for i in $(seq 1 30); do
+            if curl --silent --fail --max-time 2 http://127.0.0.1:4186/ >/dev/null; then break; fi
+            sleep 1
+          done
+          mkdir -p layout-screenshots
+          node --input-type=module <<'JS'
+          import { spawn } from "node:child_process";
+          import { mkdtemp, rm, writeFile } from "node:fs/promises";
+          import { tmpdir } from "node:os";
+          import { join } from "node:path";
+          const profile=await mkdtemp(join(tmpdir(),"forecast-layout-"));
+          const chrome=spawn("google-chrome",["--headless=new","--no-sandbox","--disable-dev-shm-usage","--remote-debugging-port=9223","--user-data-dir="+profile,"about:blank"],{stdio:"ignore"});
+          const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+          let ws;
+          try {
+            let tab;
+            for(let i=0;i<30;i++){try{const tabs=await (await fetch("http://127.0.0.1:9223/json/list")).json();tab=tabs.find(t=>t.type==="page");if(tab)break;}catch{}await sleep(500);}
+            if(!tab)throw Error("Chrome unavailable");
+            ws=new WebSocket(tab.webSocketDebuggerUrl);
+            await new Promise((r,j)=>{ws.addEventListener("open",r,{once:true});ws.addEventListener("error",j,{once:true});});
+            let seq=0;const pending=new Map(),errors=[];
+            ws.addEventListener("message",e=>{
+              const m=JSON.parse(e.data);
+              if(m.id){const cb=pending.get(m.id);if(cb){pending.delete(m.id);m.error?cb.reject(Error(m.error.message)):cb.resolve(m.result);}}
+              if(m.method==="Runtime.exceptionThrown")errors.push("Uncaught exception");
+              if(m.method==="Runtime.consoleAPICalled"&&m.params.type==="error"&&JSON.stringify(m.params.args).match(/hydration|Minified React error/i))errors.push("React error");
+            });
+            const call=(method,params={})=>new Promise((resolve,reject)=>{let id=++seq;pending.set(id,{resolve,reject});ws.send(JSON.stringify({id,method,params}));setTimeout(()=>{if(pending.delete(id))reject(Error(method+" timed out"));},15000).unref();});
+            await call("Page.enable");await call("Runtime.enable");
+            for(const [width,height,mobile] of [[390,844,true],[1440,900,false]]) {
+              await call("Emulation.setDeviceMetricsOverride",{width,height,deviceScaleFactor:1,mobile});
+              for(const [path,name] of [["/","home"],["/desk/prediction-engine","prediction"]]){
+                errors.length=0;
+                await call("Page.navigate",{url:"http://127.0.0.1:4186"+path});
+                let s;
+                for(let i=0;i<30;i++){
+                  await sleep(500);
+                  const r=await call("Runtime.evaluate",{expression:'({ready:document.readyState,path:location.pathname,width:document.documentElement.scrollWidth,viewport:document.documentElement.clientWidth,card:!!document.querySelector("[aria-label=\\\"Estimated window outcome\\\"]"),wait:document.body.innerText.includes("WAIT · No paper entry"),label:document.querySelector("[aria-label=\\\"Estimated window outcome\\\"]")?.textContent.includes("Estimated finish vs target")})',returnByValue:true});
+                  s=r.result.value;
+                  if(s?.ready==="complete"&&s.path===path&&s.card&&s.wait&&s.label)break;
+                }
+                await sleep(1000);
+                console.log(JSON.stringify({width,height,name,state:s,errors}));
+                const screenshot=await call("Page.captureScreenshot",{format:"png"});
+                await writeFile("layout-screenshots/"+width+"-"+name+".png",Buffer.from(screenshot.data,"base64"));
+                if(!s||s.path!==path||!s.card||!s.wait||!s.label||s.width>s.viewport+2||errors.length)throw Error("Forecast layout regression");
+              }
+            }
+          } finally {ws?.close();chrome.kill();await sleep(300);await rm(profile,{recursive:true,force:true});}
+          JS
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: forecast-layout-screenshots
+          path: layout-screenshots/
