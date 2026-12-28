@@ -42,7 +42,7 @@ it("projects only allowlisted venue failure codes from actual saved source evide
     {source:"coinbase",price:1,eventAt:now-8000,receivedAt:now,latencyMs:10,token:"private"},
     {source:"kraken",price:1,eventAt:now-100,receivedAt:now,latencyMs:10}
   ]}});
-  expect(projected.feed_faults).toEqual([{venue:"coinbase",required:true,code:"FEED_STALE",ageMs:8000},{venue:"bitstamp",required:false,code:"FEED_RESPONSE_UNAVAILABLE"}]);
+  expect(projected.feed_faults).toEqual([{venue:"coinbase",required:true,code:"FEED_STALE",ageMs:8000,ageAtReceiptMs:8000},{venue:"bitstamp",required:false,code:"FEED_RESPONSE_UNAVAILABLE"}]);
   expect(JSON.stringify(projected)).not.toContain("private");
   expect(projectRecord({...row,gate:"feed"}).feed_faults).toBeUndefined();
   expect(projectRecord({...row,gate:"missed",missed:true}).feed_faults).toBeUndefined();
