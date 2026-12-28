@@ -6,7 +6,7 @@ import { coinbaseRange, krakenBars } from "../spot.server";
 import { rulesHash, num, type RawMarket } from "./markets.server";
 import { runIngestionJobs } from "./ingestion-pool";
 import { ingestionHealth, requestOutcome } from "./ingestion-health";
-import { largestMissingClosedRange, recoveryRange, hasFreshClosedCandle, selectHistoryAsset, closedMinuteEnd, MINUTE_MS, MAX_RANGE_MS } from "./history-recovery";
+import { largestMissingClosedRange, recoveryRange, hasFreshClosedCandle, selectHistoryAsset, closedMinuteEnd, MINUTE_MS, MAX_RANGE_MS, createEmptyHistoryRetry } from "./history-recovery";
 import type { Candle } from "./types";
 import { logChecks, type Admin, type Check } from "./server/admin";
 import { HISTORY_COOLDOWN_KEY, ProviderHttpError, cooldownDeadline, persistedCooldown, nextFailureStreak } from "./history-cooldown";
@@ -14,11 +14,12 @@ import { HISTORY_COOLDOWN_KEY, ProviderHttpError, cooldownDeadline, persistedCoo
 export const HISTORY_DAYS = 4.5;
 const FRESHNESS_RANGE_MS = 3 * MINUTE_MS;
 const CRYPTO = ASSETS.filter((a) => a.kind === "crypto");
+const emptyHistoryRetry = createEmptyHistoryRetry();
 
 
 type Bounds = { candles: Record<string, { min: string; max: string; n: number }>; windows: Record<string, { min: string; max: string; n: number }> };
 
-export async function runIngest(admin: Admin, now: number, scope: "full" | "spot" = "full") {
+export async function runIngest(admin: Admin, now: number, scope: "full" | "spot" = "full", retry = emptyHistoryRetry) {
   const { data, error } = await admin.rpc("ingest_bounds").abortSignal(AbortSignal.timeout(8000));
   if (error) throw new Error(`ingest_bounds: ${error.message}`);
   const b = (data ?? { candles: {}, windows: {} }) as unknown as Bounds;
@@ -67,6 +68,7 @@ export async function runIngest(admin: Admin, now: number, scope: "full" | "spot
       jobs.push({ kind: "kw", asset: a, path: `/markets?series_ticker=${a.series}&status=settled&limit=200${wmin != null ? `&max_close_ts=${Math.floor(wmin / 1000) - 1}` : ""}` });
     }
   }
+  let optionalHistoryDeferred: {asset:string;until:string}|undefined;
   let candlesPersisted = 0;
   const newestPersistedCoinbase = new Map<string, number>();
   let throttled = false;
@@ -157,9 +159,17 @@ export async function runIngest(admin: Admin, now: number, scope: "full" | "spot
       checks.push({fingerprint:"ingest:coinbase_history:scan",ok:false,category:"ingest",severity:"low",message:"Bounded historical range scan unavailable",repair:"Retry after recent candles are persisted",evidence:{at:new Date(now).toISOString()}});
     }
     if (range && range.start < freshnessStart && Date.now() - now < 30_000) {
-      const job = {kind:"cb" as const,asset:selected,...range};
-      orderedJobs.push(job);
-      results.push(...await runIngestionJobs([job], execute));
+      const until = retry.deferUntil(selected.id, range, fresh, Date.now());
+      if (until !== null) {
+        optionalHistoryDeferred = {asset:selected.id,until:new Date(until).toISOString()};
+      } else {
+        const job = {kind:"cb" as const,asset:selected,...range};
+        orderedJobs.push(job);
+        const historyResults = await runIngestionJobs([job], execute);
+        results.push(...historyResults);
+        const response = historyResults[0];
+        if (response?.status === "fulfilled") retry.record(selected.id,range,fresh,response.value,Date.now());
+      }
     }
   }
   if (cooldownWriteFailed) throw new Error("Coinbase HTTP 429 cooldown persistence unavailable");
@@ -185,6 +195,6 @@ export async function runIngest(admin: Admin, now: number, scope: "full" | "spot
   if (!throttled && !deferCoinbase && !persisted.error && stored && successfulCandleJob?.status === "fulfilled") {
     await logChecks(admin, [{ fingerprint: HISTORY_COOLDOWN_KEY, ok: true, category: "provider_history_cooldown", severity: "low", message: "Coinbase request returned valid candles and persistence completed", evidence: { at: now, rows: successfulCandleJob.value } }], AbortSignal.timeout(8000));
   }
-  const health=ingestionHealth(CRYPTO.map(a=>a.id),outcomes,stored,Date.now());
+  const health={...ingestionHealth(CRYPTO.map(a=>a.id),outcomes,stored,Date.now()),...(optionalHistoryDeferred ? {optionalHistoryDeferred} : {})};
   return { candles: candlesPersisted, windows: windowRows.length, requests: jobs.length, checks, health };
 }

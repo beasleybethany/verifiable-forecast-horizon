@@ -4,6 +4,7 @@ import { coinbaseRange, krakenBars } from "../spot.server";
 import { kalshiGet } from "../kalshi.server";
 import { logChecks, type Admin } from "./server/admin";
 import { ProviderHttpError, HISTORY_COOLDOWN_KEY } from "./history-cooldown";
+import { createEmptyHistoryRetry } from "./history-recovery";
 import { ASSETS } from "./assets";
 
 vi.mock("../spot.server", () => ({ coinbaseRange: vi.fn(), krakenBars: vi.fn() }));
@@ -110,4 +111,25 @@ describe("independent candle persistence",()=>{
     expect(result.health.healthy).toBe(false);
     expect(result.health.requests.filter(r=>r.provider==="coinbase").every(r=>r.status==="failed")).toBe(true);
   });
+});
+
+it("does not repeat an empty short historical request but still refreshes every recent asset",async()=>{
+  vi.resetAllMocks();
+  const now=Date.now(), end=Math.floor(now/60000)*60000, start=Math.ceil((now-4.5*86400000)/60000)*60000;
+  const {admin,scan}=db(now);
+  const missing=start+5*60000;
+  const stamps=Array.from({length:(end-start)/60000},(_,i)=>start+i*60000).filter(t=>t!==missing).map(t=>({t:new Date(t).toISOString()}));
+  const queue=()=>{for(let i=0;i<stamps.length;i+=1000)scan.mockResolvedValueOnce({error:null,data:stamps.slice(i,i+1000)});};
+  vi.mocked(coinbaseRange).mockImplementation(async(_product,from,to)=>from===missing?[]:candle(to));
+  vi.mocked(krakenBars).mockResolvedValue({bars:[],current:null,filled:0});
+  const guard=createEmptyHistoryRetry();
+  queue();
+  const first=await runIngest(admin,now,"spot",guard);
+  queue();
+  const second=await runIngest(admin,now,"spot",guard);
+  expect(first.requests).toBe(11);
+  expect(second.requests).toBe(10);
+  expect(second.health.optionalHistoryDeferred?.asset).toBeDefined();
+  expect(second.health.healthy).toBe(true);
+  expect(coinbaseRange).toHaveBeenCalledTimes(11);
 });
