@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { closedMinuteEnd, hasFreshClosedCandle, missingClosedRange, recoveryRange, selectHistoryAsset, MINUTE_MS as M, MAX_RANGE_MS } from "./history-recovery";
+import { largestMissingClosedRange, closedMinuteEnd, hasFreshClosedCandle, missingClosedRange, recoveryRange, selectHistoryAsset, MINUTE_MS as M, MAX_RANGE_MS } from "./history-recovery";
 import { cooldownDeadline, nextFailureStreak, persistedCooldown, rateLimitHeaders } from "./history-cooldown";
 
 describe("escalating historical cooldown", () => {
@@ -90,5 +90,22 @@ describe("missing asset history", () => {
   it("prioritizes missing bounds and rotates missing assets rather than returning undefined", () => {
     const assets = [{ id: "BTC", newest: NaN }, { id: "ETH", newest: NaN }, { id: "SOL", newest: 9*M }];
     expect([selectHistoryAsset(assets, 10*M)?.id, selectHistoryAsset(assets, 11*M)?.id]).toEqual(["BTC", "ETH"]);
+  });
+});
+
+describe("large history gaps cannot be starved by one unfillable candle",()=>{
+  it("selects the large outage instead of repeatedly requesting an earlier no-trade minute",()=>{
+    expect(largestMissingClosedRange([0,2*M,3*M,404*M],0,405*M,405*M)).toEqual({start:104*M,end:404*M});
+  });
+  it("rotates equal gaps without requesting known or unfinished candles",()=>{
+    const a=largestMissingClosedRange([0,2*M,4*M],0,5*M,0);
+    const b=largestMissingClosedRange([0,2*M,4*M],0,5*M,M);
+    expect(a).toEqual({start:M,end:2*M});
+    expect(b).toEqual({start:3*M,end:4*M});
+    expect(largestMissingClosedRange([0,M],0,2*M,0)).toBeNull();
+  });
+  it("bounds empty history to the existing 300-minute request cap",()=>{
+    expect(largestMissingClosedRange([],0,400*M,400*M)).toEqual({start:100*M,end:400*M});
+    expect(()=>largestMissingClosedRange([],0,1,0)).toThrow();
   });
 });
