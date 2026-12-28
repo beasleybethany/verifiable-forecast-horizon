@@ -3,6 +3,8 @@ import { getPublicValidationEvidence, getPublicHistoricalCoverage } from "@/lib/
 import { fmtCentralTimestamp } from "@/lib/desk/format";
 import { getAsset, type AssetId } from "@/lib/desk/assets";
 import { validationProgressLabels } from "@/lib/desk/validation-progress";
+import { MARKS } from "@/lib/desk/forecast";
+import { MODEL_CONFIG } from "@/lib/desk/model";
 
 const score = (n: number | null) => n == null ? "—" : n.toFixed(4);
 const percent = (n: number | null) => n == null ? "—" : (n * 100).toFixed(1) + "%";
@@ -36,6 +38,7 @@ export function ValidationEvidencePanel({ asset }: { asset: AssetId }) {
           <div className="flex flex-wrap justify-between gap-x-3 py-1.5"><dt>Required walk-forward folds</dt><dd>{progress.foldsRequired}</dd></div>
           <div className="flex flex-wrap justify-between gap-x-3 py-1.5"><dt>Latest stored Coinbase 1-minute candle</dt><dd>{latest && Number.isFinite(latestMs) ? <time dateTime={latest}>{fmtCentralTimestamp(latestMs)}</time> : coverage.isPending ? "Checking…" : "Unavailable"}</dd></div>
         </dl>
+        <p className="text-xs text-muted-foreground">Each finished 15-minute round can supply at most {MARKS.length} training samples. Reaching {MODEL_CONFIG.minSamples} samples takes at least {Math.ceil(MODEL_CONFIG.minSamples / MARKS.length)} fully usable rounds; missing prices or unverified official results can make it take longer. Having enough data is only the first step, not proof the forecast works.</p>
         <p className="text-xs text-muted-foreground">{progress.historical ? "Sample count is from the latest recorded run, not today's eligibility." : "No verified run sample count is currently available."} Live scored checkpoints and stored candles alone cannot establish the number of eligible training windows.</p>
       </div>}
       {!supported ? <p>Market data only — no forecast model validation configured.</p> : !data ? <><p role={query.isError ? "alert" : "status"}>{query.isPending ? "Checking validation history…" : query.isError ? "Validation evidence unavailable." : "No validation run recorded for this asset."}</p>{query.isError && <button type="button" disabled={query.isFetching} onClick={() => void query.refetch()} className="min-h-11 rounded-md border border-border px-3 text-xs hover:bg-secondary disabled:opacity-50">{query.isFetching ? "Retrying…" : "Retry validation evidence"}</button>}</> : <>
