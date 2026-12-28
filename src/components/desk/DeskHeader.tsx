@@ -7,6 +7,19 @@ import { cn } from "@/lib/utils";
 
 const ASSET_NAMES: Record<AssetId,string> = { BTC:"Bitcoin",ETH:"Ethereum",SOL:"Solana",XRP:"XRP",DOGE:"Dogecoin",GOLD:"Gold",SILVER:"Silver",OIL:"Oil" };
 
+function AssetPicker({asset,onAsset}:{asset:AssetId;onAsset:(a:AssetId)=>void}) {
+  return <label className="decision-asset-select">
+      <span className="sr-only">Choose market asset</span>
+      <select value={asset} onChange={e => {
+        const selected = ASSETS.find(item => item.id === e.target.value);
+        if (selected) onAsset(selected.id);
+      }}>
+        <optgroup label="Crypto forecasts">{ASSETS.filter(a => a.kind === "crypto").map(a => <option key={a.id} value={a.id}>{ASSET_NAMES[a.id]}</option>)}</optgroup>
+        <optgroup label="Market data only">{ASSETS.filter(a => a.kind === "commodity").map(a => <option key={a.id} value={a.id}>{ASSET_NAMES[a.id]}</option>)}</optgroup>
+      </select>
+    </label>;
+}
+
 const STATUS_TEXT: Record<StreamStatus, string> = { connecting: "Backend connecting…", healthy: "Backend live", stale: "Backend stale", paused: "Live checks paused on this page" };
 
 export function DeskHeader(props: {
@@ -25,16 +38,7 @@ export function DeskHeader(props: {
   const { asset, onAsset, status, auth, sound, onSound, notifications, notificationPermission, onNotifications } = props;
   if (props.compact) return <header className="decision-masthead">
     <div><h1>Horizon Observatory</h1><p>Forecast desk</p></div>
-    <label className="decision-asset-select">
-      <span className="sr-only">Choose market asset</span>
-      <select value={asset} onChange={e => {
-        const selected = ASSETS.find(item => item.id === e.target.value);
-        if (selected) onAsset(selected.id);
-      }}>
-        <optgroup label="Crypto forecasts">{ASSETS.filter(a => a.kind === "crypto").map(a => <option key={a.id} value={a.id}>{ASSET_NAMES[a.id]}</option>)}</optgroup>
-        <optgroup label="Market data only">{ASSETS.filter(a => a.kind === "commodity").map(a => <option key={a.id} value={a.id}>{ASSET_NAMES[a.id]}</option>)}</optgroup>
-      </select>
-    </label>
+    <AssetPicker asset={asset} onAsset={onAsset} />
   </header>;
   return (
     <header className="desk-masthead">
@@ -101,22 +105,10 @@ export function DeskHeader(props: {
           <p className="w-full text-xs text-muted-foreground">A verified key is separate from quote availability. Browser alerts need the site open.</p>
         </div>
       </details>
-      <nav aria-label="Asset" className="desk-masthead-assets flex flex-wrap gap-1 pb-1">
-        {ASSETS.map((a) => (
-          <button
-            key={a.id}
-            type="button"
-            onClick={() => onAsset(a.id)}
-            aria-current={a.id === asset ? "true" : undefined}
-            className={cn(
-              "desk-num shrink-0 rounded-xl border px-4 py-2.5 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-ring",
-              a.id === asset ? "border-muted-foreground bg-secondary text-foreground" : "border-border text-muted-foreground hover:text-foreground",
-            )}
-          >
-            {a.label}
-          </button>
-        ))}
-      </nav>
+      <div className="desk-masthead-assets flex items-center gap-2">
+        <span className="text-xs text-muted-foreground">Selected market</span>
+        <AssetPicker asset={asset} onAsset={onAsset} />
+      </div>
     </header>
   );
 }
