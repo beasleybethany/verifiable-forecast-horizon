@@ -34,6 +34,23 @@ describe("Telegram read-only research responses",()=>{
   expect(query.order).toHaveBeenCalledWith("id",{ascending:false});
   expect(query.limit).toHaveBeenCalledWith(120);
  });
+ it("reads minimal official results, deduplicates and preserves the separate paper P&L",async()=>{
+  const row={ticker:"KXBTC15M-X",window_start:new Date(now-900000).toISOString(),minute:3,direction:"UP",official_direction:"UP",official_result:"YES"};
+  const paper={ticker:"KXBTC15M-X",window_start:row.window_start,minute:11,side:"YES",signal:"ENTER YES",entry_price:.6,fees:.02,net_pnl:.37,official_result:"YES"};
+  const a=mockAdmin({data:[row,row],error:null}), b=mockAdmin({data:[paper],error:null});
+  const from=vi.fn().mockImplementationOnce(()=>a.from("records")).mockImplementationOnce(()=>b.from("records"));
+  const text=await commandReply({from} as unknown as Admin,{name:"results"},now);
+  expect(text).toContain("1 right out of 1");expect(text).toContain("1 scored automatic paper entries: +$0.37");
+  const selected=from.mock.results.map(x=>x.value.select.mock.calls[0][0]);
+  expect(selected.join(" ")).not.toContain("inputs");
+ });
+ it("does not let a failed paper lookup erase a verified directional result",async()=>{
+  const row={ticker:"KXBTC15M-X",window_start:new Date(now-900000).toISOString(),minute:3,direction:"UP",official_direction:"DOWN",official_result:"NO"};
+  const a=mockAdmin({data:[row],error:null}), b=mockAdmin({data:null,error:{message:"private provider error"}});
+  const from=vi.fn().mockImplementationOnce(()=>a.from("records")).mockImplementationOnce(()=>b.from("records"));
+  const text=await commandReply({from} as unknown as Admin,{name:"results"},now);
+  expect(text).toContain("0 right out of 1");expect(text).toContain("Automatic paper result lookup unavailable");expect(text).not.toContain("private provider error");
+ });
  it("does not interpret lack of settled paper entries as profit",async()=>{
   const text=await commandReply(mockAdmin({data:[],error:null}),{name:"results"},now);
   expect(text).toContain("No matching scored automatic paper entries");expect(text).toContain("profit/loss unavailable");

@@ -53,6 +53,18 @@ describe("owner-only authenticated commands",()=>{
     expect((await handleTelegramWebhook(req(update()),{...d,reserve:async()=>"unavailable"},env,now)).status).toBe(503);
     expect(d.fetcher).not.toHaveBeenCalled();
   });
+  it("sends one honest fallback when a slow data lookup fails to return",async()=>{
+    vi.useFakeTimers();
+    try{
+      const d=deps();
+      const pending=handleTelegramWebhook(req(update("/results")),{...d,reply:()=>new Promise<string>(()=>{})},env,now);
+      await vi.advanceTimersByTimeAsync(3000);
+      expect(await (await pending).json()).toEqual({status:"sent"});
+      expect(d.fetcher).toHaveBeenCalledTimes(1);
+      const call=d.fetcher.mock.calls[0] as unknown as [string,RequestInit];
+      expect(JSON.parse(String(call[1].body)).text).toContain("lookup timed out");
+    }finally{vi.useRealTimers();}
+  });
   it("never repeats an uncertain provider send or reveals raw secrets",async()=>{
     const d=deps();d.fetcher.mockRejectedValueOnce(new Error(env.TELEGRAM_BOT_TOKEN));
     const r=await handleTelegramWebhook(req(update()),d,env,now);

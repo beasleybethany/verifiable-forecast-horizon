@@ -2,7 +2,6 @@ import type { Admin } from "@/lib/desk/server/admin";
 import { iso } from "@/lib/desk/server/admin";
 import { fmtCentralTimestamp } from "@/lib/desk/format";
 import { readTelegramStatus } from "./telegram.server";
-import { checkpointCorrect,projectRecord,recordedPaperPnl,RECORD_COLUMNS } from "@/lib/desk/public-research";
 import { kalshiReviewLink } from "./market-review-link";
 import { HELP_TEXT,type Command } from "./telegram-commands";
 const central=(s:string|null|undefined)=>s?fmtCentralTimestamp(Date.parse(s)):"Unavailable";
@@ -41,17 +40,21 @@ export async function commandReply(admin:Admin,command:Command,now:number):Promi
       "WAIT for a fresh verified forecast. This is historical evidence, not a quote or trade instruction.", kalshiReviewLink(asset,data.ticker)??base+"/"].join("\n");
   }
   if(command.name==="results"){
-    let query=admin.from("records").select(RECORD_COLUMNS).eq("kind","prediction").eq("missed",false).in("asset",assets).in("minute",marks).in("official_result",["YES","NO"]).in("official_direction",["UP","DOWN"]).in("direction",["UP","DOWN"]).order("window_end",{ascending:false}).order("minute",{ascending:false}).limit(100);
-    let paper=admin.from("records").select(RECORD_COLUMNS).eq("kind","paper").eq("minute",11).eq("missed",false).in("asset",assets).in("official_result",["YES","NO"]).in("signal",["ENTER YES","ENTER NO"]).order("window_end",{ascending:false}).order("minute",{ascending:false}).limit(100);
+    // Only the fields necessary to score a recorded result are read. Never
+    // download bulky historical feature/input JSON to make a phone reply.
+    let query=admin.from("records").select("ticker,window_start,minute,direction,official_direction,official_result").eq("kind","prediction").eq("missed",false).in("asset",assets).in("minute",marks).in("official_result",["YES","NO"]).in("official_direction",["UP","DOWN"]).in("direction",["UP","DOWN"]).order("window_end",{ascending:false}).order("minute",{ascending:false}).limit(100);
+    let paper=admin.from("records").select("ticker,window_start,minute,side,signal,entry_price,fees,net_pnl,official_result").eq("kind","paper").eq("minute",11).eq("missed",false).in("asset",assets).in("official_result",["YES","NO"]).in("signal",["ENTER YES","ENTER NO"]).order("window_end",{ascending:false}).limit(100);
     if(command.asset){query=query.eq("asset",command.asset);paper=paper.eq("asset",command.asset);}
-    const [guesses,entries]=await Promise.all([query.abortSignal(AbortSignal.timeout(2500)),paper.abortSignal(AbortSignal.timeout(2500))]);
-    if(guesses.error||!guesses.data||entries.error||!entries.data)return unavailable;
-    const unique=(rows:ReturnType<typeof projectRecord>[])=>[...new Map(rows.map(r=>[`${r.ticker}|${r.window_start}|${r.minute}`,r])).values()];
-    const scored=unique(guesses.data.map(projectRecord)).map(checkpointCorrect).filter(x=>x!==null);
-    const net=unique(entries.data.map(projectRecord)).map(recordedPaperPnl).filter((x):x is number=>x!==null);
-    const right=scored.filter(Boolean).length, pnl=net.reduce((sum,v)=>sum+v,0);
-    return [`Recent scored research · ${command.asset??"all core coins"}`,scored.length?`${right} right out of ${scored.length} latest scored checkpoints (${(100*right/scored.length).toFixed(1)}%).`:"No matching scored checks.",
-      net.length?`Latest ${net.length} scored automatic paper entries: ${pnl<0?"−":"+"}$${Math.abs(pnl).toFixed(2)} net after recorded costs.`:"No matching scored automatic paper entries; profit/loss unavailable.",
+    const [guesses,entries]=await Promise.allSettled([query.abortSignal(AbortSignal.timeout(1800)),paper.abortSignal(AbortSignal.timeout(1800))]);
+    const unique=<T extends {ticker:string;window_start:string;minute:number}>(rows:T[])=>[...new Map(rows.map(r=>[`${r.ticker}|${r.window_start}|${r.minute}`,r])).values()];
+    const guessRows=guesses.status==="fulfilled"&&!guesses.value.error?guesses.value.data:null;
+    const entryRows=entries.status==="fulfilled"&&!entries.value.error?entries.value.data:null;
+    const scored=unique(guessRows??[]).filter(r=>(r.official_result==="YES"||r.official_result==="NO")&&["UP","DOWN"].includes(r.direction??"")&&["UP","DOWN"].includes(r.official_direction??""));
+    const net=unique(entryRows??[]).filter(r=>(r.official_result==="YES"||r.official_result==="NO")&&(r.side==="YES"||r.side==="NO")&&r.signal===`ENTER ${r.side}`&&typeof r.entry_price==="number"&&Number.isFinite(r.entry_price)&&typeof r.fees==="number"&&Number.isFinite(r.fees)).map(r=>r.net_pnl).filter((x):x is number=>typeof x==="number"&&Number.isFinite(x));
+    const right=scored.filter(r=>r.direction===r.official_direction).length,pnl=net.reduce((sum,v)=>sum+v,0);
+    return [`Recent scored research · ${command.asset??"all core coins"}`,
+      !guessRows?"Scored-checkpoint lookup unavailable.":scored.length?`${right} right out of ${scored.length} latest scored checkpoints (${(100*right/scored.length).toFixed(1)}%).`:"No matching scored checks.",
+      !entryRows?"Automatic paper result lookup unavailable.":net.length?`Latest ${net.length} scored automatic paper entries: ${pnl<0?"−":"+"}$${Math.abs(pnl).toFixed(2)} net after recorded costs.`:"No matching scored automatic paper entries; profit/loss unavailable.",
       "Includes baseline forecasts; checkpoints in a round are not independent. Paper results are not actual returns or validated model performance.",base+"/desk/track-record"].join("\n");
   }
 
