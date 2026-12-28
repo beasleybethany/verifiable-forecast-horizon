@@ -66,12 +66,15 @@ export function CurrentDecision({ asset, decimals, market, now, quoteStatus, coo
       <h2>{marketOnly ? "Market data only" : entry ? `${entry.direction === "UP" ? "Up" : "Down"} · simulate ${entry.side}` : "No signal"}</h2>
       {!marketOnly && !entry && <p className="font-semibold">WAIT · No paper entry</p>}
       <p>{reason}</p>
+      {!marketOnly && !entry && !forecast.modelValidated && !preview && <p className="mt-2 font-semibold text-wa">Model not validated. An UP or DOWN guess below is not a trade signal, even during the paper-entry window.</p>}
       {preview && onReturnLive && <p className="mt-2 text-sm">Preview settings are on. <button type="button" className="min-h-11 underline" onClick={onReturnLive}>Return to live inputs</button></p>}
     </div>
     {!marketOnly && !preview && <div className="rounded-lg border border-border p-2.5 text-sm" aria-label="Estimated window outcome">
       <p className="desk-label">Estimated finish vs target</p>
+      {!forecast.modelValidated && <p className="mt-1 text-xs font-semibold text-wa">Research guess only</p>}
       <p className="mt-1 font-semibold">{pUp === null ? "Direction unavailable" : even ? "No clear direction · 50.0% UP" : `${earlyDirection} (${earlySide}) · ${probabilityLabel(Math.max(pUp, 1 - pUp))} estimated`}</p>
-      <p className="mt-1 text-xs text-muted-foreground">{pUp === null ? "Waiting for fresh, verified inputs to estimate the final settlement." : forecast.modelValidated ? "Settlement probability, not a cost-adjusted paper entry." : "Unvalidated settlement estimate; not a qualified signal."}</p>
+      <p className="mt-1 text-xs text-muted-foreground">{pUp === null ? "Waiting for fresh, verified inputs to estimate the final settlement." : forecast.modelValidated ? "Settlement probability, not a cost-adjusted paper entry." : "Unvalidated settlement estimate; not a qualified signal. The percentage is a model guess, not a measured win rate."}</p>
+      {contract?.settlementAvgSec === 60 && <p className="mt-1 text-xs text-muted-foreground">UP or DOWN refers to the official final 60-second index average versus the target, not the latest exchange price. The guess can change before closing.</p>}
       {!entry && remaining !== null && entryOpensAt !== null && <p className="mt-1 text-xs">{remaining > DEFAULT_CONFIG.targetMaxSec
         ? `Paper-entry checks open at ${fmtCentralTimestamp(entryOpensAt)} (in ${fmtClock(Math.ceil((entryOpensAt - now) / 1000) * 1000)}). All checks must still pass.`
         : remaining < DEFAULT_CONFIG.targetMinSec ? "Paper-entry window has ended for this round." : "Paper-entry window open; all checks must still pass."}</p>}
@@ -79,7 +82,7 @@ export function CurrentDecision({ asset, decimals, market, now, quoteStatus, coo
     <dl className="decision-home-facts" aria-label="Current contract">
       <div><dt>Target</dt><dd>{target}</dd></div>
       <div><dt>Closes (Central)</dt><dd>{contract ? fmtEt(contract.windowEnd) : "—"}</dd></div>
-      <div><dt>Model estimate</dt><dd>{p === null ? "—" : `YES ${probabilityLabel(p)}`}</dd>
+      <div><dt>{forecast.modelValidated ? "Model estimate" : "Unvalidated odds"}</dt><dd>{p === null ? "—" : `YES ${probabilityLabel(p)}`}</dd>
         {p !== null && <span className="decision-muted">NO {probabilityLabel(1 - p)}</span>}</div>
     </dl>
     {!marketOnly && !preview && <section aria-label="Current contract prices" className="space-y-1">

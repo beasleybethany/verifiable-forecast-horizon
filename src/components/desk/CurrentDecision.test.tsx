@@ -87,7 +87,7 @@ it("shows a clearly unvalidated early direction with reversed mapping and entry 
     forecast={{...props.forecast,gate:"window",signal:"NO SIGNAL",modelValidated:false,inTargetWindow:false,pYes:.31}} />);
   expect(screen.getByText("WAIT · No paper entry")).toBeVisible();
   expect(screen.getByText("UP (NO) · 69.0% estimated")).toBeVisible();
-  expect(screen.getByText("Unvalidated settlement estimate; not a qualified signal.")).toBeVisible();
+  expect(screen.getByText(/Unvalidated settlement estimate; not a qualified signal\./)).toBeVisible();
   expect(screen.getByText(/Paper-entry checks open at Dec 21, 11:24:30 AM CST \(in 03:30\)/)).toBeVisible();
   expect(screen.queryByText(/estimated total/)).not.toBeInTheDocument();
 });
@@ -110,7 +110,7 @@ it("separates a probability direction from the qualified cost-adjusted side",()=
 
 it("estimates the expected settlement against the target, not the most recent price movement",()=>{
   render(<CurrentDecision {...props} market={{...market,yesDirection:"UP"}} forecast={{...props.forecast,pYes:.23,gate:"validation",modelValidated:false,signal:"NO SIGNAL"}} />);
-  expect(screen.getByText("Estimated finish vs target")).toBeVisible();
+  expect(screen.getByText("Research guess only")).toBeVisible();
   expect(screen.getByText("DOWN (NO) · 77.0% estimated")).toBeVisible();
   expect(screen.getByText("WAIT · No paper entry")).toBeVisible();
 });
@@ -125,4 +125,22 @@ it("shows direction-mapped asking prices without requiring an eligible entry and
   rerender(<CurrentDecision {...props} quoteStatus="Cooling down" live={false}/>);
   expect(prices).toHaveTextContent("Waiting for a fresh, verified two-sided quote");
   expect(prices).not.toHaveTextContent("$0.3800");
+});
+
+it("prevents the late unvalidated estimate from being mistaken for a trade signal and expires it at close",()=>{
+  const closing = market.windowEnd;
+  const {rerender}=render(<CurrentDecision {...props} now={closing-179_000}
+    market={{...market,yesDirection:"UP",settlementAvgSec:60,fetchedAt:closing-179_500}}
+    forecast={{...props.forecast,pYes:.4,signal:"NO SIGNAL",gate:"window",modelValidated:false,inTargetWindow:false}}/>);
+  expect(screen.getByText(/Model not validated. An UP or DOWN guess/)).toBeVisible();
+  expect(screen.getByText("Research guess only")).toBeVisible();
+  expect(screen.getByText("DOWN (NO) · 60.0% estimated")).toBeVisible();
+  expect(screen.getByText(/not a measured win rate/)).toBeVisible();
+  expect(screen.getByText(/official final 60-second index average versus the target/)).toBeVisible();
+  expect(screen.getByText("WAIT · No paper entry")).toBeVisible();
+  rerender(<CurrentDecision {...props} now={closing}
+    market={{...market,yesDirection:"UP",settlementAvgSec:60,fetchedAt:closing-500}}
+    forecast={{...props.forecast,pYes:.4,signal:"NO SIGNAL",gate:"window",modelValidated:false,inTargetWindow:false}}/>);
+  expect(screen.getByText("Direction unavailable")).toBeVisible();
+  expect(screen.queryByText("DOWN (NO) · 60.0% estimated")).not.toBeInTheDocument();
 });
