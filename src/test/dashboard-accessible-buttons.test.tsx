@@ -143,7 +143,8 @@ describe("dashboard button accessible names", () => {
   });
   it("names dashboard and expanded system diagnostics buttons", async () => {
     await dashboard();
-    expect(screen.getByRole("combobox")).toHaveAccessibleName("Choose market asset");
+    expect(screen.getByRole("combobox",{name:"Choose market asset"})).toHaveAccessibleName();
+    expect(screen.getByRole("combobox",{name:"Time checked"})).toHaveAccessibleName();
     expect(screen.getByRole("region",{name:"Current forecast"})).toBeInTheDocument();
     expect(screen.getByRole("region",{name:"Paper results overview"})).toBeInTheDocument();
     expect(screen.getAllByRole("heading",{name:"No signal"})).toHaveLength(1);
