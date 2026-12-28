@@ -75,15 +75,15 @@ jobs:
                 let s;
                 for(let i=0;i<30;i++){
                   await sleep(500);
-                  const r=await call("Runtime.evaluate",{expression:'({ready:document.readyState,path:location.pathname,width:document.documentElement.scrollWidth,viewport:document.documentElement.clientWidth,card:!!document.querySelector("[aria-label=\\\"Estimated window outcome\\\"]"),wait:document.body.innerText.includes("WAIT · No paper entry"),label:document.body.innerText.includes("Estimated finish vs target")})',returnByValue:true});
+                  const r=await call("Runtime.evaluate",{expression:'({ready:document.readyState,path:location.pathname,width:document.documentElement.scrollWidth,viewport:document.documentElement.clientWidth,card:!!document.querySelector("[aria-label=\\\"Estimated window outcome\\\"]"),wait:document.body.innerText.includes("WAIT · No paper entry"),label:document.querySelector("[aria-label=\\\"Estimated window outcome\\\"]")?.textContent.includes("Estimated finish vs target")})',returnByValue:true});
                   s=r.result.value;
                   if(s?.ready==="complete"&&s.path===path&&s.card&&s.wait&&s.label)break;
                 }
                 await sleep(1000);
                 console.log(JSON.stringify({width,height,name,state:s,errors}));
-                if(!s||s.path!==path||!s.card||!s.wait||!s.label||s.width>s.viewport+2||errors.length)throw Error("Forecast layout regression");
                 const screenshot=await call("Page.captureScreenshot",{format:"png"});
                 await writeFile("layout-screenshots/"+width+"-"+name+".png",Buffer.from(screenshot.data,"base64"));
+                if(!s||s.path!==path||!s.card||!s.wait||!s.label||s.width>s.viewport+2||errors.length)throw Error("Forecast layout regression");
               }
             }
           } finally {ws?.close();chrome.kill();await sleep(300);await rm(profile,{recursive:true,force:true});}
