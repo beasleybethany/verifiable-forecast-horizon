@@ -6,12 +6,14 @@ import { settlePending } from "./settle.server";
 import { monitorProtectionPlans } from "./protection.server";
 import { maybeDispatchTelegramAlerts } from "./telegram.server";
 import { runIngest } from "./ingest.server";
+import { repairSettledHistory } from "./settled-history.server";
 
 vi.mock("./markets.server", () => ({ loadMarkets: vi.fn(() => ({ views: [{}] })) }));
 vi.mock("./guards.server", () => ({ loadGuards: vi.fn(() => ({})) }));
 vi.mock("./checkpoint.server", () => ({ recordCheckpoints: vi.fn(() => ({ written: 0, checks: [] })) }));
 vi.mock("./settle.server", () => ({ settlePending: vi.fn(() => ({ settled: 0, checks: [] })) }));
 vi.mock("./ingest.server", () => ({ runIngest: vi.fn(() => ({ candles: 5, health: { healthy: true }, checks: [] })) }));
+vi.mock("./settled-history.server", async (orig) => ({ ...await orig<typeof import("./settled-history.server")>(), repairSettledHistory: vi.fn(() => ({status:"complete",inserted:1})) }));
 vi.mock("./audit.server", () => ({ runAudit: vi.fn() }));
 vi.mock("./train.server", () => ({ runTrain: vi.fn() }));
 vi.mock("./telegram.server", () => ({ maybeDispatchTelegramAlerts: vi.fn() }));
@@ -44,6 +46,7 @@ it.each([["11", true, false], ["10", false, true], ["02", false, false]])(
     if (capture) expect(vi.mocked(recordCheckpoints).mock.calls[0]?.[5]).toBe(true);
     expect(settlePending).toHaveBeenCalledTimes(Number(settle));
     expect(runIngest).toHaveBeenCalledTimes(1);
+    expect(repairSettledHistory).not.toHaveBeenCalled();
     expect(monitorProtectionPlans).not.toHaveBeenCalled();
     expect(maybeDispatchTelegramAlerts).not.toHaveBeenCalled();
   },
@@ -55,6 +58,7 @@ it("runs only the requested timely checkpoint and never ingests, settles or send
   expect(await runDeskWorker("test", "precise", target)).toMatchObject({ status: "ok", scope: "precise" });
   expect(vi.mocked(recordCheckpoints).mock.calls[0]?.[6]).toBe(target);
   expect(runIngest).not.toHaveBeenCalled();
+  expect(repairSettledHistory).not.toHaveBeenCalled();
   expect(settlePending).not.toHaveBeenCalled();
   expect(monitorProtectionPlans).not.toHaveBeenCalled();
   expect(maybeDispatchTelegramAlerts).not.toHaveBeenCalled();
@@ -66,4 +70,14 @@ it("rejects a 33-second late precision request before fetching any markets", asy
   expect(await runDeskWorker("test", "precise", target)).toMatchObject({ status: "missed", scope: "precise" });
   expect(loadMarkets).not.toHaveBeenCalled();
   expect(recordCheckpoints).not.toHaveBeenCalled();
+});
+
+it("runs official history only after spot ingestion in the minute-13 paper slot", async () => {
+  vi.spyOn(Date,"now").mockReturnValue(Date.parse("2026-12-21T02:13:20Z"));
+  const result = await runDeskWorker("test","paper");
+  expect(result).toMatchObject({status:"ok",scope:"paper",protectiveExitsSkipped:true});
+  expect(result.tasks.map(t=>t.task)).toEqual(["spot_ingest","paper_history"]);
+  expect(repairSettledHistory).toHaveBeenCalledTimes(1);
+  expect(monitorProtectionPlans).not.toHaveBeenCalled();
+  expect(maybeDispatchTelegramAlerts).not.toHaveBeenCalled();
 });
