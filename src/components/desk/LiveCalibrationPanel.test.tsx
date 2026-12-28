@@ -48,3 +48,8 @@ it("defaults to the earliest recorded mark and switches to a separately scored l
  expect(screen.getByText(/19 eligible windows/)).toBeVisible();
  expect(screen.getByText(/Calibration bins are locked/)).toBeVisible();
 });
+
+it("renders each reliability-chart tooltip as a single readable title",()=>{
+ const html=renderToStaticMarkup(<LiveCalibrationPanel rows={sample(30)} asset="BTC"/>);
+ expect(html).toContain("<title>60–70% · 30 windows · observed 100.0%</title>");
+});
