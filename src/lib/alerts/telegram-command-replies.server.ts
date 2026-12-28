@@ -1,0 +1,65 @@
+import type { Admin } from "@/lib/desk/server/admin";
+import { iso } from "@/lib/desk/server/admin";
+import { fmtCentralTimestamp } from "@/lib/desk/format";
+import { readTelegramStatus } from "./telegram.server";
+import { checkpointCorrect,projectRecord,recordedPaperPnl,RECORD_COLUMNS } from "@/lib/desk/public-research";
+import { kalshiReviewLink } from "./market-review-link";
+import { HELP_TEXT,type Command } from "./telegram-commands";
+const central=(s:string|null|undefined)=>s?fmtCentralTimestamp(Date.parse(s)):"Unavailable";
+const unavailable="Horizon research data is temporarily unavailable. No current forecast or action can be inferred.";
+const assets=["BTC","ETH","SOL","XRP","DOGE"];
+const marks=[3,6,9,12];
+export async function commandReply(admin:Admin,command:Command,now:number):Promise<string>{
+  const base="https://horizon-observatory.onrender.com";
+  if(command.name==="help")return HELP_TEXT;
+  if(command.name==="test")return "✅ Horizon interactive test. Telegram requested sound or vibration. Paper research only.";
+  if(command.name==="quiet"){
+    const s=await readTelegramStatus(undefined);
+    return `Quiet hours: ${s.quietHours?"10 PM–7 AM Central":"off"}; critical override ${s.criticalOverride?"on":"off"}. Command replies are silent except /test. Settings: ${base}/desk/alerts-notifications`;
+  }
+  if(command.name==="status"){
+    const [s,r]=await Promise.all([readTelegramStatus(admin),admin.from("worker_runs").select("task,started_at,finished_at,ok").in("task",["spot_ingest","paper_checkpoint","paper_settle","paper_history"]).order("started_at",{ascending:false}).limit(30).abortSignal(AbortSignal.timeout(2500))]);
+    if(r.error||!r.data)return unavailable;
+    const seen=new Set<string>();
+    const names:Record<string,string>={spot_ingest:"Stored prices",paper_checkpoint:"Paper checks",paper_settle:"Official settlements",paper_history:"Historical outcomes"};
+    const lines=r.data.flatMap(row=>{if(seen.has(row.task))return [];seen.add(row.task);return [`${names[row.task]??"Research"}: ${row.ok===true?"last run completed":row.ok===false?"last run failed":"not confirmed complete"} · ${central(row.started_at)}`];});
+    return ["Horizon status · paper only",...lines,`Telegram automatic: ${s.automatic&&s.configured?"enabled":"not enabled"}; last accepted: ${central(s.lastSentAt)}`,"A completed worker does not prove every input is fresh.",base+"/desk/system-health"].join("\n");
+  }
+  if(command.name==="signal"){
+    const asset=command.asset??"BTC";
+    const {data,error}=await admin.from("records").select("ticker,scheduled_at,captured_at,missed,window_end,p_up_calibrated,p_up_baseline,model_validated,direction,signal,gate").eq("kind","prediction").eq("asset",asset).lte("scheduled_at",iso(now)).order("scheduled_at",{ascending:false}).limit(1).abortSignal(AbortSignal.timeout(2500)).maybeSingle();
+    if(error)return unavailable;
+    if(!data)return `Horizon ${asset} · no recorded checkpoint available. WAIT. ${base}/`;
+    const p=data.model_validated?data.p_up_calibrated:data.p_up_baseline;
+    const valid=typeof p==="number"&&Number.isFinite(p)&&p>=0&&p<=1&&!data.missed;
+    return [`Horizon ${asset} · latest recorded checkpoint`,`Checked: ${central(data.captured_at)} · window ends: ${central(data.window_end)}`,
+      valid?`Recorded estimate: ${p>=.5?"UP":"DOWN"} · P(UP) ${(p*100).toFixed(1)}% (${data.model_validated?"recorded model":"unvalidated baseline"})`:"No usable recorded estimate.",
+      "WAIT for a fresh verified forecast. This is historical evidence, not a quote or trade instruction.", kalshiReviewLink(asset,data.ticker)??base+"/"].join("\n");
+  }
+  if(command.name==="results"){
+    let query=admin.from("records").select(RECORD_COLUMNS).eq("kind","prediction").eq("missed",false).in("asset",assets).in("minute",marks).in("official_result",["YES","NO"]).in("official_direction",["UP","DOWN"]).in("direction",["UP","DOWN"]).order("scheduled_at",{ascending:false}).limit(100);
+    let paper=admin.from("records").select(RECORD_COLUMNS).eq("kind","paper").eq("minute",11).eq("missed",false).in("asset",assets).in("official_result",["YES","NO"]).in("signal",["ENTER YES","ENTER NO"]).order("scheduled_at",{ascending:false}).limit(100);
+    if(command.asset){query=query.eq("asset",command.asset);paper=paper.eq("asset",command.asset);}
+    const [guesses,entries]=await Promise.all([query.abortSignal(AbortSignal.timeout(2500)),paper.abortSignal(AbortSignal.timeout(2500))]);
+    if(guesses.error||!guesses.data||entries.error||!entries.data)return unavailable;
+    const unique=(rows:ReturnType<typeof projectRecord>[])=>[...new Map(rows.map(r=>[`${r.ticker}|${r.window_start}|${r.minute}`,r])).values()];
+    const scored=unique(guesses.data.map(projectRecord)).map(checkpointCorrect).filter(x=>x!==null);
+    const net=unique(entries.data.map(projectRecord)).map(recordedPaperPnl).filter((x):x is number=>x!==null);
+    const right=scored.filter(Boolean).length, pnl=net.reduce((sum,v)=>sum+v,0);
+    return [`Recent scored research · ${command.asset??"all core coins"}`,scored.length?`${right} right out of ${scored.length} latest scored checkpoints (${(100*right/scored.length).toFixed(1)}%).`:"No matching scored checks.",
+      net.length?`Latest ${net.length} scored automatic paper entries: ${pnl<0?"−":"+"}$${Math.abs(pnl).toFixed(2)} net after recorded costs.`:"No matching scored automatic paper entries; profit/loss unavailable.",
+      "Includes baseline forecasts; checkpoints in a round are not independent. Paper results are not actual returns or validated model performance.",base+"/desk/track-record"].join("\n");
+  }
+
+  if(command.name==="misses"){
+    const end=Math.floor(now/60000)*60000,start=end-3600000;
+    const {data,error}=await admin.from("records").select("asset,minute,window_start,scheduled_at,missed").eq("kind","prediction").gte("scheduled_at",iso(start)).lt("scheduled_at",iso(end)).limit(500).abortSignal(AbortSignal.timeout(2500));
+    if(error||!data||data.length>=500)return unavailable;
+    const due=new Set<string>();
+    for(let w=Math.floor(start/900000)*900000;w<end;w+=900000)for(const m of marks){const t=w+m*60000;if(t>=start&&t<end)for(const a of assets)due.add(`${w}|${m}|${a}`);}
+    let missed=0,recorded=0,duplicates=0;const seen=new Set<string>();
+    for(const r of data){const k=`${Date.parse(r.window_start)}|${r.minute}|${r.asset}`;if(!due.has(k))continue;if(seen.has(k)){duplicates++;continue;}seen.add(k);recorded++;if(r.missed)missed++;}
+    return [`Horizon last completed hour · ${central(iso(start))} to ${central(iso(end))}`,`Expected ${due.size}; recorded ${recorded}; explicit misses ${missed}; absent ${due.size-recorded}; duplicates ${duplicates}.`,"No estimate during a valid abstention is not automatically a missed check.",base+"/desk/minute-intelligence"].join("\n");
+  }
+  return HELP_TEXT;
+}
