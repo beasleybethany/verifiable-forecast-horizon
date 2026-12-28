@@ -84,3 +84,24 @@ it("selected public view uses only the selected market and guard; no writes", as
   expect(recordCheckpoints).not.toHaveBeenCalled();
   expect(settlePending).not.toHaveBeenCalled();
 });
+
+it("starts required guard reads while the selected quote is still pending", async()=>{
+  let finishMarket!:(value: Awaited<ReturnType<typeof loadMarkets>>)=>void;
+  const pending=new Promise<Awaited<ReturnType<typeof loadMarkets>>>(resolve=>{finishMarket=resolve;});
+  let guardStarted!:()=>void;
+  const started=new Promise<void>(resolve=>{guardStarted=resolve;});
+  vi.mocked(loadMarkets).mockReturnValueOnce(pending);
+  vi.mocked(loadGuards).mockImplementationOnce(async (_admin,_maxAge,afterMarketRead)=>{
+    expect(afterMarketRead).toBeInstanceOf(Promise);
+    guardStarted();
+    return {BTC:NO_GUARDS};
+  });
+  let finished=false;
+  const read=getSelectedDeskState({data:{asset:"BTC"}}).then(result=>{finished=true;return result;});
+  await started;
+  expect(finished).toBe(false);
+  finishMarket({views:[],signed:false});
+  const result=await read;
+  expect(result.guards["BTC"]).toEqual(NO_GUARDS);
+  expect(result.errors).toEqual([]);
+});
