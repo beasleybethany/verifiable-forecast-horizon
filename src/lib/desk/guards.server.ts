@@ -9,23 +9,35 @@ import { kalshiGet } from "../kalshi.server";
 
 // Fee schedule is checked against Kalshi's public series metadata, never private worker history.
 let feeCache: { at: number; fees: Record<string, boolean> } | null = null;
-async function loadFeeVerification(): Promise<Record<string, boolean>> {
+let pendingFees: Promise<Record<string, boolean>> | null = null;
+async function loadFeeVerification(afterMarketRead?: Promise<unknown>): Promise<Record<string, boolean>> {
   if (feeCache && Date.now() - feeCache.at < 10 * 60_000) return feeCache.fees;
-  const fees: Record<string, boolean> = {};
-  await Promise.all(ASSETS.map(async (a) => {
-    try {
-      const r = await kalshiGet<{ series: { fee_type?: string; fee_multiplier?: number } }>(`/series/${a.series}`);
-      fees[a.id] = r.body.series.fee_type === "quadratic" && Number(r.body.series.fee_multiplier) === 1;
-    } catch { fees[a.id] = false; }
-  }));
-  feeCache = { at: Date.now(), fees };
-  return fees;
+  if (pendingFees) return pendingFees;
+  // On a cold/expired cache, prioritize the current contract quote over
+  // auxiliary fee metadata. Database safety checks can proceed independently.
+  if (afterMarketRead) await afterMarketRead.catch(() => undefined);
+  if (feeCache && Date.now() - feeCache.at < 10 * 60_000) return feeCache.fees;
+  if (pendingFees) return pendingFees;
+  const refresh = (async () => {
+    const fees: Record<string, boolean> = {};
+    await Promise.all(ASSETS.map(async (a) => {
+      try {
+        const r = await kalshiGet<{ series: { fee_type?: string; fee_multiplier?: number } }>(`/series/${a.series}`);
+        fees[a.id] = r.body.series.fee_type === "quadratic" && Number(r.body.series.fee_multiplier) === 1;
+      } catch { fees[a.id] = false; }
+    }));
+    feeCache = { at: Date.now(), fees };
+    return fees;
+  })();
+  pendingFees = refresh;
+  try { return await refresh; }
+  finally { if (pendingFees === refresh) pendingFees = null; }
 }
 
 let cache: { at: number; guards: Record<string, Guards> } | null = null;
 let refreshVersion = 0;
 
-export async function loadGuards(admin: Admin, maxAgeMs = 15_000): Promise<Record<string, Guards>> {
+export async function loadGuards(admin: Admin, maxAgeMs = 15_000, afterMarketRead?: Promise<unknown>): Promise<Record<string, Guards>> {
   if (cache && Date.now() - cache.at < maxAgeMs) return cache.guards;
   // A failed refresh must not leave an earlier snapshot available to later callers.
   cache = null;
@@ -34,7 +46,7 @@ export async function loadGuards(admin: Admin, maxAgeMs = 15_000): Promise<Recor
     admin.from("models").select("id, asset, version, feature_version, status, validated, params, metrics, trained_at").in("status", ["current_production", "experimental", "rejected"]).order("trained_at", { ascending: false }).limit(60),
     admin.from("error_logs").select("asset, category, message").eq("status", "open").eq("blocks_signals", true).limit(51),
     admin.from("drift_alerts").select("asset, kind, message").eq("active", true).limit(51),
-    loadFeeVerification(),
+    loadFeeVerification(afterMarketRead),
   ]);
   for (const [name, result] of [["models", models], ["blocking anomalies", errors], ["drift", drift]] as const) {
     if (result.error || !result.data) throw new Error(`Guard lookup unavailable: ${name}`);

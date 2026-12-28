@@ -39,26 +39,32 @@ async function readDeskState(asset?: AssetId): Promise<DeskState> {
   const t0 = Date.now();
   const errors: string[] = [];
   const marketErrors: string[] = [];
-  const [kalshiAuth, loaded] = await Promise.all([
-    checkKalshiAuth().catch(() => "unavailable" as const),
-    loadMarkets(t0, marketErrors, asset ?? "all").catch(() => {
-      marketErrors.push("Market snapshot unavailable");
-      return { views: [], signed: false };
-    }),
-  ]);
-  if (marketErrors.length) errors.push("One or more market reads were unavailable.");
-  const guards: Record<string, Guards> = {};
-  try {
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const { loadGuards } = await import("./desk/guards.server");
-    const loadedGuards = await loadGuards(supabaseAdmin);
-    for (const id of asset ? [asset] : ASSET_IDS) {
-      const guard = loadedGuards[id];
-      if (guard) guards[id] = publicGuard(guard);
+  const authRead = checkKalshiAuth().catch(() => "unavailable" as const);
+  const marketRead = loadMarkets(t0, marketErrors, asset ?? "all").catch(() => {
+    marketErrors.push("Market snapshot unavailable");
+    return { views: [], signed: false };
+  });
+  // Independent database reads should not consume the freshly received quote's
+  // lifetime. A cold fee refresh still waits for the market read.
+  const guardRead = (async () => {
+    const guards: Record<string, Guards> = {};
+    try {
+      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+      const { loadGuards } = await import("./desk/guards.server");
+      const loadedGuards = await loadGuards(supabaseAdmin, 15_000, marketRead);
+      for (const id of asset ? [asset] : ASSET_IDS) {
+        const guard = loadedGuards[id];
+        if (guard) guards[id] = publicGuard(guard);
+      }
+      return {guards, unavailable:false};
+    } catch {
+      return {guards, unavailable:true};
     }
-  } catch {
-    errors.push("Safety guard data unavailable");
-  }
+  })();
+  const [kalshiAuth, loaded, guardResult] = await Promise.all([authRead, marketRead, guardRead]);
+  if (marketErrors.length) errors.push("One or more market reads were unavailable.");
+  if (guardResult.unavailable) errors.push("Safety guard data unavailable");
+  const {guards} = guardResult;
   for (const m of loaded.views) guards[m.asset] ??= NO_GUARDS;
   return { type: "state", serverNow: Date.now(), kalshiAuth, signedRequests: loaded.signed, markets: loaded.views, guards, errors, marketCooldownMs: kalshiPublicCooldownMs(), latencyMs: Date.now() - t0, checkpointsWritten: 0, settlementsWritten: 0 };
 }

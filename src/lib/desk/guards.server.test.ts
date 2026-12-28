@@ -103,3 +103,29 @@ describe("fee verification expiry", () => {
     }
   });
 });
+
+it("defers cold fee reads until quotes arrive and shares one eight-series refresh",async()=>{
+  vi.resetModules();
+  const {loadGuards:isolated}=await import("./guards.server");
+  const {ASSETS}=await import("./assets");
+  const get=vi.mocked(kalshiGet);
+  get.mockClear();
+  const good={body:{series:{fee_type:"quadratic",fee_multiplier:1}}} as Awaited<ReturnType<typeof kalshiGet>>;
+  let finishMarket!:()=>void;
+  const after=new Promise<void>(resolve=>{finishMarket=resolve;});
+  let finishFee!:(value:typeof good)=>void;
+  const feePending=new Promise<typeof good>(resolve=>{finishFee=resolve;});
+  get.mockImplementation(()=>feePending);
+  const one=mockAdmin(),two=mockAdmin();
+  const first=isolated(one.admin,0,after),second=isolated(two.admin,0,after);
+  expect(one.from).toHaveBeenCalledWith("models");
+  expect(two.from).toHaveBeenCalledWith("error_logs");
+  expect(get).not.toHaveBeenCalled();
+  finishMarket();
+  await Promise.resolve();await Promise.resolve();await Promise.resolve();
+  expect(get).toHaveBeenCalledTimes(ASSETS.length);
+  finishFee(good);
+  for(const result of await Promise.all([first,second]))expect(result["BTC"]?.feeVerified).toBe(true);
+  expect(get).toHaveBeenCalledTimes(ASSETS.length);
+  get.mockResolvedValue(good);
+});
