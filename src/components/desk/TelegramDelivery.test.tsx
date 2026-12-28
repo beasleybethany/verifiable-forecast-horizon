@@ -17,6 +17,10 @@ it("shows actual configured-but-unverified status and prevents signed-out test",
   expect(screen.getByText("Owner sign-in required to send a test.")).toBeVisible();
   expect(screen.getByRole("link",{name:"Open Telegram bot"})).toHaveAttribute("href","https://t.me/HorizonObservatoryAlertsBot");
   expect(fetcher).toHaveBeenCalledTimes(1);
+  fireEvent.click(screen.getByText("Use Telegram without opening Horizon"));
+  expect(screen.getByText("/test")).toBeVisible();
+  expect(screen.getByText("/signal BTC")).toBeVisible();
+  expect(fetcher).toHaveBeenCalledTimes(1);
 });
 it("verified owner tap sends only the authenticated test and reports acceptance, not sound",async()=>{
   auth.session={user:{id:"owner"},access_token:"synthetic.jwt.token"};
@@ -38,5 +42,6 @@ it("does not imply historical acceptance means this deployment can deliver", asy
   expect(await screen.findByText(/Telegram alerts are not configured on this deployment/)).toBeVisible();
   expect(screen.getByText(/historical delivery, not confirmation of current configuration/)).toBeVisible();
   expect(screen.getByText(/Test unavailable until Telegram is configured/)).toBeVisible();
+  expect(screen.queryByText("Use Telegram without opening Horizon")).not.toBeInTheDocument();
   expect(screen.getByRole("button",{name:"Send test Telegram alert"})).toBeDisabled();
 });
