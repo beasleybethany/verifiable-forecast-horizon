@@ -60,6 +60,7 @@ export type RecordedFeedFault = {
   required: boolean;
   code: "FEED_RESPONSE_UNAVAILABLE" | "FEED_TIMESTAMP_INVALID" | "FEED_STALE" | "FEED_LATENCY";
   ageMs?: number;
+  ageAtReceiptMs?: number;
   latencyMs?: number;
 };
 
@@ -83,7 +84,7 @@ export function recordedSpotFaults(sources: unknown, observedAt: number): Record
       faults.push({venue,required,code:"FEED_TIMESTAMP_INVALID"}); continue;
     }
     const ageMs = observedAt-event;
-    if (ageMs>RECORDED_EVENT_MAX_AGE_MS && Number.isSafeInteger(Math.round(ageMs))) faults.push({venue,required,code:"FEED_STALE",ageMs:Math.round(ageMs)});
+    if (ageMs>RECORDED_EVENT_MAX_AGE_MS && Number.isSafeInteger(Math.round(ageMs))) faults.push({venue,required,code:"FEED_STALE",ageMs:Math.round(ageMs),ageAtReceiptMs:Math.round(received-event)});
     if (latency>RECORDED_EVENT_MAX_AGE_MS && Number.isSafeInteger(Math.round(latency))) faults.push({venue,required,code:"FEED_LATENCY",latencyMs:Math.round(latency)});
   }
   return faults;
@@ -92,7 +93,15 @@ export function recordedSpotFaults(sources: unknown, observedAt: number): Record
 export function recordedFeedFaultLabel(fault: RecordedFeedFault): string {
   const venue = fault.venue==="coinbase" ? "Coinbase" : fault.venue==="kraken" ? "Kraken" : "Bitstamp (supplementary)";
   switch (fault.code) {
-    case "FEED_STALE": return venue + ": event " + ((fault.ageMs??0)/1000).toFixed(3) + "s old at capture (limit 4s)";
+    case "FEED_STALE": {
+      const capture = venue + ": last trade " + ((fault.ageMs??0)/1000).toFixed(3) + "s old at capture (limit 4s)";
+      const receipt = fault.ageAtReceiptMs;
+      return Number.isFinite(receipt) && receipt! >= 0 && receipt! <= (fault.ageMs ?? -1)
+        ? capture + (receipt! > RECORDED_EVENT_MAX_AGE_MS
+          ? "; already old when received."
+          : "; became too old before capture.")
+        : capture;
+    }
     case "FEED_LATENCY": return venue + ": response latency " + ((fault.latencyMs??0)/1000).toFixed(3) + "s (limit 4s)";
     case "FEED_TIMESTAMP_INVALID": return venue + ": event or receipt timestamp could not be verified";
     case "FEED_RESPONSE_UNAVAILABLE": return venue + ": no usable response recorded; cause unknown";

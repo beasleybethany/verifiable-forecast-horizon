@@ -214,3 +214,16 @@ it("flags frequent recorded misses without counting missing rows as misses",asyn
   const score=await screen.findByRole("region",{name:"Checkpoint scorecard"});
   expect(within(score).getByText("Frequent recorded misses · 3/3")).toBeVisible();
 });
+
+it("shows safe recorded feed details only for an actual no-forecast check",async()=>{
+ const start=end-900_000;
+ vi.mocked(getPublicAssetCheckpoints).mockResolvedValue([
+  row("CURRENT",end,{missed:false,captured_at:new Date(start+182_000).toISOString(),skip_reason:"Fresh market or exchange data was missing.",
+   feed_faults:[{venue:"kraken",required:true,code:"FEED_STALE",ageMs:43000,ageAtReceiptMs:42500}]}),
+ ]);
+ view();
+ const detail=await screen.findByText("Why data was not fresh");
+ fireEvent.click(detail);
+ expect(screen.getByText(/Kraken: last trade 43.000s old at capture.*already old when received/)).toBeVisible();
+ expect(screen.getByText(/A fast response does not mean a new trade occurred/)).toBeVisible();
+});
