@@ -676,6 +676,13 @@ export type Database = {
         }
         Relationships: []
       }
+      horizon_telegram_updates: {
+        Row: { update_id: number; command: string; received_at: string; status: string; finished_at: string | null }
+        ComputedFields: never
+        Insert: { update_id: number; command: string; received_at?: string; status: string; finished_at?: string | null }
+        Update: { update_id?: number; command?: string; received_at?: string; status?: string; finished_at?: string | null }
+        Relationships: []
+      }
       horizon_alert_events: {
         Row: {
           event_id: string
@@ -978,6 +985,7 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      reserve_horizon_telegram_update: { Args: { p_update_id: number; p_command: string }; Returns: string }
       acquire_worker_lease: {
         Args: { p_name: string; p_ttl_seconds: number }
         Returns: string
