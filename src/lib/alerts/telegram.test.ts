@@ -86,6 +86,18 @@ describe("worker events",()=>{
     expect(savedPaperAlert(row,close-170000)).toBeNull();
     expect(savedPaperAlert(row,close-200000)).toBeNull();
   });
+  it("keeps a complete five-asset alert within the payload cap, with exact review-only links",()=>{
+    const close=Date.UTC(2026,11,28,14);
+    const now=close-238000;
+    const cohort=["BTC","ETH","SOL","XRP","DOGE"].map(asset=>savedPaperAlert({
+      ticker:`KX${asset}15M-26DEC280900-00`,asset,kind:"paper",minute:11,scheduled_at:new Date(close-240000).toISOString(),
+      captured_at:new Date(close-239000).toISOString(),window_end:new Date(close).toISOString(),missed:false,model_validated:true,
+      signal:"ENTER NO",gate:null,rules_sha256:"verified-test",probability:.7,direction:"UP",edge:.09,side:"NO",entry_price:.57,fees:.02,inputs:{pUp:.7}
+    },now)!);
+    expect(cohort.every(e=>!!e&&e.text.includes("Estimated finish: UP")&&e.text.includes("Simulated side: NO")&&e.text.includes("Review or ignore"))).toBe(true);
+    expect(cohort.map(e=>e.text).join("\n\n").length).toBeLessThanOrEqual(2000);
+    expect(cohort.every(e=>!e.text.includes("orderSide="))).toBe(true);
+  });
   it("old rolling miss streak does not retrigger and settlement receipts aggregate by close",()=>{
     const miss={id:"all-missed:12:123",kind:"checkpoint_misses" as const,mark:12,firstAt:at-900000,secondAt:at-1};
     expect(healthDeliveryCandidates([miss],at)).toHaveLength(1);
