@@ -18,16 +18,20 @@ export async function commandReply(admin:Admin,command:Command,now:number):Promi
     return `Quiet hours: ${s.quietHours?"10 PM–7 AM Central":"off"}; critical override ${s.criticalOverride?"on":"off"}. Command replies are silent except /test. Settings: ${base}/desk/alerts-notifications`;
   }
   if(command.name==="status"){
-    const [s,r]=await Promise.all([readTelegramStatus(admin),admin.from("worker_runs").select("task,started_at,finished_at,ok").in("task",["spot_ingest","paper_checkpoint","paper_settle","paper_history"]).order("started_at",{ascending:false}).limit(30).abortSignal(AbortSignal.timeout(2500))]);
-    if(r.error||!r.data)return unavailable;
-    const seen=new Set<string>();
+    // The primary-key scan avoids sorting/filtering the entire growing worker
+    // ledger. Bound the result and report missing task receipts honestly.
+    const [s,r]=await Promise.all([readTelegramStatus(admin),admin.from("worker_runs").select("task,started_at,finished_at,ok").order("id",{ascending:false}).limit(120).abortSignal(AbortSignal.timeout(3500))]);
     const names:Record<string,string>={spot_ingest:"Stored prices",paper_checkpoint:"Paper checks",paper_settle:"Official settlements",paper_history:"Historical outcomes"};
-    const lines=r.data.flatMap(row=>{if(seen.has(row.task))return [];seen.add(row.task);return [`${names[row.task]??"Research"}: ${row.ok===true?"last run completed":row.ok===false?"last run failed":"not confirmed complete"} · ${central(row.started_at)}`];});
-    return ["Horizon status · paper only",...lines,`Telegram automatic: ${s.automatic&&s.configured?"enabled":"not enabled"}; last accepted: ${central(s.lastSentAt)}`,"A completed worker does not prove every input is fresh.",base+"/desk/system-health"].join("\n");
+    const lines=Object.entries(names).map(([task,name])=>{
+      const row=!r.error?r.data?.find(x=>x.task===task):null;
+      return row?`${name}: ${row.ok===true?"last run completed":row.ok===false?"last run failed":"not confirmed complete"} · ${central(row.started_at)}`
+        :`${name}: ${r.error?"receipt lookup unavailable":"not found among latest 120 worker receipts"}`;
+    });
+    return ["Horizon status · paper only",...lines,`Telegram automatic: ${s.automatic&&s.configured?"enabled":"not enabled"}; last accepted: ${s.ledgerReady?central(s.lastSentAt):"delivery ledger unavailable"}`,"A completed worker does not prove every input is fresh.",base+"/desk/system-health"].join("\n");
   }
   if(command.name==="signal"){
     const asset=command.asset??"BTC";
-    const {data,error}=await admin.from("records").select("ticker,scheduled_at,captured_at,missed,window_end,p_up_calibrated,p_up_baseline,model_validated,direction,signal,gate").eq("kind","prediction").eq("asset",asset).lte("scheduled_at",iso(now)).order("scheduled_at",{ascending:false}).limit(1).abortSignal(AbortSignal.timeout(2500)).maybeSingle();
+    const {data,error}=await admin.from("records").select("ticker,scheduled_at,captured_at,missed,window_end,p_up_calibrated,p_up_baseline,model_validated,direction,signal,gate").eq("kind","prediction").eq("asset",asset).lte("scheduled_at",iso(now)).order("window_end",{ascending:false}).order("minute",{ascending:false}).limit(1).abortSignal(AbortSignal.timeout(2500)).maybeSingle();
     if(error)return unavailable;
     if(!data)return `Horizon ${asset} · no recorded checkpoint available. WAIT. ${base}/`;
     const p=data.model_validated?data.p_up_calibrated:data.p_up_baseline;
@@ -37,8 +41,8 @@ export async function commandReply(admin:Admin,command:Command,now:number):Promi
       "WAIT for a fresh verified forecast. This is historical evidence, not a quote or trade instruction.", kalshiReviewLink(asset,data.ticker)??base+"/"].join("\n");
   }
   if(command.name==="results"){
-    let query=admin.from("records").select(RECORD_COLUMNS).eq("kind","prediction").eq("missed",false).in("asset",assets).in("minute",marks).in("official_result",["YES","NO"]).in("official_direction",["UP","DOWN"]).in("direction",["UP","DOWN"]).order("scheduled_at",{ascending:false}).limit(100);
-    let paper=admin.from("records").select(RECORD_COLUMNS).eq("kind","paper").eq("minute",11).eq("missed",false).in("asset",assets).in("official_result",["YES","NO"]).in("signal",["ENTER YES","ENTER NO"]).order("scheduled_at",{ascending:false}).limit(100);
+    let query=admin.from("records").select(RECORD_COLUMNS).eq("kind","prediction").eq("missed",false).in("asset",assets).in("minute",marks).in("official_result",["YES","NO"]).in("official_direction",["UP","DOWN"]).in("direction",["UP","DOWN"]).order("window_end",{ascending:false}).order("minute",{ascending:false}).limit(100);
+    let paper=admin.from("records").select(RECORD_COLUMNS).eq("kind","paper").eq("minute",11).eq("missed",false).in("asset",assets).in("official_result",["YES","NO"]).in("signal",["ENTER YES","ENTER NO"]).order("window_end",{ascending:false}).order("minute",{ascending:false}).limit(100);
     if(command.asset){query=query.eq("asset",command.asset);paper=paper.eq("asset",command.asset);}
     const [guesses,entries]=await Promise.all([query.abortSignal(AbortSignal.timeout(2500)),paper.abortSignal(AbortSignal.timeout(2500))]);
     if(guesses.error||!guesses.data||entries.error||!entries.data)return unavailable;
@@ -53,7 +57,7 @@ export async function commandReply(admin:Admin,command:Command,now:number):Promi
 
   if(command.name==="misses"){
     const end=Math.floor(now/60000)*60000,start=end-3600000;
-    const {data,error}=await admin.from("records").select("asset,minute,window_start,scheduled_at,missed").eq("kind","prediction").gte("scheduled_at",iso(start)).lt("scheduled_at",iso(end)).limit(500).abortSignal(AbortSignal.timeout(2500));
+    const {data,error}=await admin.from("records").select("asset,minute,window_start,scheduled_at,missed").eq("kind","prediction").gte("scheduled_at",iso(start)).lt("scheduled_at",iso(end)).gt("window_end",iso(start)).lt("window_end",iso(end+900000)).limit(500).abortSignal(AbortSignal.timeout(2500));
     if(error||!data||data.length>=500)return unavailable;
     const due=new Set<string>();
     for(let w=Math.floor(start/900000)*900000;w<end;w+=900000)for(const m of marks){const t=w+m*60000;if(t>=start&&t<end)for(const a of assets)due.add(`${w}|${m}|${a}`);}
