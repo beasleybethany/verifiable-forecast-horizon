@@ -317,3 +317,79 @@ it("uses a newer matching batch instead of an older exact cached response",async
   expect((await readMarkets(selected)).fetchedAt).toBe(now+200);
   expect(get).toHaveBeenCalledTimes(2);
 });
+
+describe("recent overlapping in-flight explicit ticker batches",()=>{
+ const eth="KXETH15M-WINDOW",batchPath=`/markets?tickers=${btc},${eth}`,selectedPath=`/markets?tickers=${btc}`;
+ const batch=()=>({...response(btc),body:{markets:[...response(btc).body.markets,...response(eth).body.markets]}});
+ it("shares a complete pending superset and keeps its real receipt timestamp",async()=>{
+  vi.useFakeTimers({toFake:["Date"]});vi.setSystemTime(now+1);
+  const {readMarkets}=await import("./markets.server");
+  let finish!:(value:ReturnType<typeof batch>)=>void;
+  get.mockImplementationOnce(()=>new Promise(resolve=>{finish=resolve;}));
+  const worker=readMarkets(batchPath);
+  vi.setSystemTime(now+100);
+  const desk=readMarkets(selectedPath);
+  expect(get).toHaveBeenCalledTimes(1);
+  vi.setSystemTime(now+200);finish(batch());
+  expect((await worker).body.markets).toHaveLength(2);
+  expect(await desk).toMatchObject({fetchedAt:now+200,body:{markets:[{ticker:btc}]}});
+  expect(get).toHaveBeenCalledTimes(1);
+ });
+ it.each(["partial","duplicate","unexpected"] as const)("requests only the original narrow path after a %s batch",async variant=>{
+  vi.useFakeTimers({toFake:["Date"]});vi.setSystemTime(now+1);
+  const {readMarkets}=await import("./markets.server");
+  let finish!:(value:ReturnType<typeof batch>)=>void;
+  get.mockImplementationOnce(()=>new Promise(resolve=>{finish=resolve;})).mockResolvedValueOnce(response(btc));
+  const first=readMarkets(batchPath),second=readMarkets(selectedPath),third=readMarkets(selectedPath);
+  const incomplete=batch();
+  incomplete.body.markets=variant==="partial"?[response(btc).body.markets[0]!]:variant==="duplicate"?[response(btc).body.markets[0]!,response(btc).body.markets[0]!]:[response(btc).body.markets[0]!,response("KXSOL15M-WINDOW").body.markets[0]!];
+  finish(incomplete);
+  await first;
+  for(const result of await Promise.all([second,third]))expect(result.body.markets.map(m=>m.ticker)).toEqual([btc]);
+  expect(get.mock.calls.map(([path])=>path)).toEqual([batchPath,selectedPath]);
+ });
+ it("does not retry the narrow read after the shared provider failure",async()=>{
+  vi.useFakeTimers({toFake:["Date"]});vi.setSystemTime(now+1);
+  const {readMarkets}=await import("./markets.server");
+  let fail!:(reason:Error)=>void;
+  get.mockImplementationOnce(()=>new Promise((_,reject)=>{fail=reject;}));
+  const first=readMarkets(batchPath),second=readMarkets(selectedPath);
+  const results=Promise.allSettled([first,second]);fail(Error("Kalshi HTTP 429"));
+  expect((await results).map(r=>r.status)).toEqual(["rejected","rejected"]);
+  expect(get).toHaveBeenCalledTimes(1);
+ });
+ it("does not attach a new-minute caller to a pre-checkpoint read",async()=>{
+  vi.useFakeTimers({toFake:["Date"]});vi.setSystemTime(now-200);
+  const {readMarkets}=await import("./markets.server");
+  let finish!:(value:ReturnType<typeof batch>)=>void;
+  get.mockImplementationOnce(()=>new Promise(resolve=>{finish=resolve;})).mockResolvedValueOnce(response(btc));
+  const first=readMarkets(batchPath);
+  vi.setSystemTime(now);
+  expect((await readMarkets(selectedPath)).fetchedAt).toBe(now);
+  expect(get).toHaveBeenCalledTimes(2);
+  finish(batch());await first;
+ });
+ it("does not wait on a superset already pending for a second",async()=>{
+  vi.useFakeTimers({toFake:["Date"]});vi.setSystemTime(now+1);
+  const {readMarkets}=await import("./markets.server");
+  let finish!:(value:ReturnType<typeof batch>)=>void;
+  get.mockImplementationOnce(()=>new Promise(resolve=>{finish=resolve;})).mockResolvedValueOnce(response(btc));
+  const first=readMarkets(batchPath);
+  vi.setSystemTime(now+1001);
+  expect((await readMarkets(selectedPath)).fetchedAt).toBe(now+1001);
+  expect(get).toHaveBeenCalledTimes(2);
+  finish(batch());await first;
+ });
+ it("does not return a pending batch if the cooldown begins in the meantime",async()=>{
+  vi.useFakeTimers({toFake:["Date"]});vi.setSystemTime(now+1);
+  const {readMarkets}=await import("./markets.server");
+  let finish!:(value:ReturnType<typeof batch>)=>void;
+  get.mockImplementationOnce(()=>new Promise(resolve=>{finish=resolve;}));
+  const first=readMarkets(batchPath),second=readMarkets(selectedPath);
+  const results=Promise.allSettled([first,second]);
+  assertAvailable.mockImplementation(()=>{throw Error("Kalshi HTTP 429");});
+  finish(batch());
+  expect((await results).map(r=>r.status)).toEqual(["fulfilled","rejected"]);
+  expect(get).toHaveBeenCalledTimes(1);
+ });
+});
