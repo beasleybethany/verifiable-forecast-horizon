@@ -6,6 +6,7 @@ import { MARKS } from "@/lib/desk/forecast";
 import { fmtCentralTimestamp } from "@/lib/desk/format";
 import { captureGraceMs } from "@/lib/desk/paper-schedule";
 import { captureDelayMs, publicPaperSkipLabel, type PublicRecord } from "@/lib/desk/public-research";
+import { recordedFeedFaultLabel } from "@/lib/desk/feed-health";
 import { checkpointForecast, checkpointScorecard } from "@/lib/desk/checkpoint-scorecard";
 import type { AssetId } from "@/lib/desk/assets";
 import type { MarketView } from "@/lib/desk/types";
@@ -137,6 +138,13 @@ function WindowMarks({asset,window,rows,now,closed,source,historical=false}:{ass
           {result?.midpoint != null && <p className="text-xs">Recorded Kalshi midpoint: YES {(result.midpoint*100).toFixed(1)}% · {result.favorite ? `favored ${result.favorite}` : "no favorite"}</p>}
           {settlement && <p className="text-xs">{settlement}{correct !== null ? ` · Kalshi settled ${row!.official_result}` : ""}</p>}
           {row && !row.missed && !direction && <p className="text-xs">{publicPaperSkipLabel(row.skip_reason)}</p>}
+          {row && !row.missed && !direction && !!row.feed_faults?.length && <details className="mt-1 text-xs text-muted-foreground">
+            <summary className="min-h-11 cursor-pointer py-3 font-medium">Why data was not fresh</summary>
+            <ul className="list-disc space-y-1 pl-4">
+              {row.feed_faults.map((fault, index) => <li key={index}>{recordedFeedFaultLabel(fault)}</li>)}
+            </ul>
+            <p className="mt-1">A fast response does not mean a new trade occurred. These are recorded trade times, not official settlement prices.</p>
+          </details>}
         </li>;
       })}
     </ol>
