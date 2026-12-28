@@ -7,6 +7,7 @@ import { recordCheckpoints } from "./checkpoint.server";
 import { minuteBucket } from "./minute-signals";
 import { settlePending } from "./settle.server";
 import { runIngest } from "./ingest.server";
+import { historyPlan, repairSettledHistory } from "./settled-history.server";
 import { runAudit } from "./audit.server";
 import { runTrain } from "./train.server";
 import { maybeDispatchTelegramAlerts } from "./telegram.server";
@@ -83,7 +84,7 @@ export async function runDeskWorker(trigger = "cron", scope: "full" | "spot" | "
         finishedAt: Date.now(), tasks: results, failedTasks, alertsSkipped: true, protectiveExitsSkipped: true };
     }
     if (scope === "spot" || scope === "paper") {
-      await run("spot_ingest", async () => {
+      const spot = await run("spot_ingest", async () => {
         const { candles, health, checks } = await runIngest(admin, Date.now(), "spot");
         await logChecks(admin, checks);
         const evidence = { candles, health };
@@ -92,6 +93,11 @@ export async function runDeskWorker(trigger = "cron", scope: "full" | "spot" | "
         }
         return evidence;
       });
+      // Try bounded official history only after fresh prices, in the safe
+      // minute-13 slot. No full worker, model promotion or order execution.
+      if (scope === "paper" && spot.ok && historyPlan(startedAt, Date.now())) {
+        await run("paper_history", () => repairSettledHistory(admin, startedAt));
+      }
       if (scope === "paper" && process.env["TELEGRAM_ALERTS_ENABLED"] === "on") {
         // Notification failures cannot overwrite successful paper capture receipts.
         // The precision path returned above; keep extra work out of it.
