@@ -9,15 +9,24 @@ import { fmtEt } from "./format";
 import { isStrikeTie } from "./settlement-tie";
 import { asJson, iso, type Admin, type Check } from "./server/admin";
 import { settlementProvenanceIssue } from "./settlement-provenance";
+import { settlementHistoryRange, settlementTickerBatch } from "./settlement-queue";
 
 const COLS = "id, ticker, asset, minute, missed, signal, gate, reason, direction, side, entry_price, fees, would_side, would_edge, p_up_calibrated, p_up_baseline, yes_ask, no_ask, spot, features, regime_vol, regime_liq, model_version, window_start, window_end, rules_sha256, reference, inputs";
 
 export async function settlePending(admin: Admin, now: number): Promise<{ settled: number; posts: number; checks: Check[] }> {
   const checks: Check[] = [];
-  const { data: pending, error } = await admin.from("records").select(COLS).eq("official_result", "PENDING").lt("window_end", iso(now - 20_000)).order("window_end", { ascending: true }).limit(400).abortSignal(AbortSignal.timeout(8000));
-  if (error) throw new Error(`pending: ${error.message}`);
-  if (!pending?.length) return { settled: 0, posts: 0, checks };
-  const tickers = [...new Set(pending.map((p) => p.ticker))].slice(0, 40);
+  const cutoff = now - 3_600_000;
+  const [recent, oldest] = await Promise.all([
+    admin.from("records").select(COLS).eq("official_result", "PENDING").gte("window_end", iso(cutoff)).lt("window_end", iso(now - 20_000)).order("window_end", { ascending: false }).limit(200).abortSignal(AbortSignal.timeout(4000)),
+    admin.from("records").select("window_end").eq("official_result", "PENDING").lt("window_end", iso(cutoff)).order("window_end", { ascending: true }).limit(1).abortSignal(AbortSignal.timeout(4000)),
+  ]);
+  if (recent.error || oldest.error) throw new Error("Pending settlement queue lookup failed");
+  const range = settlementHistoryRange(now, oldest.data?.[0] ? Date.parse(oldest.data[0].window_end) : null);
+  const older = range ? await admin.from("records").select(COLS).eq("official_result", "PENDING").gte("window_end", iso(range.start)).lt("window_end", iso(range.end)).order("window_end", { ascending: true }).limit(200).abortSignal(AbortSignal.timeout(4000)) : null;
+  if (older?.error) throw new Error("Historical settlement queue lookup failed");
+  const pending = [...(recent.data ?? []), ...(older?.data ?? [])];
+  if (!pending.length) return { settled: 0, posts: 0, checks };
+  const tickers = settlementTickerBatch(recent.data ?? [], older?.data ?? []);
   const r = await kalshiGet<{ markets: RawMarket[] }>(`/markets?tickers=${tickers.join(",")}`);
   const updates: Record<string, unknown>[] = [];
   const audits: Record<string, unknown>[] = [];
