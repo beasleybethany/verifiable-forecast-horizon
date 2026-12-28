@@ -82,11 +82,21 @@ describe("exchange event age and consensus", () => {
 it("diagnoses an old trade that arrived promptly and distinguishes supplementary data",()=>{
   const faults=recordedSpotFaults([{source:"coinbase",price:1,eventAt:96_000,receivedAt:100_000,latencyMs:50},
     {source:"kraken",price:1,eventAt:95_999,receivedAt:100_000,latencyMs:50}],100_000);
-  expect(faults).toEqual([{venue:"kraken",required:true,code:"FEED_STALE",ageMs:4001},{venue:"bitstamp",required:false,code:"FEED_RESPONSE_UNAVAILABLE"}]);
+  expect(faults).toEqual([{venue:"kraken",required:true,code:"FEED_STALE",ageMs:4001,ageAtReceiptMs:4001},{venue:"bitstamp",required:false,code:"FEED_RESPONSE_UNAVAILABLE"}]);
   expect(recordedFeedFaultLabel(faults[0]!)).toContain("limit 4s");
 });
 it("does not infer historical causes without source evidence",()=>{
   expect(recordedSpotFaults(null,100_000)).toEqual([]);
   expect(recordedSpotFaults([{token:"private"}],100_000)).toEqual([]);
   expect(recordedSpotFaults([{source:"kraken",price:1,eventAt:100_001,receivedAt:100_000,latencyMs:10}],100_000)).toContainEqual({venue:"kraken",required:true,code:"FEED_TIMESTAMP_INVALID"});
+});
+
+it("distinguishes stale venue trades on arrival from evidence aged while capturing",()=>{
+  const faults=recordedSpotFaults([
+    {source:"coinbase",price:1,eventAt:94_000,receivedAt:99_000,latencyMs:100},
+    {source:"kraken",price:1,eventAt:95_900,receivedAt:96_000,latencyMs:100},
+  ],100_000);
+  expect(recordedFeedFaultLabel(faults[0]!)).toContain("already old when received");
+  expect(recordedFeedFaultLabel(faults[1]!)).toContain("became too old before capture");
+  expect(recordedFeedFaultLabel({venue:"kraken",required:true,code:"FEED_STALE",ageMs:5000})).not.toContain("when received");
 });
