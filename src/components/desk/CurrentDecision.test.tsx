@@ -114,3 +114,15 @@ it("estimates the expected settlement against the target, not the most recent pr
   expect(screen.getByText("DOWN (NO) · 77.0% estimated")).toBeVisible();
   expect(screen.getByText("WAIT · No paper entry")).toBeVisible();
 });
+
+it("shows direction-mapped asking prices without requiring an eligible entry and hides them on stale quotes",()=>{
+  const {rerender}=render(<CurrentDecision {...props} forecast={{...props.forecast,gate:"validation",modelValidated:false}}/>);
+  expect(screen.getByText("▲ UP (NO)")).toBeVisible();
+  expect(screen.getByText("▼ DOWN (YES)")).toBeVisible();
+  const prices=screen.getByRole("region",{name:"Current contract prices"});
+  expect(prices).toHaveTextContent("$0.3800");
+  expect(prices).toHaveTextContent("$0.6800");
+  rerender(<CurrentDecision {...props} quoteStatus="Cooling down" live={false}/>);
+  expect(prices).toHaveTextContent("Waiting for a fresh, verified two-sided quote");
+  expect(prices).not.toHaveTextContent("$0.3800");
+});
