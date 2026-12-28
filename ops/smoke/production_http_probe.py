@@ -6,7 +6,7 @@ from urllib.parse import urlsplit
 import sys
 import time
 
-URL = "https://verifiable-forecast-horizon-five.vercel.app/"
+URL = "https://horizon-observatory.onrender.com/"
 MAX_BYTES = 2_000_000
 
 class Document(HTMLParser):
@@ -49,7 +49,7 @@ def probe():
     req = Request(URL, headers={"Accept": "text/html", "Cache-Control": "no-cache", "User-Agent": "Forecast-Production-Smoke/1"})
     for attempt in range(2):
         try:
-            with urlopen(req, timeout=15) as response:
+            with urlopen(req, timeout=65) as response:
                 validate(response.status, response.headers.get("Content-Type", ""), response.geturl(), response.read(MAX_BYTES + 1))
             print("PASS: production HTTP 200 and expected HTML title. Deployed SHA, browser runtime and backend correctness remain unverified.")
             return 0
