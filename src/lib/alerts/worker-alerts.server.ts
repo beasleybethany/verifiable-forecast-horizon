@@ -5,6 +5,7 @@ import { ASSETS } from "@/lib/desk/assets";
 import { kalshiPublicCooldownMs } from "@/lib/kalshi.server";
 import { databaseAlertLedger, dispatchTelegram, telegramConfiguration } from "./telegram.server";
 import type { AlertEvent } from "./telegram-policy";
+import { kalshiReviewLink } from "./market-review-link";
 import { loadHealthAlertEvents } from "@/lib/desk/health-alert-events.server";
 import type { HealthEvent } from "@/lib/desk/health-alert-events";
 
@@ -31,7 +32,14 @@ export function savedPaperAlert(row:SavedPaperSignal,now:number): AlertEvent|nul
       !finite(row.probability)||row.probability<0||row.probability>1||!finite(pUp)||pUp<0||pUp>1||
       !finite(row.entry_price)||row.entry_price<=0||row.entry_price>=1||!finite(row.fees)||row.fees<0||row.entry_price+row.fees>1)return null;
   const pace=`${Math.floor(seconds/60)}:${String(Math.floor(seconds%60)).padStart(2,"0")}`;
-  return {eventId:`signal:${row.ticker}`,kind:"signal",text:`🔔 HORIZON RECORDED PAPER SIGNAL · ${row.asset} ${row.side} · P(UP) ${(pUp*100).toFixed(1)}% · saved ask ${(row.entry_price*100).toFixed(2)}¢ · recorded net edge +${(row.edge*100).toFixed(1)}% · ${pace} left. Captured ${row.captured_at}. Paper simulation only; not a current executable quote or order.`};
+  const review=kalshiReviewLink(row.asset,row.ticker);
+  const text=`🔔 HORIZON RECORDED PAPER SIGNAL · ${row.asset}
+Estimated finish: ${pUp>=0.5?"UP":"DOWN"} · P(UP) ${(pUp*100).toFixed(1)}%
+Simulated side: ${row.side} · saved ask ${(row.entry_price*100).toFixed(2)}¢ · recorded net edge +${(row.edge*100).toFixed(1)}% · ${pace} left
+Captured ${new Date(obs).toISOString()}. Paper only; not a current executable quote.${review?`
+Review or ignore: ${review}
+You must place any real order yourself.`:""}`;
+  return {eventId:`signal:${row.ticker}`,kind:"signal",text};
 }
 
 export function kalshiCooldownAlert(now:number,remainingMs:number):AlertEvent|null{
