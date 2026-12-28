@@ -249,3 +249,71 @@ it("selected asset still honors a real provider cooldown, no alternate path", as
   expect(errors).toEqual(["KXBTC15M: Kalshi 429"]);
   expect(get).not.toHaveBeenCalled();
 });
+
+describe("fresh completed explicit ticker batches", () => {
+ const eth="KXETH15M-WINDOW";
+ const batchPath=`/markets?tickers=${btc},${eth}`;
+ const selectedPath=`/markets?tickers=${btc}`;
+ const batch=()=>({ ...response(btc),body:{markets:[...response(btc).body.markets,...response(eth).body.markets]} });
+ it("serves one selected ticker from a fresh complete batch, with original timestamp and no added network call",async()=>{
+  vi.useFakeTimers({toFake:["Date"]});vi.setSystemTime(now+1);
+  const {readMarkets}=await import("./markets.server");
+  get.mockResolvedValueOnce(batch()).mockResolvedValueOnce(response(btc));
+  const first=await readMarkets(batchPath);
+  vi.setSystemTime(now+900);
+  const second=await readMarkets(selectedPath);
+  expect(second.fetchedAt).toBe(first.fetchedAt);
+  expect(second.body.markets.map(m=>m.ticker)).toEqual([btc]);
+  expect(get).toHaveBeenCalledTimes(1);
+  vi.setSystemTime(now+1001);
+  expect((await readMarkets(selectedPath)).fetchedAt).toBe(now+1001);
+  expect(get).toHaveBeenCalledTimes(2);
+ });
+ it.each(["partial","duplicate","unexpected"] as const)("does not share a %s batch",async variant=>{
+  vi.useFakeTimers({toFake:["Date"]});vi.setSystemTime(now+1);
+  const {readMarkets}=await import("./markets.server");
+  const source=batch();
+  source.body.markets=variant==="partial"?[source.body.markets[0]!]:variant==="duplicate"?[source.body.markets[0]!,source.body.markets[0]!]:[source.body.markets[0]!,response("KXSOL15M-WINDOW").body.markets[0]!];
+  get.mockResolvedValueOnce(source).mockResolvedValueOnce(response(btc));
+  await readMarkets(batchPath);
+  vi.setSystemTime(now+100);
+  expect((await readMarkets(selectedPath)).fetchedAt).toBe(now+100);
+  expect(get).toHaveBeenCalledTimes(2);
+ });
+ it("does not share an explicit batch during cooldown or across a checkpoint boundary",async()=>{
+  vi.useFakeTimers({toFake:["Date"]});const checkpoint=start+12*60_000;
+  vi.setSystemTime(checkpoint-200);
+  const {readMarkets}=await import("./markets.server");
+  get.mockResolvedValueOnce(batch()).mockResolvedValueOnce(response(btc));
+  await readMarkets(batchPath);
+  vi.setSystemTime(checkpoint);
+  expect((await readMarkets(selectedPath)).fetchedAt).toBe(checkpoint);
+  expect(get).toHaveBeenCalledTimes(2);
+  assertAvailable.mockImplementation(()=>{throw Error("Kalshi 429");});
+  await expect(readMarkets(selectedPath)).rejects.toThrow("Kalshi 429");
+  expect(get).toHaveBeenCalledTimes(2);
+ });
+ it("does not broaden a selected quote or share a listing",async()=>{
+  vi.useFakeTimers({toFake:["Date"]});vi.setSystemTime(now+1);
+  const {readMarkets}=await import("./markets.server");
+  get.mockResolvedValueOnce(response(btc)).mockResolvedValueOnce(batch()).mockResolvedValueOnce(response(btc));
+  await readMarkets(selectedPath);
+  await readMarkets(batchPath);
+  await readMarkets(listing("KXBTC15M"));
+  expect(get).toHaveBeenCalledTimes(3);
+ });
+});
+it("uses a newer matching batch instead of an older exact cached response",async()=>{
+  vi.useFakeTimers({toFake:["Date"]});vi.setSystemTime(now+1);
+  const {readMarkets}=await import("./markets.server");
+  const eth="KXETH15M-WINDOW";
+  const selected=`/markets?tickers=${btc}`, batch=`/markets?tickers=${btc},${eth}`;
+  const recent={...response(btc),body:{markets:[...response(btc).body.markets,...response(eth).body.markets]}};
+  get.mockResolvedValueOnce(response(btc)).mockResolvedValueOnce(recent);
+  await readMarkets(selected);
+  vi.setSystemTime(now+200);
+  await readMarkets(batch);
+  vi.setSystemTime(now+400);
+  expect((await readMarkets(selected)).fetchedAt).toBe(now+200);
+  expect(get).toHaveBeenCalledTimes(2);
+});

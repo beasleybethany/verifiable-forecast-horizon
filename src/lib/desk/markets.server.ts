@@ -48,7 +48,8 @@ const tickerCache = new Map<string, { ticker: string; windowEnd: number }>();
 type MarketRead = { body: { markets: RawMarket[] }; url: string; signed: boolean; fetchedAt: number };
 const inFlightMarketReads = new Map<string, Promise<MarketRead>>();
 
-// Exact-path, process-local reuse only. Does not refresh the original receipt time.
+// Process-local reuse of exact paths or proven explicit-ticker subsets.
+// Never refreshes the original receipt time.
 const COMPLETED_QUOTE_TTL_MS = 1_000;
 const COMPLETED_QUOTE_MAX_KEYS = 32;
 const completedMarketReads = new Map<string, { result: MarketRead; expiresAt: number }>();
@@ -80,8 +81,34 @@ function pruneCompleted(now: number) {
   }
 }
 
-// The desk and worker share identical in-flight and very recent completed
-// quote reads within this runtime. Different paths never share a result.
+// Only explicit ticker queries can share a completed superset. Listings,
+// unrequested markets, duplicate IDs and partial responses are never reused.
+function explicitTickers(path: string): string[] | null {
+  const match = /^\/markets\?tickers=(KX[A-Z0-9-]+(?:,KX[A-Z0-9-]+)*)$/.exec(path);
+  if (!match) return null;
+  const tickers = match[1]!.split(",");
+  return new Set(tickers).size === tickers.length ? tickers : null;
+}
+
+function completedTickerSubset(path: string): MarketRead | undefined {
+  const wanted = explicitTickers(path);
+  if (!wanted) return undefined;
+  let best: MarketRead | undefined;
+  for (const [priorPath, { result }] of completedMarketReads) {
+    const prior = explicitTickers(priorPath);
+    if (!prior || !wanted.every(ticker => prior.includes(ticker))) continue;
+    const returned = result.body.markets;
+    if (returned.length !== prior.length || new Set(returned.map(m => m.ticker)).size !== prior.length ||
+        !returned.every(m => prior.includes(m.ticker))) continue;
+    if (best && best.fetchedAt >= result.fetchedAt) continue;
+    const matching = wanted.map(ticker => returned.find(m => m.ticker === ticker)!);
+    best = { ...result, body: { ...result.body, markets: matching } };
+  }
+  return best;
+}
+
+// Exact in-flight requests and very recent complete explicit-ticker batches
+// are shared between the desk and worker. No broadening of quote freshness.
 export function readMarkets(path: string): Promise<MarketRead> {
   try {
     assertPublicAvailable(); // Rate-limit AND network backoff take precedence over reuse.
@@ -93,6 +120,8 @@ export function readMarkets(path: string): Promise<MarketRead> {
   const existing = inFlightMarketReads.get(path);
   if (existing) return existing;
   const saved = completedMarketReads.get(path);
+  const subset = completedTickerSubset(path);
+  if (subset && (!saved || subset.fetchedAt > saved.result.fetchedAt)) return Promise.resolve(subset);
   if (saved) return Promise.resolve(saved.result);
 
   let timer: ReturnType<typeof setTimeout> | undefined;
