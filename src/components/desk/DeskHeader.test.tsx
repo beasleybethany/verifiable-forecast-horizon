@@ -9,8 +9,9 @@ it("keeps the asset visible and collapses connection and alert controls by defau
   const { container } = render(<DeskHeader asset="BTC" onAsset={select} status="healthy" auth="authenticated"
     sound={false} onSound={toggleSound} notifications={false} notificationPermission="default" onNotifications={() => {}} />);
   expect(screen.getByRole("heading", {name:"Horizon Observatory"})).toBeVisible();
-  expect(screen.getByRole("button",{name:"BTC"})).toHaveAttribute("aria-current","true");
-  fireEvent.click(screen.getByRole("button",{name:"ETH"}));
+  const picker=screen.getByRole("combobox",{name:"Choose market asset"});
+  expect(picker).toHaveValue("BTC");
+  fireEvent.change(picker,{target:{value:"ETH"}});
   expect(select).toHaveBeenCalledWith("ETH");
   const disclosure = container.querySelector("details")!;
   const trigger = screen.getByText("Connections & alerts");

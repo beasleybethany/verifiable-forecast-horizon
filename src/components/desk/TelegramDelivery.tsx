@@ -47,6 +47,14 @@ export function TelegramDelivery(){
     </div>
     {d && !d.configured && <p>Test unavailable until Telegram is configured.</p>}
     {!owner&&<a href="/desk/owner-administration#owner-sign-in" className="underline">Owner sign-in required to send a test.</a>}
+    {d?.configured&&<details className="rounded border border-border p-3">
+      <summary className="cursor-pointer font-medium">Use Telegram without opening Horizon</summary>
+      <p className="mt-2 text-muted-foreground">Open your private Horizon bot and type a command. The bot checks the authorized owner chat; no website sign-in is needed for these bot replies.</p>
+      <dl className="mt-2 grid gap-2 sm:grid-cols-2">
+        {[["/signal BTC","Latest saved direction and why it says WAIT"],["/status","Background jobs and delivery status"],["/results","Recent official research results"],["/misses","Missing or late checks"],["/quiet","Quiet hours and sound rules"],["/test","Request one audible test alert"],["/help","List available commands"]].map(([command,help])=><div key={command}><dt className="font-mono font-medium">{command}</dt><dd className="text-muted-foreground">{help}</dd></div>)}
+      </dl>
+      <p className="mt-2 text-muted-foreground">These commands are read-only research, not real orders. A sound request does not prove your phone played it.</p>
+    </details>}
     {message&&<p role="status">{message}</p>}
   </div>;
 }

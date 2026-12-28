@@ -82,6 +82,16 @@ export function CurrentDecision({ asset, decimals, market, now, quoteStatus, coo
       <div><dt>Model estimate</dt><dd>{p === null ? "—" : `YES ${probabilityLabel(p)}`}</dd>
         {p !== null && <span className="decision-muted">NO {probabilityLabel(1 - p)}</span>}</div>
     </dl>
+    {!marketOnly && !preview && <section aria-label="Current contract prices" className="space-y-1">
+      <p className="desk-label">Current asking prices · before fees</p>
+      {contract && live && hasQuote && [contract.yesAsk,contract.noAsk].every(v=>typeof v==="number"&&Number.isFinite(v)&&v>0&&v<1) && contract.yesAsk!+contract.noAsk!>=1-1e-9
+        ? <div className="grid grid-cols-2 gap-2">
+          <div className="rounded-lg border border-up/40 bg-up/5 p-2.5"><p className="text-xs font-semibold text-up">▲ UP ({contract.yesDirection==="UP"?"YES":"NO"})</p><p className="desk-num text-xl font-semibold">{fmtUsd(contract.yesDirection==="UP"?contract.yesAsk:contract.noAsk,4)}</p></div>
+          <div className="rounded-lg border border-dn/40 bg-dn/5 p-2.5"><p className="text-xs font-semibold text-dn">▼ DOWN ({contract.yesDirection==="DOWN"?"YES":"NO"})</p><p className="desk-num text-xl font-semibold">{fmtUsd(contract.yesDirection==="DOWN"?contract.yesAsk:contract.noAsk,4)}</p></div>
+        </div>
+        : <p className="text-xs text-muted-foreground">Waiting for a fresh, verified two-sided quote. Old prices are not current prices.</p>}
+      <p className="text-xs text-muted-foreground">Price snapshots, not a recommendation or guaranteed fill.</p>
+    </section>}
     {entry ? <div className="decision-cost">
       <strong>1 simulated contract · {fmtUsd(entry.allIn, 4).replace(/(\.\d{2})0+$/, "$1")} estimated total</strong>
       <p>Includes the observed ask, estimated fee, and price movement allowance. This card places no orders.</p>

@@ -11,8 +11,8 @@ vi.mock("../kalshi.server", () => ({ kalshiGet: vi.fn(), sha256Hex: vi.fn() }));
 vi.mock("./server/admin", () => ({ logChecks: vi.fn() }));
 const coins = ASSETS.filter(a => a.kind === "crypto");
 
-function db(now:number) {
-  const t = new Date(Math.floor(now/60000)*60000-60000).toISOString();
+function db(now:number, previousMinutes=1) {
+  const t = new Date(Math.floor(now/60000)*60000-previousMinutes*60000).toISOString();
   const bounds = {candles:Object.fromEntries(coins.map(a=>[a.id,{min:t,max:t,n:1}])),windows:{}};
   const writes=vi.fn().mockResolvedValue({error:null});
   const scan=vi.fn().mockResolvedValue({error:null,data:[]});
@@ -88,7 +88,7 @@ describe("independent candle persistence",()=>{
   });
   it("recovers the largest historical gap after recent spot writes, not an earlier empty minute",async()=>{
     const now=Date.now(), end=Math.floor(now/60000)*60000;
-    const {admin,scan}=db(now);
+    const {admin,scan}=db(now,3); // pre-run history is stale, recent persistence fixes it
     const start=Math.ceil((now-4.5*86400000)/60000)*60000;
     scan.mockResolvedValue({error:null,data:[start,start+120000,end-60000].map(t=>({t:new Date(t).toISOString()}))});
     vi.mocked(coinbaseRange).mockImplementation(async(_product,_start,end)=>candle(end));
