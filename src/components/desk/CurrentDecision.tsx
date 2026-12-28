@@ -6,11 +6,11 @@ import { displayedQuoteAge } from "@/lib/desk/live-display-diagnostics";
 import { quoteLabel, type QuoteStatus } from "./DataStatus";
 import { fmtCentralTimestamp, fmtClock, fmtEt, fmtUsd } from "@/lib/desk/format";
 import { displayProbability, probabilityLabel } from "@/lib/desk/observatory-display";
-import { MAX_MARKET_QUOTE_AGE_MS, type ForecastResult } from "@/lib/desk/forecast";
+import { DEFAULT_CONFIG, MAX_MARKET_QUOTE_AGE_MS, hasFreshMarketQuote, type ForecastResult } from "@/lib/desk/forecast";
 import type { MarketView } from "@/lib/desk/types";
 
 export function currentContract(market: MarketView | undefined, now: number, status: QuoteStatus): market is MarketView {
-  return status === "Fresh" && market?.mappingVerified === true &&
+  return status === "Fresh" && market?.mappingVerified === true && hasFreshMarketQuote(market.fetchedAt, now) &&
     (market.yesDirection === "UP" || market.yesDirection === "DOWN") &&
     (market.status === "open" || market.status === "active") &&
     Number.isFinite(now) && Number.isFinite(market.windowStart) && Number.isFinite(market.windowEnd) &&
@@ -36,6 +36,13 @@ export function CurrentDecision({ asset, decimals, market, now, quoteStatus, coo
   const p = displayProbability(forecast.pYes, !!contract && !marketOnly && live && !preview);
   const d = projectPaperDecision({ forecast, market, now, live: !!contract && !marketOnly && live && !preview, blocker });
   const entry = p === null || !hasQuote ? null : d.entry;
+  // Probability direction is research, distinct from the cost-aware paper-entry side.
+  const pUp = p !== null && contract ? (contract.yesDirection === "UP" ? p : 1 - p) : null;
+  const even = pUp !== null && probabilityLabel(pUp) === "50.0%";
+  const earlyDirection = pUp === null || even ? null : pUp > .5 ? "UP" : "DOWN";
+  const earlySide = earlyDirection && contract ? (earlyDirection === contract.yesDirection ? "YES" : "NO") : null;
+  const remaining = contract ? (contract.windowEnd - now) / 1000 : null;
+  const entryOpensAt = contract ? contract.windowEnd - DEFAULT_CONFIG.targetMaxSec * 1000 : null;
   const reason = sharedReason ?? (marketOnly ? "Horizon doesn’t forecast this asset. It may appear in the separate market-favorite results."
     : quoteStatus === "Contract closed" && !preview ? "This contract has closed. Waiting for the next verified window."
     : !live || !contract || preview ? blocker
@@ -57,9 +64,18 @@ export function CurrentDecision({ asset, decimals, market, now, quoteStatus, coo
     </div>
     <div className="decision-home-call" data-state={entry ? "qualified" : marketOnly ? "market" : "waiting"}>
       <h2>{marketOnly ? "Market data only" : entry ? `${entry.direction === "UP" ? "Up" : "Down"} · simulate ${entry.side}` : "No signal"}</h2>
+      {!marketOnly && !entry && <p className="font-semibold">WAIT · No paper entry</p>}
       <p>{reason}</p>
       {preview && onReturnLive && <p className="mt-2 text-sm">Preview settings are on. <button type="button" className="min-h-11 underline" onClick={onReturnLive}>Return to live inputs</button></p>}
     </div>
+    {!marketOnly && !preview && <div className="rounded-lg border border-border p-2.5 text-sm" aria-label="Estimated window outcome">
+      <p className="desk-label">Estimated finish vs target</p>
+      <p className="mt-1 font-semibold">{pUp === null ? "Direction unavailable" : even ? "No clear direction · 50.0% UP" : `${earlyDirection} (${earlySide}) · ${probabilityLabel(Math.max(pUp, 1 - pUp))} estimated`}</p>
+      <p className="mt-1 text-xs text-muted-foreground">{pUp === null ? "Waiting for fresh, verified inputs to estimate the final settlement." : forecast.modelValidated ? "Settlement probability, not a cost-adjusted paper entry." : "Unvalidated settlement estimate; not a qualified signal."}</p>
+      {!entry && remaining !== null && entryOpensAt !== null && <p className="mt-1 text-xs">{remaining > DEFAULT_CONFIG.targetMaxSec
+        ? `Paper-entry checks open at ${fmtCentralTimestamp(entryOpensAt)} (in ${fmtClock(Math.ceil((entryOpensAt - now) / 1000) * 1000)}). All checks must still pass.`
+        : remaining < DEFAULT_CONFIG.targetMinSec ? "Paper-entry window has ended for this round." : "Paper-entry window open; all checks must still pass."}</p>}
+    </div>}
     <dl className="decision-home-facts" aria-label="Current contract">
       <div><dt>Target</dt><dd>{target}</dd></div>
       <div><dt>Closes (Central)</dt><dd>{contract ? fmtEt(contract.windowEnd) : "—"}</dd></div>
