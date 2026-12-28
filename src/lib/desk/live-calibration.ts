@@ -23,13 +23,15 @@ export function matchedBrierSkill(n: number, model: number | null, market: numbe
   return 1 - model / market;
 }
 
-export function liveCalibration(records: readonly CalibrationRecord[], asset: string) {
+export const CALIBRATION_MARKS = [3,6,9,12] as const;
+export type CalibrationMark = (typeof CALIBRATION_MARKS)[number];
+export function liveCalibration(records: readonly CalibrationRecord[], asset: string, minute: CalibrationMark = 12) {
   const eligible=records.filter(row=>{
     const p=row.probability, start=Date.parse(row.window_start), end=Date.parse(row.window_end),
       captured=Date.parse(row.captured_at), scheduled=Date.parse(row.scheduled_at), settled=Date.parse(row.settled_at??"");
-    return row.asset===asset&&row.kind==="prediction"&&row.minute===12&&!row.missed&&
+    return row.asset===asset&&row.kind==="prediction"&&row.minute===minute&&!row.missed&&
       p!==null&&Number.isFinite(p)&&p>=0&&p<=1&&["YES","NO"].includes(row.official_result)&&
-      /^[a-f0-9]{64}$/i.test(row.rules_sha256??"")&&end-start===900_000&&scheduled===start+720_000&&
+      /^[a-f0-9]{64}$/i.test(row.rules_sha256??"")&&end-start===900_000&&scheduled===start+minute*60_000&&
       captured>=scheduled&&captured<=scheduled+5000&&captured<end&&settled>=end&&!!row.model_version;
   }).sort((a,b)=>Date.parse(b.captured_at)-Date.parse(a.captured_at));
   const version=eligible[0]?.model_version??null;

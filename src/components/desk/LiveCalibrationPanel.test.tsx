@@ -1,5 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
-import { expect,it } from "vitest";
+import { render,screen,fireEvent,cleanup } from "@testing-library/react";
+import { expect,it,afterEach } from "vitest";
 import { FairMarketComparison, LiveCalibrationPanel } from "./LiveCalibrationPanel";
 
 it("withholds matched scores when coverage is too low",()=>{
@@ -19,10 +20,11 @@ it("labels the baseline separately from the market and does not claim validation
   expect(html).toContain("not a fill or a measure of profit");
 });
 
-const sample = (n: number) => Array.from({length:n},(_,i)=>{
+afterEach(cleanup);
+const sample = (n: number, minute=3) => Array.from({length:n},(_,i)=>{
  const start=Date.parse("2026-12-21T00:00:00Z")+i*900000;
  const iso=(ms:number)=>new Date(ms).toISOString();
- return {asset:"BTC",ticker:"TEST-"+i,kind:"prediction",minute:12,missed:false,probability:.6,official_result:"YES",model_version:"baseline-gauss",rules_sha256:"a".repeat(64),window_start:iso(start),window_end:iso(start+900000),scheduled_at:iso(start+720000),captured_at:iso(start+720100),settled_at:iso(start+901000)};
+ return {asset:"BTC",ticker:"TEST-"+i,kind:"prediction",minute,missed:false,probability:.6,official_result:"YES",model_version:"baseline-gauss",rules_sha256:"a".repeat(64),window_start:iso(start),window_end:iso(start+900000),scheduled_at:iso(start+minute*60000),captured_at:iso(start+minute*60000+100),settled_at:iso(start+901000)};
 });
 it("locks the calibration plot and table below 20 settled eligible windows",()=>{
  const html=renderToStaticMarkup(<LiveCalibrationPanel rows={sample(19)} asset="BTC"/>);
@@ -35,4 +37,19 @@ it("allows bins from 20 while keeping the existing 30-window score threshold",()
  expect(html).toContain("Predicted YES bin");
  expect(html).toContain("30 required for descriptive scores");
  expect(html).not.toContain("Calibration bins are locked");
+});
+
+it("defaults to the earliest recorded mark and switches to a separately scored later mark",()=>{
+ const early=sample(31),late=sample(19,12);
+ render(<LiveCalibrationPanel rows={[...early,...late]} asset="BTC"/>);
+ expect(screen.getByRole("combobox",{name:"Time checked"})).toHaveValue("3");
+ expect(screen.getByText(/31 eligible windows/)).toBeVisible();
+ fireEvent.change(screen.getByRole("combobox",{name:"Time checked"}),{target:{value:"12"}});
+ expect(screen.getByText(/19 eligible windows/)).toBeVisible();
+ expect(screen.getByText(/Calibration bins are locked/)).toBeVisible();
+});
+
+it("renders each reliability-chart tooltip as a single readable title",()=>{
+ const html=renderToStaticMarkup(<LiveCalibrationPanel rows={sample(30)} asset="BTC"/>);
+ expect(html).toContain("<title>60–70% · 30 windows · observed 100.0%</title>");
 });
