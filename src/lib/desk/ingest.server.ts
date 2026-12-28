@@ -6,7 +6,7 @@ import { coinbaseRange, krakenBars } from "../spot.server";
 import { rulesHash, num, type RawMarket } from "./markets.server";
 import { runIngestionJobs } from "./ingestion-pool";
 import { ingestionHealth, requestOutcome } from "./ingestion-health";
-import { recoveryRange, hasFreshClosedCandle, selectHistoryAsset, closedMinuteEnd, MINUTE_MS, MAX_RANGE_MS } from "./history-recovery";
+import { largestMissingClosedRange, recoveryRange, hasFreshClosedCandle, selectHistoryAsset, closedMinuteEnd, MINUTE_MS, MAX_RANGE_MS } from "./history-recovery";
 import type { Candle } from "./types";
 import { logChecks, type Admin, type Check } from "./server/admin";
 import { HISTORY_COOLDOWN_KEY, ProviderHttpError, cooldownDeadline, persistedCooldown, nextFailureStreak } from "./history-cooldown";
@@ -144,7 +144,7 @@ export async function runIngest(admin: Admin, now: number, scope: "full" | "spot
         if (page.data.length < 1000) break;
         if (offset >= Math.ceil((end - scanStart) / MINUTE_MS)) throw new Error("Missing-range scan exceeded bounded horizon");
       }
-      range = recoveryRange(stamps, scanStart, end, !fresh);
+      range = fresh ? largestMissingClosedRange(stamps, scanStart, end, now) : recoveryRange(stamps, scanStart, end, true);
       checks.push({fingerprint:"ingest:coinbase_history:scan",ok:true,category:"ingest",severity:"low",message:"Bounded historical range scan completed",evidence:{at:new Date(now).toISOString()}});
     } catch {
       checks.push({fingerprint:"ingest:coinbase_history:scan",ok:false,category:"ingest",severity:"low",message:"Bounded historical range scan unavailable",repair:"Retry after recent candles are persisted",evidence:{at:new Date(now).toISOString()}});

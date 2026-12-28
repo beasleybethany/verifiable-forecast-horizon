@@ -51,3 +51,27 @@ export function recoveryRange(stamps: readonly number[], start: number, end: num
   }
   return missingClosedRange(stamps, start, end);
 }
+
+/** For fresh assets, repair the largest actual hole first. Coinbase can omit
+ * no-trade minutes indefinitely; repeatedly requesting the earliest tiny gap
+ * must not block a multi-day outage. Rotate equal gaps and recover the newest
+ * segment first so recent historical windows become evaluable sooner.
+ * No synthetic candles, overlaps, or unfinished minutes are requested. */
+export function largestMissingClosedRange(stamps: readonly number[], start: number, end: number, now: number): { start: number; end: number } | null {
+  if (![start,end].every(t => Number.isSafeInteger(t) && t % MINUTE_MS === 0) || end < start || !Number.isFinite(now)) throw new Error("Invalid closed range");
+  const present = new Set(stamps);
+  const leaders: {start:number;end:number}[] = [];
+  let longest = 0;
+  for (let t = start; t < end;) {
+    if (present.has(t)) { t += MINUTE_MS; continue; }
+    const from = t;
+    while (t < end && !present.has(t)) t += MINUTE_MS;
+    const length = t - from;
+    if (length > longest) { longest = length; leaders.length = 0; }
+    if (length === longest) leaders.push({start:from,end:t});
+  }
+  if (!leaders.length) return null;
+  const slot = Math.floor(now / MINUTE_MS);
+  const chosen = leaders[((slot % leaders.length) + leaders.length) % leaders.length]!;
+  return {start:Math.max(chosen.start,chosen.end-MAX_RANGE_MS),end:chosen.end};
+}
