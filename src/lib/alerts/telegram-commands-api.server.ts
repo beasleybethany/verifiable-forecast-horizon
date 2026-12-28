@@ -65,7 +65,13 @@ export async function handleTelegramWebhook(request:Request,deps:Deps,env:NodeJS
   if(reservation==="unavailable")return json(503,"ledger_unavailable");
   if(reservation!=="reserved")return json(200,reservation);
   let text:string;
-  try{text=await deps.reply(parsed.command,now);}catch{text="Horizon research unavailable. No current signal can be inferred.";}
+  // A slow query must not leave a reserved command silent indefinitely.
+  // The lookup cannot send messages; only the winning result is dispatched.
+  let timer:ReturnType<typeof setTimeout>|undefined;
+  try {
+    text=await Promise.race([deps.reply(parsed.command,now),new Promise<string>(resolve=>{timer=setTimeout(()=>resolve("Horizon research lookup timed out. Open https://horizon-observatory.onrender.com/desk/track-record for saved results; no current signal can be inferred."),2800);})]);
+  }catch{text="Horizon research unavailable. No current signal can be inferred.";}
+  finally{if(timer!==undefined)clearTimeout(timer);}
   if(!text||text.length>1800)text="Horizon research reply unavailable. No current signal can be inferred.";
   const outcome=await telegramCall(cfg.credentials,"sendMessage",{chat_id:cfg.credentials.chatId,text,disable_notification:parsed.command.name!=="test",disable_web_page_preview:true},deps.fetcher);
   const result=outcome.state==="accepted"?outcome.result as {message_id?:number}|null:null;
