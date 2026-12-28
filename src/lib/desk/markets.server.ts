@@ -46,7 +46,7 @@ export const rulesHash = (m: RawMarket) => sha256Hex(JSON.stringify([m.rules_pri
 const tickerCache = new Map<string, { ticker: string; windowEnd: number }>();
 
 type MarketRead = { body: { markets: RawMarket[] }; url: string; signed: boolean; fetchedAt: number };
-const inFlightMarketReads = new Map<string, Promise<MarketRead>>();
+const inFlightMarketReads = new Map<string, { promise: Promise<MarketRead>; startedAt: number }>();
 
 // Process-local reuse of exact paths or proven explicit-ticker subsets.
 // Never refreshes the original receipt time.
@@ -90,26 +90,47 @@ function explicitTickers(path: string): string[] | null {
   return new Set(tickers).size === tickers.length ? tickers : null;
 }
 
+function projectTickerSubset(path: string, priorPath: string, result: MarketRead): MarketRead | undefined {
+  const wanted = explicitTickers(path), prior = explicitTickers(priorPath);
+  if (!wanted || !prior || !wanted.every(ticker => prior.includes(ticker))) return;
+  const returned = result.body?.markets;
+  if (!Array.isArray(returned) || returned.length !== prior.length ||
+      new Set(returned.map(m => m?.ticker)).size !== prior.length ||
+      !returned.every(m => m && prior.includes(m.ticker))) return;
+  return { ...result, body: { ...result.body, markets: wanted.map(ticker => returned.find(m => m.ticker === ticker)!) } };
+}
+
 function completedTickerSubset(path: string): MarketRead | undefined {
-  const wanted = explicitTickers(path);
-  if (!wanted) return undefined;
   let best: MarketRead | undefined;
   for (const [priorPath, { result }] of completedMarketReads) {
-    const prior = explicitTickers(priorPath);
-    if (!prior || !wanted.every(ticker => prior.includes(ticker))) continue;
-    const returned = result.body.markets;
-    if (returned.length !== prior.length || new Set(returned.map(m => m.ticker)).size !== prior.length ||
-        !returned.every(m => prior.includes(m.ticker))) continue;
     if (best && best.fetchedAt >= result.fetchedAt) continue;
-    const matching = wanted.map(ticker => returned.find(m => m.ticker === ticker)!);
-    best = { ...result, body: { ...result.body, markets: matching } };
+    const projected = projectTickerSubset(path, priorPath, result);
+    if (projected) best = projected;
   }
   return best;
+}
+
+// Wait only for a recently started explicit superset in this same minute.
+// Never broaden the requested scope or attach a checkpoint to a pre-mark read.
+function pendingTickerSubset(path: string, now: number): {priorPath: string; promise: Promise<MarketRead>; startedAt: number} | undefined {
+  const wanted = explicitTickers(path);
+  if (!wanted) return;
+  for (const [priorPath, pending] of inFlightMarketReads) {
+    const prior = explicitTickers(priorPath);
+    if (prior && prior.length > wanted.length && wanted.every(ticker => prior.includes(ticker)) &&
+        now >= pending.startedAt && now - pending.startedAt < COMPLETED_QUOTE_TTL_MS &&
+        Math.floor(now / 60_000) === Math.floor(pending.startedAt / 60_000)) return { priorPath, ...pending };
+  }
+  return undefined;
 }
 
 // Exact in-flight requests and very recent complete explicit-ticker batches
 // are shared between the desk and worker. No broadening of quote freshness.
 export function readMarkets(path: string): Promise<MarketRead> {
+  return readMarketsInternal(path, true);
+}
+
+function readMarketsInternal(path: string, allowPendingSubset: boolean): Promise<MarketRead> {
   try {
     assertPublicAvailable(); // Rate-limit AND network backoff take precedence over reuse.
   } catch (error) {
@@ -118,12 +139,23 @@ export function readMarkets(path: string): Promise<MarketRead> {
   }
   pruneCompleted(Date.now());
   const existing = inFlightMarketReads.get(path);
-  if (existing) return existing;
+  if (existing) return existing.promise;
   const saved = completedMarketReads.get(path);
   const subset = completedTickerSubset(path);
   if (subset && (!saved || subset.fetchedAt > saved.result.fetchedAt)) return Promise.resolve(subset);
   if (saved) return Promise.resolve(saved.result);
+  const pending = allowPendingSubset ? pendingTickerSubset(path, Date.now()) : undefined;
+  if (pending) return pending.promise.then(result => {
+    assertPublicAvailable();
+    const expiresAt = cacheExpiry(result), now = Date.now();
+    const projected = projectTickerSubset(path, pending.priorPath, result);
+    if (projected && expiresAt !== null && now >= result.fetchedAt && now < expiresAt) return projected;
+    // Malformed or expired batch: the original narrow request is still needed.
+    // No retry after a provider failure, no chain of superset waits.
+    return readMarketsInternal(path, false);
+  });
 
+  const startedAt = Date.now();
   let timer: ReturnType<typeof setTimeout> | undefined;
   const request = Promise.race([
     kalshiGet<{ markets: RawMarket[] }>(path).then((r) => ({ ...r, fetchedAt: Date.now() })),
@@ -152,9 +184,9 @@ export function readMarkets(path: string): Promise<MarketRead> {
     return result;
   }).finally(() => {
     clearTimeout(timer);
-    if (inFlightMarketReads.get(path) === request) inFlightMarketReads.delete(path);
+    if (inFlightMarketReads.get(path)?.promise === request) inFlightMarketReads.delete(path);
   });
-  inFlightMarketReads.set(path, request);
+  inFlightMarketReads.set(path, {promise: request, startedAt});
   return request;
 }
 
