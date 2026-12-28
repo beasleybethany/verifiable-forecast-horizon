@@ -13,7 +13,9 @@ export default defineConfig({
     tanstackStart({ server: { entry: "server" } }),
     // Vercel preset produces the correct serverless output for production hosting.
     // Override with NITRO_PRESET=node-server for local/CI smoke tests.
-    nitro({ preset: process.env.NITRO_PRESET || "vercel" }),
+    nitro({ preset: process.env.NITRO_PRESET || "vercel",
+      ...(process.env.NITRO_PRESET === "node-server" ? { plugins: ["./src/lib/desk/server/worker-drain.node.ts"] } : {}),
+    }),
     react(),
   ],
   resolve: { dedupe: ["react", "react-dom", "@tanstack/react-router", "@tanstack/react-query"] },
