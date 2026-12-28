@@ -19,9 +19,9 @@ describe("live market data demand", () => {
   });
 });
 
-it("focuses only single-asset forecasts when all-asset alerts are off",()=>{
+it("focuses every single-asset view when all-asset alerts are off",()=>{
   for (const {id} of WORKSPACES) {
-    expect(focusSelectedAsset(id,false,false)).toBe(id==="home"||id==="prediction-engine");
+    expect(focusSelectedAsset(id,false,false)).toBe(["home","prediction-engine","minute-intelligence","research-laboratory","paper-trading-ev","settings","alerts-notifications"].includes(id));
     expect(focusSelectedAsset(id,true,false)).toBe(false);
     expect(focusSelectedAsset(id,false,true)).toBe(false);
   }
