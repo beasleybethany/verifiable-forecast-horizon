@@ -80,7 +80,7 @@ export function captureDelayMs(row: PublicRecord): number | null {
   return Number.isFinite(delay) && delay >= 0 ? delay : null;
 }
 
-export function hasRecordedPosition(row: PublicRecord) {
+export function hasRecordedPosition(row: Pick<PublicRecord, "missed" | "side" | "signal" | "entry_price" | "fees">) {
   return !row.missed &&
     (row.side === "YES" || row.side === "NO") && row.signal === `ENTER ${row.side}` &&
     row.entry_price != null && Number.isFinite(row.entry_price) &&
@@ -95,7 +95,7 @@ export function checkpointCorrect(row: PublicRecord): boolean | null {
   return row.direction === row.official_direction;
 }
 
-export function recordedPaperPnl(row: PublicRecord): number | null {
+export function recordedPaperPnl(row: Parameters<typeof hasRecordedPosition>[0] & Pick<PublicRecord, "official_result" | "net_pnl">): number | null {
   if (!hasRecordedPosition(row) || (row.official_result !== "YES" && row.official_result !== "NO") ||
       row.net_pnl == null || !Number.isFinite(row.net_pnl)) return null;
   return row.net_pnl;
