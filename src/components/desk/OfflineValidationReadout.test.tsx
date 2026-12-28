@@ -20,3 +20,20 @@ it("does not label commodity markets with a crypto model test",()=>{
   render(<OfflineValidationReadout asset="GOLD"/>);
   expect(screen.queryByRole("region",{name:"Historical offline validation study"})).not.toBeInTheDocument();
 });
+
+it("shows the paired market comparison and exact early checkpoint evidence without claiming validation",()=>{
+  render(<OfflineValidationReadout asset="BTC"/>);
+  fireEvent.click(screen.getByText("New: comparison with Kalshi's prices"));
+  expect(screen.getByText("Not validated for predictions")).toBeVisible();
+  expect(screen.getByText("451 matched checkpoints across 189 separate rounds.")).toBeVisible();
+  expect(screen.getByText(/373 checkpoints tested in 5 chronological stages/)).toBeVisible();
+  expect(screen.getByText(/starter 79\/109 right, Kalshi 82\/109, blend 80\/109/)).toBeVisible();
+  expect(screen.getByText(/Neither candidate cleared/)).toBeVisible();
+});
+it("does not invent an evaluated market comparison for DOGE",()=>{
+  render(<OfflineValidationReadout asset="DOGE"/>);
+  fireEvent.click(screen.getByText("New: comparison with Kalshi's prices"));
+  expect(screen.getByText("28 matched checkpoints across 24 separate rounds.")).toBeVisible();
+  expect(screen.getByText(/Too few independent rounds/)).toBeVisible();
+  expect(screen.queryByText("Learned market adjustment")).not.toBeInTheDocument();
+});

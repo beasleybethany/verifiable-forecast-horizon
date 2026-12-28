@@ -1,0 +1,90 @@
+{
+  "cutoff": "2026-12-28T13:35:00.000Z",
+  "testedAt": "2026-12-28T21:17:00Z",
+  "scope": "historical development only; not an independent final holdout",
+  "assets": [
+    {
+      "asset": "BTC",
+      "eligible": 451,
+      "windows": 189,
+      "status": "development-only",
+      "productionValidated": false,
+      "tested": 373,
+      "folds": 5,
+      "baselineBrier": 0.15866838669475408,
+      "marketBrier": 0.1597661829758714,
+      "blendBrier": 0.15887771831049005,
+      "residualBrier": 0.16112945761025274,
+      "early": {
+        "n": 109,
+        "baseCorrect": 79,
+        "marketCorrect": 82,
+        "blendCorrect": 80
+      }
+    },
+    {
+      "asset": "DOGE",
+      "eligible": 28,
+      "windows": 24,
+      "status": "insufficient development windows",
+      "productionValidated": false
+    },
+    {
+      "asset": "ETH",
+      "eligible": 306,
+      "windows": 166,
+      "status": "development-only",
+      "productionValidated": false,
+      "tested": 255,
+      "folds": 5,
+      "baselineBrier": 0.15483259551082396,
+      "marketBrier": 0.15715315784313733,
+      "blendBrier": 0.15573314034786861,
+      "residualBrier": 0.15907279925496193,
+      "early": {
+        "n": 83,
+        "baseCorrect": 56,
+        "marketCorrect": 56,
+        "blendCorrect": 55
+      }
+    },
+    {
+      "asset": "SOL",
+      "eligible": 303,
+      "windows": 171,
+      "status": "development-only",
+      "productionValidated": false,
+      "tested": 255,
+      "folds": 5,
+      "baselineBrier": 0.1702258987330512,
+      "marketBrier": 0.1706337029411765,
+      "blendBrier": 0.16995012693651576,
+      "residualBrier": 0.17070138486825456,
+      "early": {
+        "n": 83,
+        "baseCorrect": 54,
+        "marketCorrect": 57,
+        "blendCorrect": 56
+      }
+    },
+    {
+      "asset": "XRP",
+      "eligible": 195,
+      "windows": 127,
+      "status": "development-only",
+      "productionValidated": false,
+      "tested": 165,
+      "folds": 5,
+      "baselineBrier": 0.15990063003632793,
+      "marketBrier": 0.163221259090909,
+      "blendBrier": 0.16165090837314158,
+      "residualBrier": 0.16425805294830012,
+      "early": {
+        "n": 48,
+        "baseCorrect": 30,
+        "marketCorrect": 32,
+        "blendCorrect": 30
+      }
+    }
+  ]
+}
