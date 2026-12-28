@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { largestMissingClosedRange, closedMinuteEnd, hasFreshClosedCandle, missingClosedRange, recoveryRange, selectHistoryAsset, MINUTE_MS as M, MAX_RANGE_MS } from "./history-recovery";
+import { largestMissingClosedRange, closedMinuteEnd, hasFreshClosedCandle, missingClosedRange, recoveryRange, selectHistoryAsset, MINUTE_MS as M, MAX_RANGE_MS, createEmptyHistoryRetry, EMPTY_HISTORY_RETRY_MS } from "./history-recovery";
 import { cooldownDeadline, nextFailureStreak, persistedCooldown, rateLimitHeaders } from "./history-cooldown";
 
 describe("escalating historical cooldown", () => {
@@ -107,5 +107,24 @@ describe("large history gaps cannot be starved by one unfillable candle",()=>{
   it("bounds empty history to the existing 300-minute request cap",()=>{
     expect(largestMissingClosedRange([],0,400*M,400*M)).toEqual({start:100*M,end:400*M});
     expect(()=>largestMissingClosedRange([],0,1,0)).toThrow();
+  });
+});
+
+describe("bounded optional empty history rechecks",()=>{
+  it("defers only short gaps after an empty response, without starving current or large outage recovery",()=>{
+    const r=createEmptyHistoryRetry(), gap={start:0,end:5*M}, now=100*M;
+    expect(r.deferUntil("DOGE",gap,true,now)).toBeNull();
+    r.record("DOGE",gap,true,0,now);
+    expect(r.deferUntil("DOGE",{start:7*M,end:8*M},true,now+M)).toBe(now+EMPTY_HISTORY_RETRY_MS);
+    expect(r.deferUntil("BTC",gap,true,now+M)).toBeNull();
+    expect(r.deferUntil("DOGE",gap,false,now+M)).toBeNull();
+    expect(r.deferUntil("DOGE",{start:0,end:6*M},true,now+M)).toBeNull();
+    expect(r.deferUntil("DOGE",gap,true,now+EMPTY_HISTORY_RETRY_MS)).toBeNull();
+  });
+  it("does not throttle from real nonempty data or a stale-data recovery",()=>{
+    const r=createEmptyHistoryRetry(),gap={start:0,end:M},now=100*M;
+    r.record("DOGE",gap,true,1,now);
+    r.record("DOGE",gap,false,0,now);
+    expect(r.deferUntil("DOGE",gap,true,now+M)).toBeNull();
   });
 });
