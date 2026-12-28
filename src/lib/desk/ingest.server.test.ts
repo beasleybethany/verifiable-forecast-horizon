@@ -86,6 +86,19 @@ describe("independent candle persistence",()=>{
     expect(result.health.healthy).toBe(true);
     expect(result.health.data.map(row=>row.status)).toEqual(Array(5).fill("fresh"));
   });
+  it("recovers the largest historical gap after recent spot writes, not an earlier empty minute",async()=>{
+    const now=Date.now(), end=Math.floor(now/60000)*60000;
+    const {admin,scan}=db(now);
+    const start=Math.ceil((now-4.5*86400000)/60000)*60000;
+    scan.mockResolvedValue({error:null,data:[start,start+120000,end-60000].map(t=>({t:new Date(t).toISOString()}))});
+    vi.mocked(coinbaseRange).mockImplementation(async(_product,_start,end)=>candle(end));
+    vi.mocked(krakenBars).mockResolvedValue({bars:[],current:null,filled:0});
+    const result=await runIngest(admin,now,"spot");
+    expect(result.requests).toBe(11);
+    expect(coinbaseRange).toHaveBeenCalledTimes(6);
+    expect(vi.mocked(coinbaseRange).mock.calls.at(-1)?.slice(1)).toEqual([end-301*60000,end-60000]);
+    expect(kalshiGet).not.toHaveBeenCalled();
+  });
   it("does not count a failed persistence as a successful candle job",async()=>{
     const now=Date.now();
     const {admin,writes}=db(now);
