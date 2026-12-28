@@ -68,6 +68,7 @@ export async function runIngest(admin: Admin, now: number, scope: "full" | "spot
     }
   }
   let candlesPersisted = 0;
+  const newestPersistedCoinbase = new Map<string, number>();
   let throttled = false;
   let cooldownWriteFailed = false;
   const windowRows: Record<string, unknown>[] = [];
@@ -109,6 +110,8 @@ export async function runIngest(admin: Admin, now: number, scope: "full" | "spot
         if (error) throw new Error("Coinbase candle persistence unavailable");
         // Commit each asset independently, before any slow Kalshi requests finish.
         candlesPersisted += cs.length;
+        const newest = Math.max(...cs.map(c => c.t));
+        newestPersistedCoinbase.set(j.asset.id, Math.max(newest, newestPersistedCoinbase.get(j.asset.id) ?? -Infinity));
       }
       return cs.length;
     }
@@ -125,7 +128,11 @@ export async function runIngest(admin: Admin, now: number, scope: "full" | "spot
   // one-asset range bound, and defer it on a failed/slow recent round.
   if (selected && !deferCoinbase && !throttled && Date.now() - now < 30_000 &&
       results.every((r, i) => orderedJobs[i]!.kind !== "cb" || r.status === "fulfilled")) {
-    const fresh = hasFreshClosedCandle(chosen?.newest, now);
+    // The pre-ingestion bounds are commonly two minutes old on the next
+    // cron tick. Freshness for the *optional history selection* must account
+    // for successful recent writes; the final health gate still re-reads DB.
+    const fresh = hasFreshClosedCandle(newestPersistedCoinbase.get(selected.id), now) ||
+      hasFreshClosedCandle(chosen?.newest, now);
     const scanStart = fresh ? oldest : Math.max(oldest, end - MAX_RANGE_MS);
     let range: ReturnType<typeof recoveryRange> = null;
     try {
