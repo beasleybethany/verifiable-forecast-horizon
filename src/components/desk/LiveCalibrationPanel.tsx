@@ -37,7 +37,7 @@ function CalibrationPlot({ bins }: { bins: ReturnType<typeof liveCalibration>["b
         const hi = y(Math.min(1, center + radius));
         const at = x(bin.predicted);
         return <g key={bin.label}>
-          <title>{bin.label} · {bin.n} windows · observed {(100 * bin.actual).toFixed(1)}%</title>
+          <title>{`${bin.label} · ${bin.n} windows · observed ${(100 * bin.actual).toFixed(1)}%`}</title>
           <line x1={at} x2={at} y1={lo} y2={hi} className="stroke-primary" strokeWidth="2"/>
           <line x1={at-4} x2={at+4} y1={lo} y2={lo} className="stroke-primary"/>
           <line x1={at-4} x2={at+4} y1={hi} y2={hi} className="stroke-primary"/>
