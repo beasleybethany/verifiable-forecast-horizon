@@ -86,3 +86,14 @@ it("weights calibration bins by number of official results",()=>{
       expect(matchedBrierSkill(s.paired.n,s.paired.forecastBrier,s.paired.marketBrier)).toBe(1);
     });
   });
+
+it("keeps early and late checkpoint calibration separate and rejects mismatched schedules",()=>{
+ const early={...row,minute:3,scheduled_at:iso(start+180000),captured_at:iso(start+180100)};
+ const earlyWrong={...early,ticker:"wrong",scheduled_at:iso(start+720000),captured_at:iso(start+720100)};
+ const six={...row,minute:6,scheduled_at:iso(start+360000),captured_at:iso(start+360100)};
+ const rows=[early,earlyWrong,six,row];
+ expect(liveCalibration(rows,"BTC",3).n).toBe(1);
+ expect(liveCalibration(rows,"BTC",6).n).toBe(1);
+ expect(liveCalibration(rows,"BTC",9).n).toBe(0);
+ expect(liveCalibration(rows,"BTC",12).n).toBe(1);
+});
