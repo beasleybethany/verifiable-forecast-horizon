@@ -75,3 +75,26 @@ export function largestMissingClosedRange(stamps: readonly number[], start: numb
   const chosen = leaders[((slot % leaders.length) + leaders.length) % leaders.length]!;
   return {start:Math.max(chosen.start,chosen.end-MAX_RANGE_MS),end:chosen.end};
 }
+
+export const SHORT_HISTORY_GAP_MS = 5 * MINUTE_MS;
+export const EMPTY_HISTORY_RETRY_MS = 15 * MINUTE_MS;
+type ClosedRange = {start:number;end:number};
+
+/** An empty optional short-range response is not evidence of a permanent gap.
+ * Budget at most one recheck per asset per 15 minutes while recent data is
+ * healthy. Larger outages and stale recent data always bypass this budget.
+ * This is a local request optimization, not a persisted data or freshness gate. */
+export function createEmptyHistoryRetry() {
+  const emptyAt = new Map<string,number>();
+  const short = (range:ClosedRange) => range.end > range.start && range.end-range.start <= SHORT_HISTORY_GAP_MS;
+  return {
+    deferUntil(asset:string,range:ClosedRange,fresh:boolean,now:number):number|null {
+      const last = emptyAt.get(asset);
+      return fresh && short(range) && last !== undefined && now >= last && now-last < EMPTY_HISTORY_RETRY_MS
+        ? last + EMPTY_HISTORY_RETRY_MS : null;
+    },
+    record(asset:string,range:ClosedRange,fresh:boolean,rows:number,now:number) {
+      if (fresh && short(range) && rows===0 && Number.isFinite(now)) emptyAt.set(asset,now);
+    },
+  };
+}
