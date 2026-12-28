@@ -324,7 +324,7 @@
 .desk-masthead-tools[open] summary { background: var(--secondary); }
 .desk-masthead-panel { position: absolute; z-index: 10; top: calc(100% + .35rem); right: 0; display: flex; flex-wrap: wrap; align-items: center; gap: .45rem; width: min(100%, 34rem); max-height: 55dvh; overflow-y: auto; border: 1px solid var(--border); border-radius: .75rem; background: var(--card); padding: .65rem; box-shadow: 0 8px 24px oklch(0 0 0 / .25); }
 .desk-masthead-assets { grid-column: 1 / -1; min-width: 0; }
-.desk-masthead-assets button { padding-inline: .8rem; }
+
 @media (max-width: 430px) {
   .desk-masthead .desk-masthead-brand h1 { font-size: 1.12rem; }
   .desk-masthead-brand p { font-size: .7rem; }
@@ -359,10 +359,7 @@
   .desk-responsive-value { min-width: 0; overflow-wrap: anywhere; }
   .workspace-content > *, .workspace-content .desk-card { min-width: 0; }
 }
-@media (max-width: 600px) {
-  .desk-masthead-assets { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); }
-  .desk-masthead-assets button { min-width: 0; min-height: 44px; padding-inline: .2rem; }
-}
+
 .desk-responsive-table th { white-space: normal; overflow-wrap: anywhere; }
 
 /* Decision desk: one focal point and a stable reading order at any width. */
