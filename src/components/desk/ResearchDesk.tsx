@@ -20,6 +20,7 @@ import { useSpotFeeds, type SpotView } from "@/hooks/useSpotFeeds";
 import { DeskHeader } from "@/components/desk/DeskHeader";
 import { PaperHealth } from "@/components/desk/PaperHealth";
 import { MarketFavoriteResults } from "@/components/desk/MarketFavoriteResults";
+import { OfflineValidationReadout } from "@/components/desk/OfflineValidationReadout";
 import { ValidationEvidencePanel } from "@/components/desk/ValidationEvidencePanel";
 import { HistoricalCoveragePanel } from "@/components/desk/HistoricalCoveragePanel";
 import { ExpandedCryptoCoverage } from "@/components/desk/ExpandedCryptoCoverage";
@@ -358,7 +359,7 @@ export function ResearchDesk({ section, resultAsset = null, onResultAsset, evide
           </section>
           {history}<MarketFavoriteResults asset={resultAsset} />
         </>}
-        {section === "research-laboratory" && <><ValidationEvidencePanel asset={asset} /><section className="desk-card space-y-3 text-sm">
+        {section === "research-laboratory" && <><ValidationEvidencePanel asset={asset} /><OfflineValidationReadout asset={asset} /><section className="desk-card space-y-3 text-sm">
           <h3 className="desk-label">Current model evidence · {cfg.label}</h3>
           {cfg.kind === "commodity" ? <p>Market data only — no forecast model validation configured.</p> : <>
           <dl className="divide-y divide-border">
