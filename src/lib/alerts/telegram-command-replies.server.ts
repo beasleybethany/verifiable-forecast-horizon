@@ -8,6 +8,27 @@ const central=(s:string|null|undefined)=>s?fmtCentralTimestamp(Date.parse(s)):"U
 const unavailable="Horizon research data is temporarily unavailable. No current forecast or action can be inferred.";
 const assets=["BTC","ETH","SOL","XRP","DOGE"];
 const marks=[3,6,9,12];
+// Explain known gate codes, never forward free-form provider or database text.
+function recordedGateExplanation(gate:unknown,missed:boolean,reason:unknown):string{
+  if(missed||gate==="missed")return "The scheduled check missed its capture deadline.";
+  switch(gate){
+    case "feed":return reason==="Kalshi market quote older than four seconds at evidence completion"
+      ?"The recorded Kalshi quote was too old when the check finished."
+      :"Required live price evidence was missing, too old, or disagreed.";
+    case "rules":return "The official contract rules were not verified.";
+    case "reference":return "The official price to beat was not available.";
+    case "closed":return "The round was already closed.";
+    case "features":return "Recent price history was incomplete.";
+    case "validation":return "A tested, validated model was not available.";
+    case "window":return "The check was outside the paper-entry time window.";
+    case "anomaly":return "A data integrity safety check blocked entry.";
+    case "drift":return "A model stability safety check blocked entry.";
+    case "accuracy":return "The accuracy safety check blocked entry.";
+    case "quotes":return "Verified quote or fee information was unavailable.";
+    case "edge":return "The estimated advantage after costs was below the minimum.";
+    default:return "No additional verified reason was recorded.";
+  }
+}
 export async function commandReply(admin:Admin,command:Command,now:number):Promise<string>{
   const base="https://horizon-observatory.onrender.com";
   if(command.name==="help")return HELP_TEXT;
@@ -30,13 +51,20 @@ export async function commandReply(admin:Admin,command:Command,now:number):Promi
   }
   if(command.name==="signal"){
     const asset=command.asset??"BTC";
-    const {data,error}=await admin.from("records").select("ticker,scheduled_at,captured_at,missed,window_end,p_up_calibrated,p_up_baseline,model_validated,direction,signal,gate").eq("kind","prediction").eq("asset",asset).lte("scheduled_at",iso(now)).order("window_end",{ascending:false}).order("minute",{ascending:false}).limit(1).abortSignal(AbortSignal.timeout(2500)).maybeSingle();
+    const {data,error}=await admin.from("records").select("ticker,scheduled_at,captured_at,missed,window_end,p_up_calibrated,p_up_baseline,model_validated,direction,signal,gate,reason").eq("kind","prediction").eq("asset",asset).lte("scheduled_at",iso(now)).order("window_end",{ascending:false}).order("minute",{ascending:false}).limit(1).abortSignal(AbortSignal.timeout(2500)).maybeSingle();
     if(error)return unavailable;
     if(!data)return `Horizon ${asset} · no recorded checkpoint available. WAIT. ${base}/`;
     const p=data.model_validated?data.p_up_calibrated:data.p_up_baseline;
     const valid=typeof p==="number"&&Number.isFinite(p)&&p>=0&&p<=1&&!data.missed;
-    return [`Horizon ${asset} · latest recorded checkpoint`,`Checked: ${central(data.captured_at)} · window ends: ${central(data.window_end)}`,
-      valid?`Recorded estimate: ${p>=.5?"UP":"DOWN"} · P(UP) ${(p*100).toFixed(1)}% (${data.model_validated?"recorded model":"unvalidated baseline"})`:"No usable recorded estimate.",
+    // Match the recorded forecast's existing display bounds, without changing
+    // its probability, eligibility, model, or stored data.
+    const shown=valid?Math.min(.99,Math.max(.01,p)):null;
+    const end=Date.parse(data.window_end);
+    const windowState=!Number.isFinite(end)?"Round closing time could not be verified."
+      :end<=now?"This round has already ended.":end-now>900000?"Round timing could not be verified.":"This round is still open.";
+    return [`Horizon ${asset} · latest recorded checkpoint`,`Checked: ${central(data.captured_at)} · window ends: ${central(data.window_end)}`,windowState,
+      shown!==null?`Recorded estimate: ${shown>=.5?"UP":"DOWN"} · P(UP) ${(shown*100).toFixed(1)}% (${data.model_validated?"recorded model":"unvalidated baseline"})`:"No usable recorded estimate.",
+      `Why WAIT: ${recordedGateExplanation(data.gate,data.missed,data.reason)}`,
       "WAIT for a fresh verified forecast. This is historical evidence, not a quote or trade instruction.", kalshiReviewLink(asset,data.ticker)??base+"/"].join("\n");
   }
   if(command.name==="results"){
