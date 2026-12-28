@@ -70,7 +70,8 @@ export function CurrentDecision({ asset, decimals, market, now, quoteStatus, coo
       {preview && onReturnLive && <p className="mt-2 text-sm">Preview settings are on. <button type="button" className="min-h-11 underline" onClick={onReturnLive}>Return to live inputs</button></p>}
     </div>
     {!marketOnly && !preview && <div className="rounded-lg border border-border p-2.5 text-sm" aria-label="Estimated window outcome">
-      <p className="desk-label">{forecast.modelValidated ? "Estimated finish vs target" : "Research guess only"}</p>
+      <p className="desk-label">Estimated finish vs target</p>
+      {!forecast.modelValidated && <p className="mt-1 text-xs font-semibold text-wa">Research guess only</p>}
       <p className="mt-1 font-semibold">{pUp === null ? "Direction unavailable" : even ? "No clear direction · 50.0% UP" : `${earlyDirection} (${earlySide}) · ${probabilityLabel(Math.max(pUp, 1 - pUp))} estimated`}</p>
       <p className="mt-1 text-xs text-muted-foreground">{pUp === null ? "Waiting for fresh, verified inputs to estimate the final settlement." : forecast.modelValidated ? "Settlement probability, not a cost-adjusted paper entry." : "Unvalidated settlement estimate; not a qualified signal. The percentage is a model guess, not a measured win rate."}</p>
       {contract?.settlementAvgSec === 60 && <p className="mt-1 text-xs text-muted-foreground">UP or DOWN refers to the official final 60-second index average versus the target, not the latest exchange price. The guess can change before closing.</p>}
