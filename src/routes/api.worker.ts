@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { trackWorkerDrain } from "@/lib/desk/server/worker-drain";
 import { authenticateCronRequest } from "@/integrations/supabase/cron-auth";
 
 export const Route = createFileRoute("/api/worker")({
@@ -22,11 +23,12 @@ export const Route = createFileRoute("/api/worker")({
               (mode !== "precise" && target !== null)) {
             return Response.json({ status: "invalid_target" }, { status: 400, headers: { "Cache-Control": "no-store" } });
           }
-          const result = mode === "precise"
-            ? await runDeskWorker("scheduled-http-paper", "precise", Number(target))
+          const work = mode === "precise"
+            ? runDeskWorker("scheduled-http-paper", "precise", Number(target))
             : mode === "spot"
-            ? await runDeskWorker("scheduled-http-spot", "spot")
-            : mode === "paper" ? await runDeskWorker("scheduled-http-paper", "paper") : await runDeskWorker("scheduled-http");
+            ? runDeskWorker("scheduled-http-spot", "spot")
+            : mode === "paper" ? runDeskWorker("scheduled-http-paper", "paper") : runDeskWorker("scheduled-http");
+          const result = await trackWorkerDrain(request, work);
           return Response.json(result, {
             status: result.status === "partial" ? 207 : result.status === "missed" ? 409 : 200,
             headers: { "Cache-Control": "no-store" },
