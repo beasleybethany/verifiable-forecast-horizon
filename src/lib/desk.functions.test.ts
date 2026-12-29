@@ -1,9 +1,11 @@
+import { generateKeyPairSync } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import { getDeskState, getSelectedDeskState } from "./desk.functions";
 import { loadMarkets } from "./desk/markets.server";
 import { loadGuards } from "./desk/guards.server";
 import { recordCheckpoints } from "./desk/checkpoint.server";
 import { settlePending } from "./desk/settle.server";
+import { readKalshiAuthStatus } from "./kalshi.server";
 import { NO_GUARDS } from "./desk/forecast";
 
 vi.mock("@tanstack/react-start", () => ({
@@ -15,7 +17,7 @@ vi.mock("@tanstack/react-start", () => ({
     return builder;
   },
 }));
-vi.mock("./kalshi.server", () => ({ checkKalshiAuth: vi.fn().mockResolvedValue("not_configured"), kalshiPublicCooldownMs: vi.fn().mockReturnValue(0) }));
+vi.mock("./kalshi.server", () => ({ readKalshiAuthStatus: vi.fn().mockReturnValue("not_configured"), kalshiPublicCooldownMs: vi.fn().mockReturnValue(0) }));
 vi.mock("./desk/markets.server", () => ({ loadMarkets: vi.fn().mockResolvedValue({ views: [{ asset: "BTC" }], signed: false }) }));
 vi.mock("./desk/guards.server", () => ({ loadGuards: vi.fn() }));
 vi.mock("@/integrations/supabase/client.server", () => ({ supabaseAdmin: {} }));
@@ -104,4 +106,41 @@ it("starts required guard reads while the selected quote is still pending", asyn
   const result=await read;
   expect(result.guards["BTC"]).toEqual(NO_GUARDS);
   expect(result.errors).toEqual([]);
+});
+
+it("returns public quotes and guards before the real credential probe resolves", async () => {
+  const actual = await vi.importActual<typeof import("./kalshi.server")>("./kalshi.server");
+  const key = generateKeyPairSync("ed25519").privateKey.export({type:"pkcs8",format:"pem"}).toString();
+  vi.stubEnv("KALSHI_LIVE_API_KEY_ID", "test-only");
+  vi.stubEnv("KALSHI_LIVE_PRIVATE_KEY", key);
+  let complete!: (response: Response) => void;
+  let started!: () => void;
+  const requestStarted = new Promise<void>(resolve => { started=resolve; });
+  const pending = new Promise<Response>(resolve => { complete=resolve; });
+  const fetchMock = vi.fn().mockImplementationOnce(() => { started(); return pending; });
+  vi.stubGlobal("fetch", fetchMock);
+  vi.mocked(readKalshiAuthStatus).mockImplementation(actual.readKalshiAuthStatus);
+  try {
+    vi.mocked(loadGuards).mockResolvedValueOnce({BTC:NO_GUARDS});
+    vi.mocked(loadMarkets).mockResolvedValueOnce({views:[],signed:false});
+    const read = getSelectedDeskState({data:{asset:"BTC"}});
+    await requestStarted;
+    // The balance response is deliberately still held when market data returns.
+    const result = await read;
+    expect(result.kalshiAuth).toBe("checking");
+    expect(result.guards["BTC"]).toEqual(NO_GUARDS);
+    expect(result.errors).toEqual([]);
+    expect(recordCheckpoints).not.toHaveBeenCalled();
+    expect(settlePending).not.toHaveBeenCalled();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const verification = actual.checkKalshiAuth();
+    complete(new Response(JSON.stringify({balance:123}), {status:200}));
+    expect(await verification).toBe("authenticated");
+    expect(actual.readKalshiAuthStatus()).toBe("authenticated");
+  } finally {
+    complete(new Response(null, {status:503}));
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+    vi.mocked(readKalshiAuthStatus).mockReturnValue("not_configured");
+  }
 });

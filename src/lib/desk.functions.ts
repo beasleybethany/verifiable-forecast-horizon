@@ -3,7 +3,7 @@ import { z } from "zod";
 import { ASSET_IDS, getAsset, type AssetId } from "./desk/assets";
 import type { Candle, DeskState } from "./desk/types";
 import { NO_GUARDS, type Guards } from "./desk/forecast";
-import { checkKalshiAuth, kalshiPublicCooldownMs } from "./kalshi.server";
+import { readKalshiAuthStatus, kalshiPublicCooldownMs } from "./kalshi.server";
 import { krakenBars } from "./spot.server";
 import { closedCandles, hasFreshLookback } from "./desk/candle-integrity";
 import { loadMarkets } from "./desk/markets.server";
@@ -39,7 +39,7 @@ async function readDeskState(asset?: AssetId): Promise<DeskState> {
   const t0 = Date.now();
   const errors: string[] = [];
   const marketErrors: string[] = [];
-  const authRead = checkKalshiAuth().catch(() => "unavailable" as const);
+  readKalshiAuthStatus();
   const marketRead = loadMarkets(t0, marketErrors, asset ?? "all").catch(() => {
     marketErrors.push("Market snapshot unavailable");
     return { views: [], signed: false };
@@ -61,7 +61,8 @@ async function readDeskState(asset?: AssetId): Promise<DeskState> {
       return {guards, unavailable:true};
     }
   })();
-  const [kalshiAuth, loaded, guardResult] = await Promise.all([authRead, marketRead, guardRead]);
+  const [loaded, guardResult] = await Promise.all([marketRead, guardRead]);
+  const kalshiAuth = readKalshiAuthStatus();
   if (marketErrors.length) errors.push("One or more market reads were unavailable.");
   if (guardResult.unavailable) errors.push("Safety guard data unavailable");
   const {guards} = guardResult;
