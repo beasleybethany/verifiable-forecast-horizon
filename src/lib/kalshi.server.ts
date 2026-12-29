@@ -2,6 +2,7 @@
 // when KALSHI_LIVE_API_KEY_ID + KALSHI_LIVE_PRIVATE_KEY are configured. Order submission is
 // server-only and always uses an explicit demo/live credential pair.
 
+import type { KalshiAuthStatus } from "./desk/auth-status";
 import { canPlaceDemoOrders, canPlaceLiveOrders, demoCollidesWithProduction, resolveProductionCredentials } from "./desk/trading-env";
 
 export const KALSHI_HOST = "https://external-api.kalshi.com";
@@ -16,6 +17,7 @@ export type KalshiAuthState = "authenticated" | "rejected" | "not_configured" | 
 
 let cachedKey: { pem: string; key: CryptoKey; alg: "Ed25519" | "RSA-PSS" } | null = null;
 let authCache: { state: KalshiAuthState; checkedAt: number } | null = null;
+let authRefresh: Promise<KalshiAuthState> | null = null;
 
 function b64ToBytes(b64: string): Uint8Array<ArrayBuffer> {
   const bin = atob(b64);
@@ -246,10 +248,37 @@ export async function kalshiGet<T>(path: string, opts: { requireAuth?: boolean }
   return { body: (await res.json()) as T, url, signed };
 }
 
-/** Verifies the configured key against an authenticated read-only endpoint. Cached for 5 minutes. */
-export async function checkKalshiAuth(): Promise<KalshiAuthState> {
+function freshAuthState(): KalshiAuthState | null {
   if (!resolveProductionCredentials()) return "not_configured";
   if (authCache && Date.now() - authCache.checkedAt < (authCache.state === "authenticated" ? 5 * 60_000 : 30_000)) return authCache.state;
+  return null;
+}
+
+/** Verifies the configured key against an authenticated read-only endpoint. Concurrent checks share a refresh. */
+export async function checkKalshiAuth(): Promise<KalshiAuthState> {
+  const cached = freshAuthState();
+  if (cached) return cached;
+  if (authRefresh) return authRefresh;
+  const request = refreshKalshiAuth();
+  authRefresh = request;
+  try { return await request; }
+  finally { if (authRefresh === request) authRefresh = null; }
+}
+
+/** The public quote response must not wait for private credential diagnostics.
+ * Expired verification is never presented as current; a later snapshot reports
+ * the completed check or its failure. No new balance data is exposed.
+ */
+export function readKalshiAuthStatus(): KalshiAuthStatus {
+  const cached = freshAuthState();
+  if (cached) return cached;
+  if (!authRefresh) void checkKalshiAuth().catch(() => {
+    authCache = { state: "unavailable", checkedAt: Date.now() };
+  });
+  return "checking";
+}
+
+async function refreshKalshiAuth(): Promise<KalshiAuthState> {
   try {
     // Response body (account balance) is intentionally discarded: only the status is exposed.
     await kalshiGet("/portfolio/balance", { requireAuth: true });
