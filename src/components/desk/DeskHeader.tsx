@@ -56,7 +56,7 @@ export function DeskHeader(props: {
           <span
             className={cn(
               "inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs",
-              auth === "authenticated" ? "border-up/40 text-up" : auth == null ? "border-border text-muted-foreground" : "border-dn/40 text-dn",
+              auth === "authenticated" ? "border-up/40 text-up" : (auth == null || auth === "checking") ? "border-border text-muted-foreground" : "border-dn/40 text-dn",
             )}
             title="Credential check only. A verified key does not guarantee a fresh contract quote."
           >
