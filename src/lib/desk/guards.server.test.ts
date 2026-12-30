@@ -1,10 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
-import { kalshiGet } from "../kalshi.server";
+import { kalshiGet, kalshiPublicCooldownMs } from "../kalshi.server";
 import { FEATURE_VERSION } from "./features";
 import { loadGuards } from "./guards.server";
 import type { Admin } from "./server/admin";
 
 vi.mock("../kalshi.server", () => ({
+  kalshiPublicCooldownMs: vi.fn().mockReturnValue(0),
   kalshiGet: vi.fn().mockResolvedValue({ body: { series: { fee_type: "quadratic", fee_multiplier: 1 } } }),
 }));
 
@@ -104,7 +105,7 @@ describe("fee verification expiry", () => {
   });
 });
 
-it("defers cold fee reads until quotes arrive and shares one eight-series refresh",async()=>{
+it("defers cold fee reads until quotes arrive and shares each series with bounded concurrency",async()=>{
   vi.resetModules();
   const {loadGuards:isolated}=await import("./guards.server");
   const {ASSETS}=await import("./assets");
@@ -123,9 +124,69 @@ it("defers cold fee reads until quotes arrive and shares one eight-series refres
   expect(get).not.toHaveBeenCalled();
   finishMarket();
   await Promise.resolve();await Promise.resolve();await Promise.resolve();
-  expect(get).toHaveBeenCalledTimes(ASSETS.length);
+  expect(get).toHaveBeenCalledTimes(5);
   finishFee(good);
   for(const result of await Promise.all([first,second]))expect(result["BTC"]?.feeVerified).toBe(true);
   expect(get).toHaveBeenCalledTimes(ASSETS.length);
   get.mockResolvedValue(good);
+});
+
+it("selected BTC does not fetch or wait for WTI, including overlapping all-market reads", async () => {
+  vi.resetModules();
+  const {loadGuards: isolated}=await import("./guards.server");
+  const get=vi.mocked(kalshiGet);
+  get.mockClear();
+  const good={body:{series:{fee_type:"quadratic",fee_multiplier:1}}} as Awaited<ReturnType<typeof kalshiGet>>;
+  let releaseOil!:(value:typeof good)=>void;
+  let oilStarted!:()=>void;
+  const oilPending=new Promise<typeof good>(resolve=>{releaseOil=resolve;});
+  const started=new Promise<void>(resolve=>{oilStarted=resolve;});
+  get.mockImplementation((path)=>path==="/series/KXWTI15M"?(oilStarted(),oilPending):Promise.resolve(good));
+  try {
+    const {admin}=mockAdmin();
+    const selected=await isolated(admin,15_000,Promise.resolve(),["BTC"]);
+    expect(selected["BTC"]?.feeVerified).toBe(true);
+    expect(selected["OIL"]?.feeVerified).toBe(false);
+    expect(get.mock.calls.map(c=>c[0])).toEqual(["/series/KXBTC15M"]);
+    const full=isolated(admin,15_000);
+    await started;
+    const btc=await isolated(admin,15_000,Promise.resolve(),["BTC"]);
+    expect(btc["BTC"]?.feeVerified).toBe(true);
+    expect(get.mock.calls.filter(c=>c[0]==="/series/KXBTC15M")).toHaveLength(1);
+    releaseOil(good);
+    expect((await full)["OIL"]?.feeVerified).toBe(true);
+  } finally { releaseOil(good); get.mockResolvedValue(good); }
+});
+
+it("recovers transient fees on ordinary demand after cooldown without refreshing other series",async()=>{
+  vi.resetModules();
+  const {loadGuards:isolated}=await import("./guards.server");
+  const get=vi.mocked(kalshiGet), cooldown=vi.mocked(kalshiPublicCooldownMs);
+  const good={body:{series:{fee_type:"quadratic",fee_multiplier:1}}} as Awaited<ReturnType<typeof kalshiGet>>;
+  const mismatch={body:{series:{fee_type:"quadratic",fee_multiplier:2}}} as Awaited<ReturnType<typeof kalshiGet>>;
+  const {admin}=mockAdmin();
+  vi.useFakeTimers({toFake:["Date"]});
+  try {
+    const t=Date.now();
+    get.mockReset().mockResolvedValueOnce(good).mockResolvedValueOnce(mismatch).mockRejectedValueOnce(new Error("429"));
+    expect((await isolated(admin,0,undefined,["BTC"]))["BTC"]?.feeVerified).toBe(true);
+    expect((await isolated(admin,0,undefined,["ETH"]))["ETH"]?.feeVerified).toBe(false);
+    expect((await isolated(admin,0,undefined,["SOL"]))["SOL"]?.feeVerified).toBe(false);
+    cooldown.mockReturnValue(60_000);
+    vi.setSystemTime(t+31_000);
+    expect((await isolated(admin,15_000,undefined,["SOL"]))["SOL"]?.feeVerified).toBe(false);
+    expect(get).toHaveBeenCalledTimes(3);
+    cooldown.mockReturnValue(0);
+    get.mockResolvedValue(good);
+    vi.setSystemTime(t+61_000);
+    const result=await isolated(admin,15_000,undefined,["BTC","ETH","SOL"]);
+    expect(result["BTC"]?.feeVerified).toBe(true);
+    expect(result["ETH"]?.feeVerified).toBe(false);
+    expect(result["SOL"]?.feeVerified).toBe(true);
+    expect(get.mock.calls.map(c=>c[0])).toEqual(["/series/KXBTC15M","/series/KXETH15M","/series/KXSOL15M","/series/KXSOL15M"]);
+    // An overlapping cache hit must not extend BTC's original evidence lifetime.
+    vi.setSystemTime(t+600_001);
+    await isolated(admin,15_000,undefined,["BTC"]);
+    expect(get.mock.calls.filter(c=>c[0]==="/series/KXBTC15M")).toHaveLength(2);
+  }finally{vi.useRealTimers();cooldown.mockReturnValue(0);get.mockResolvedValue(good);}
 });
