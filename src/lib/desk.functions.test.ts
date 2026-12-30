@@ -80,6 +80,7 @@ it("selected public view uses only the selected market and guard; no writes", as
   vi.mocked(loadMarkets).mockResolvedValueOnce({views:[],signed:false});
   const result=await getSelectedDeskState({data:{asset:"ETH"}});
   expect(loadMarkets).toHaveBeenLastCalledWith(expect.any(Number),expect.any(Array),"ETH");
+  expect(loadGuards).toHaveBeenLastCalledWith(expect.anything(),15_000,expect.any(Promise),["ETH"]);
   expect(Object.keys(result.guards)).toEqual(["ETH"]);
   expect(result.checkpointsWritten).toBe(0);
   expect(result.settlementsWritten).toBe(0);
