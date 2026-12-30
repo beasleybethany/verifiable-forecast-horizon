@@ -2,6 +2,7 @@
 // Every stage is recorded independently so partial failures remain visible.
 import { loadMarkets, type MarketSnapshot } from "./markets.server";
 import { loadGuards } from "./guards.server";
+import { ASSETS } from "./assets";
 import { isPreciseCheckpointRequest, paperSchedule } from "./paper-schedule";
 import { recordCheckpoints } from "./checkpoint.server";
 import { minuteBucket } from "./minute-signals";
@@ -17,6 +18,7 @@ import { hasBlockingFailedChecks, hasFailedChecks, shouldDispatchWorkerAlerts } 
 import { monitorProtectionPlans } from "./protection.server";
 import { recoverInterruptedRuns } from "./worker-recovery.server";
 
+const CRYPTO_FEE_SCOPE = ASSETS.filter(a => a.kind === "crypto").map(a => a.id);
 const LEASE_NAME = "kalshi-desk-minute-worker";
 // Owner-token fencing prevents stale invocations from releasing successor leases.
 // There is no renewal RPC yet, so keep the TTL longer than expected execution time.
@@ -57,7 +59,7 @@ export async function runDeskWorker(trigger = "cron", scope: "full" | "spot" | "
         if (precise && !isPreciseCheckpointRequest(targetAt ?? NaN, Date.now())) throw new Error("Precise run started after the checkpoint grace period");
         const errors: string[] = [];
         const [loaded, guards] = await Promise.all([loadMarkets(Date.now(), errors, "crypto",
-          benchmarkSnapshots ? (series,snapshot)=>benchmarkSnapshots.set(series,snapshot) : undefined), loadGuards(admin, 0)]);
+          benchmarkSnapshots ? (series,snapshot)=>benchmarkSnapshots.set(series,snapshot) : undefined), loadGuards(admin, 0, undefined, CRYPTO_FEE_SCOPE)]);
         if (!loaded.views.length) throw new Error(errors.join("; ") || "No active Kalshi crypto contracts");
         const cp = await recordCheckpoints(admin, loaded.views, Date.now(), guards, undefined, true, targetAt);
         await logChecks(admin, cp.checks);
