@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { runDeskWorker } from "./worker.server";
 import { recordCheckpoints } from "./checkpoint.server";
+import { loadGuards } from "./guards.server";
 import { loadMarkets } from "./markets.server";
 import { settlePending } from "./settle.server";
 import { monitorProtectionPlans } from "./protection.server";
@@ -57,6 +58,7 @@ it("runs only the requested timely checkpoint and never ingests, settles or send
   vi.spyOn(Date, "now").mockReturnValue(target + 1000);
   expect(await runDeskWorker("test", "precise", target)).toMatchObject({ status: "ok", scope: "precise" });
   expect(vi.mocked(recordCheckpoints).mock.calls[0]?.[6]).toBe(target);
+  expect(loadGuards).toHaveBeenCalledWith(expect.anything(),0,undefined,["BTC","ETH","SOL","XRP","DOGE"]);
   expect(runIngest).not.toHaveBeenCalled();
   expect(repairSettledHistory).not.toHaveBeenCalled();
   expect(settlePending).not.toHaveBeenCalled();
