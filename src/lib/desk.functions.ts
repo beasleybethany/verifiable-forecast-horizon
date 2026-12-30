@@ -51,7 +51,7 @@ async function readDeskState(asset?: AssetId): Promise<DeskState> {
     try {
       const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
       const { loadGuards } = await import("./desk/guards.server");
-      const loadedGuards = await loadGuards(supabaseAdmin, 15_000, marketRead);
+      const loadedGuards = await loadGuards(supabaseAdmin, 15_000, marketRead, asset ? [asset] : ASSET_IDS);
       for (const id of asset ? [asset] : ASSET_IDS) {
         const guard = loadedGuards[id];
         if (guard) guards[id] = publicGuard(guard);
