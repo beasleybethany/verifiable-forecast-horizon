@@ -1,52 +1,94 @@
 // Loads the per-asset signal guards (active model, anomalies, drift, accuracy breaker, fee verification).
-import { ASSETS } from "./assets";
+import { ASSETS, ASSET_IDS, type AssetId } from "./assets";
 import { accuracyBreaker, LIVE_ACCURACY, NO_GUARDS, type ActiveModel, type Guards } from "./forecast";
 import { settledSignalOutcomes } from "./accuracy";
 import { FEATURE_VERSION } from "./features";
 import { isValidModelParams } from "./model";
 import type { Admin } from "./server/admin";
-import { kalshiGet } from "../kalshi.server";
+import { kalshiGet, kalshiPublicCooldownMs } from "../kalshi.server";
 
-// Fee schedule is checked against Kalshi's public series metadata, never private worker history.
-let feeCache: { at: number; fees: Record<string, boolean> } | null = null;
-let pendingFees: Promise<Record<string, boolean>> | null = null;
-async function loadFeeVerification(afterMarketRead?: Promise<unknown>): Promise<Record<string, boolean>> {
-  if (feeCache && Date.now() - feeCache.at < 10 * 60_000) return feeCache.fees;
-  if (pendingFees) return pendingFees;
-  // On a cold/expired cache, prioritize the current contract quote over
-  // auxiliary fee metadata. Database safety checks can proceed independently.
-  if (afterMarketRead) await afterMarketRead.catch(() => undefined);
-  if (feeCache && Date.now() - feeCache.at < 10 * 60_000) return feeCache.fees;
-  if (pendingFees) return pendingFees;
-  const refresh = (async () => {
-    const fees: Record<string, boolean> = {};
-    await Promise.all(ASSETS.map(async (a) => {
-      try {
-        const r = await kalshiGet<{ series: { fee_type?: string; fee_multiplier?: number } }>(`/series/${a.series}`);
-        fees[a.id] = r.body.series.fee_type === "quadratic" && Number(r.body.series.fee_multiplier) === 1;
-      } catch { fees[a.id] = false; }
-    }));
-    feeCache = { at: Date.now(), fees };
-    return fees;
-  })();
-  pendingFees = refresh;
-  try { return await refresh; }
-  finally { if (pendingFees === refresh) pendingFees = null; }
+// Fee evidence is independent per series. Verified metadata retains the existing
+// ten-minute lifetime; a transient failure is not a receipt of current metadata.
+const FEE_TTL_MS = 10 * 60_000;
+const FEE_FAILURE_RETRY_MS = 30_000;
+const MAX_FEE_READS = 5;
+const feeCache = new Map<AssetId, { verified: boolean; expiresAt: number }>();
+const pendingFees = new Map<AssetId, Promise<boolean>>();
+let activeFeeReads = 0;
+const feeQueue: Array<() => void> = [];
+
+async function withFeeSlot<T>(read: () => Promise<T>): Promise<T> {
+  if (activeFeeReads < MAX_FEE_READS) activeFeeReads++;
+  else await new Promise<void>(resolve => feeQueue.push(resolve));
+  try { return await read(); }
+  finally {
+    const next = feeQueue.shift();
+    if (next) next();
+    else activeFeeReads--;
+  }
+}
+
+function cachedFee(id: AssetId): boolean | undefined {
+  const found = feeCache.get(id);
+  return found && Date.now() < found.expiresAt ? found.verified : undefined;
+}
+
+async function readSeriesFee(asset: (typeof ASSETS)[number]): Promise<boolean> {
+  const cached = cachedFee(asset.id);
+  if (cached !== undefined) return cached;
+  const pending = pendingFees.get(asset.id);
+  if (pending) return pending;
+  if (kalshiPublicCooldownMs() > 0) return false;
+  const request = withFeeSlot(async () => {
+    // The provider can enter cooldown while this series is waiting for a slot.
+    if (kalshiPublicCooldownMs() > 0) return false;
+    try {
+      const r = await kalshiGet<{ series: { fee_type?: string; fee_multiplier?: number } }>(`/series/${asset.series}`);
+      const meta = r.body.series;
+      const verified = meta.fee_type === "quadratic" && Number(meta.fee_multiplier) === 1;
+      const complete = typeof meta.fee_type === "string" && meta.fee_type.length > 0 &&
+        meta.fee_multiplier != null && Number.isFinite(Number(meta.fee_multiplier));
+      feeCache.set(asset.id, { verified, expiresAt: Date.now() + (complete ? FEE_TTL_MS : FEE_FAILURE_RETRY_MS) });
+      return verified;
+    } catch {
+      feeCache.set(asset.id, { verified: false, expiresAt: Date.now() + FEE_FAILURE_RETRY_MS });
+      return false;
+    }
+  });
+  pendingFees.set(asset.id, request);
+  try { return await request; }
+  finally { if (pendingFees.get(asset.id) === request) pendingFees.delete(asset.id); }
+}
+
+async function loadFeeVerification(scope: readonly AssetId[], afterMarketRead?: Promise<unknown>): Promise<Record<string, boolean>> {
+  const assets = ASSETS.filter(a => scope.includes(a.id));
+  // Cold/expired public fee reads follow the quote request; fresh receipts
+  // can be used immediately. Neither extends the quote's own lifetime.
+  if (afterMarketRead && assets.some(a => cachedFee(a.id) === undefined)) await afterMarketRead.catch(() => undefined);
+  return Object.fromEntries(await Promise.all(assets.map(async a => [a.id, await readSeriesFee(a)] as const)));
 }
 
 let cache: { at: number; guards: Record<string, Guards> } | null = null;
 let refreshVersion = 0;
 
-export async function loadGuards(admin: Admin, maxAgeMs = 15_000, afterMarketRead?: Promise<unknown>): Promise<Record<string, Guards>> {
+export async function loadGuards(admin: Admin, maxAgeMs = 15_000, afterMarketRead?: Promise<unknown>, scope: readonly AssetId[] = ASSET_IDS): Promise<Record<string, Guards>> {
+  const [safety, fees] = await Promise.all([
+    loadSafetyGuards(admin, maxAgeMs),
+    loadFeeVerification(scope, afterMarketRead),
+  ]);
+  // The shared safety cache never holds scoped or expired fee evidence.
+  return Object.fromEntries(ASSET_IDS.map(id => [id, { ...NO_GUARDS, ...safety[id], feeVerified: fees[id] === true && cachedFee(id) === true }]));
+}
+
+async function loadSafetyGuards(admin: Admin, maxAgeMs: number): Promise<Record<string, Guards>> {
   if (cache && Date.now() - cache.at < maxAgeMs) return cache.guards;
   // A failed refresh must not leave an earlier snapshot available to later callers.
   cache = null;
   const version = ++refreshVersion;
-  const [models, errors, drift, fees] = await Promise.all([
+  const [models, errors, drift] = await Promise.all([
     admin.from("models").select("id, asset, version, feature_version, status, validated, params, metrics, trained_at").in("status", ["current_production", "experimental", "rejected"]).order("trained_at", { ascending: false }).limit(60),
     admin.from("error_logs").select("asset, category, message").eq("status", "open").eq("blocks_signals", true).limit(51),
     admin.from("drift_alerts").select("asset, kind, message").eq("active", true).limit(51),
-    loadFeeVerification(afterMarketRead),
   ]);
   for (const [name, result] of [["models", models], ["blocking anomalies", errors], ["drift", drift]] as const) {
     if (result.error || !result.data) throw new Error(`Guard lookup unavailable: ${name}`);
@@ -99,7 +141,7 @@ export async function loadGuards(admin: Admin, maxAgeMs = 15_000, afterMarketRea
       blockingError: err ? `${err.category}: ${err.message}` : null,
       driftAlert: dr ? dr.message : null,
       accuracyBreaker: br.tripped ? `${((br.accuracy ?? 0) * 100).toFixed(1)}% over last ${br.n} settled signals (< 50%)` : null,
-      feeVerified: fees[a.id] === true,
+      feeVerified: false,
     };
   }
   if (version === refreshVersion) cache = { at: Date.now(), guards: out };
