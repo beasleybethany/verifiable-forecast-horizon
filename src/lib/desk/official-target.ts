@@ -1,7 +1,10 @@
-// Isolated prospective parser; based on verified Kalshi finalized 15-minute crypto shapes.
+// Isolated prospective parser; based on verified Kalshi finalized 15-minute single-asset shapes.
 // Not wired into Horizon production. Unknown or contradictory evidence fails closed.
 const VERIFIED_SERIES: Readonly<Record<string, number>> = {
   KXBTC15M: 2, KXETH15M: 2, KXSOL15M: 4, KXXRP15M: 4, KXDOGE15M: 7,
+  KXZEC15M: 4, KXHYPE15M: 4, KXBNB15M: 2, KXNEAR15M: 4,
+  KXWTI15M: 2, KXGOLD15M: 2, KXSILVER15M: 3,
+  KXCOPPER15M: 5, KXPLATINUM15M: 3, KXPALLADIUM15M: 3, KXNATGAS15M: 5, KXBRENT15M: 2,
 };
 type Source = "CUSTOM_VERIFIED" | "TOP_LEVEL_VERIFIED";
 export type ResolvedTarget = { ok: true; exact: string; units: string; decimals: number; source: Source; comparator: "greater_or_equal" } |
@@ -39,6 +42,7 @@ export function resolveOfficialTarget(raw:unknown,series:string):ResolvedTarget 
   if (typeof raw["ticker"]!=="string"||!raw["ticker"].startsWith(series+"-")||raw["market_type"]!=="binary" ||
     raw["strike_type"]!=="greater_or_equal" || typeof raw["rules_primary"]!=="string" ||
     !/\bis at least\b/i.test(raw["rules_primary"]) || !/resolves to Yes/i.test(raw["rules_primary"])) return bad("UNVERIFIED_RULE");
+  if(raw["cap_strike"]!=null || raw["functional_strike"]!=null) return bad("UNVERIFIED_STRIKE_SHAPE");
   const decimals=VERIFIED_SERIES[series]!;
   const metadata=raw["custom_strike"];
   if (!object(metadata) || metadata["round_digits"]!==String(decimals)) return bad("UNVERIFIED_PRECISION");
@@ -58,7 +62,7 @@ export function resolveOfficialTarget(raw:unknown,series:string):ResolvedTarget 
     if(n===null||top===null||n/10n!==top) return bad("TOP_CUSTOM_CONFLICT");
     source="CUSTOM_VERIFIED";
   } else {
-    // The other four verified crypto series never carried custom floors; reject surprise overrides.
+    // Other verified single-asset series had no custom floor; reject surprise overrides.
     if(Object.hasOwn(metadata,"floor_strike")) return bad("UNEXPECTED_CUSTOM_TARGET");
     n=topLevel(raw["floor_strike"],decimals);
     if(n===null) return bad("INVALID_TOP_LEVEL_TARGET");

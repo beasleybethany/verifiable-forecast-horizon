@@ -48,6 +48,43 @@ test("preserves immutable historical target and confines output to new evidence"
   const captured=Object.freeze({reference:0.046034,ticker:doge.ticker});
   const x=resolveOfficialTarget(doge,"KXDOGE15M");assert.equal(x.ok,true);
   assert.equal(captured.reference,0.046034);assert.deepEqual(captured,{reference:doge.floor_strike,ticker:doge.ticker});
-  assert.equal(resolveOfficialTarget(doge,"KXWTI15M").ok,false);
+  assert.equal(resolveOfficialTarget(doge,"KXCOFFEE15M").ok,false);
   assert.doesNotThrow(()=>JSON.stringify(x)); // JSON-safe integer units as strings, not raw BigInt.
+});
+
+// Redacted target-field fixtures from the official Dec 31 17:45 UTC finalized batch.
+// All 17 active series returned inclusive comparison and the displayed target
+// corroborated the custom precision. Do not extrapolate to unavailable series.
+const activeTargetFields=[
+ ["KXBTC15M",2,49171.98,"49,171.98"],
+ ["KXETH15M",2,1583.29,"1,583.29"],
+ ["KXSOL15M",4,59.4052,"59.4052"],
+ ["KXXRP15M",4,.7335,"0.7335"],
+ ["KXDOGE15M",7,.046034,"0.0460346"],
+ ["KXZEC15M",4,1021.9885,"1,021.9885"],
+ ["KXHYPE15M",4,69.6864,"69.6864"],
+ ["KXBNB15M",2,461.94,"461.94"],
+ ["KXNEAR15M",4,2.53,"2.5300"],
+ ["KXWTI15M",2,80.97,"80.97"],
+ ["KXGOLD15M",2,3577.34,"3,577.34"],
+ ["KXSILVER15M",3,42.357,"42.357"],
+ ["KXCOPPER15M",5,6.0305,"6.03050"],
+ ["KXPLATINUM15M",3,1456.86,"1,456.860"],
+ ["KXPALLADIUM15M",3,953.538,"953.538"],
+ ["KXNATGAS15M",5,2.67347,"2.67347"],
+ ["KXBRENT15M",2,89.99,"89.99"],
+] as const;
+for(const [series,decimals,floor,subtitle] of activeTargetFields)test("official target-field fixture: "+series,()=>{
+ const row={ticker:series+"-26DEC311245-45",market_type:"binary",strike_type:"greater_or_equal",
+  rules_primary:"The price is at least the earlier reference, then the market resolves to Yes.",
+  floor_strike:floor,custom_strike:series==="KXDOGE15M"?{strike_type:"greater_or_equal",floor_strike:subtitle,round_digits:String(decimals)}:{round_digits:String(decimals)},
+  yes_sub_title:"Target Price: $"+subtitle,no_sub_title:"Target price: TBD"};
+ const x=resolveOfficialTarget(row,series);
+ assert.equal(x.ok,true);
+ if(x.ok){assert.equal(x.exact,subtitle.replaceAll(",",""));assert.equal(x.decimals,decimals);}
+ assert.equal(resolveOfficialTarget({...row,cap_strike:99},series).ok,false);
+ assert.equal(resolveOfficialTarget({...row,functional_strike:"unrecognized"},series).ok,false);
+});
+for(const series of ["KXADA15M","KXBCH15M","KXTON15M","KXCOFFEE15M"])test("unavailable series stays unverified: "+series,()=>{
+ assert.equal(resolveOfficialTarget({ticker:series+"-not-verified"},series).ok,false);
 });
