@@ -41,3 +41,26 @@ it("stops launching remaining optional reads after a 429",async()=>{
   expect(get).toHaveBeenCalledTimes(1);
   vi.useRealTimers();vi.resetModules();get.mockReset();cooldown.mockReset();cooldown.mockReturnValue(0);
 });
+
+it("limits new coverage groups to a shared read budget without scheduling extra work",async()=>{
+  vi.resetModules(); vi.useFakeTimers(); vi.setSystemTime(start+1000);
+  get.mockImplementation(async()=>({body:{markets:[]}}));
+  try {
+    const {loadExpandedMarkets}=await import("./expanded-coverage.server");
+    const first=await loadExpandedMarkets("crypto");
+    expect(first.map(r=>[r.series,r.status])).toEqual([
+      ["KXADA15M","no-current"],["KXBCH15M","no-current"],["KXTON15M","no-current"],
+    ]);
+    expect(get).toHaveBeenCalledTimes(3);
+    const paused=await loadExpandedMarkets("metals");
+    expect(paused.every(r=>r.status==="paused"&&r.ticker===null)).toBe(true);
+    expect(get).toHaveBeenCalledTimes(3);
+    vi.setSystemTime(start+17_000);
+    const metals=await loadExpandedMarkets("metals");
+    expect(metals.map(r=>r.series)).toEqual(["KXCOPPER15M","KXPLATINUM15M","KXPALLADIUM15M"]);
+    expect(get).toHaveBeenCalledTimes(6);
+    vi.setSystemTime(start+32_000);
+    expect((await loadExpandedMarkets("commodities")).map(r=>r.series)).toEqual(["KXNATGAS15M","KXBRENT15M","KXCOFFEE15M"]);
+    expect(get).toHaveBeenCalledTimes(9);
+  } finally {vi.useRealTimers();vi.resetModules();get.mockReset();}
+});
