@@ -3,6 +3,7 @@ on:
   pull_request:
     branches: [main]
     paths:
+      - ops/smoke/all_routes_mobile.mjs
       - src/components/desk/Panels.tsx
       - src/components/desk/Panels.test.tsx
       - ops/smoke/observed_mobile_controls.mjs
@@ -142,6 +143,7 @@ jobs:
           test "$auth_status" = 401
           HORIZON_SMOKE_BASE=http://127.0.0.1:4186 HORIZON_PLAYWRIGHT_MODULE="$RUNNER_TEMP/horizon-playwright/node_modules/playwright/index.mjs" node ops/smoke/five_route_mobile.mjs
           HORIZON_SMOKE_BASE=http://127.0.0.1:4186 HORIZON_PLAYWRIGHT_MODULE="$RUNNER_TEMP/horizon-playwright/node_modules/playwright/index.mjs" node ops/smoke/observed_mobile_controls.mjs
+          HORIZON_SMOKE_BASE=http://127.0.0.1:4186 HORIZON_PLAYWRIGHT_MODULE="$RUNNER_TEMP/horizon-playwright/node_modules/playwright/index.mjs" node ops/smoke/all_routes_mobile.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:
