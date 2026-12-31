@@ -134,3 +134,24 @@ it("attempts the paper check at second 33 without treating older canonical marks
     clock.mockRestore();
   }
 });
+
+it("persists each stale trade once with its original timestamp and no disagreement contribution", async () => {
+  const due = start + 180000;
+  const candidate = { ...market, ticker: "TEST-QUALITY-STALE-RECEIPT" };
+  const stale = {source:"kraken", price:99, latencyMs:100, eventAt:due-8000, receivedAt:due-100};
+  const fresh = {source:"coinbase", price:100, latencyMs:100, eventAt:due-200, receivedAt:due-100};
+  vi.mocked(serverEvidence).mockResolvedValueOnce({
+    live:{healthy:false,median:100,feedsLive:1,spreadPct:null,bars:[]},
+    quotes:[stale,fresh],failed:["kraken","bitstamp"],filled:0,disagreementPct:null,score:50,observedAt:due,barError:null,
+  });
+  const lookup=mockAdmin({data:[],error:null});
+  lookup.upsert.mockResolvedValue({error:null});
+  const insert=vi.fn().mockResolvedValue({error:null});
+  const admin={from:vi.fn((table:string)=>table==="data_quality"?{insert}:lookup.from())} as unknown as Admin;
+  await recordCheckpoints(admin,[candidate],due,{});
+  expect(insert.mock.calls[0]?.[0]).toEqual([expect.objectContaining({score:50,providers:[
+    {...stale,usable:false,devPct:null},
+    {...fresh,usable:true,devPct:0},
+    {source:"bitstamp",price:null,latencyMs:null,usable:false,devPct:null},
+  ]})]);
+});
