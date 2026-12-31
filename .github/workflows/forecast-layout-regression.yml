@@ -3,6 +3,8 @@ on:
   pull_request:
     branches: [main]
     paths:
+      - docs/HORIZON_PROJECT_INTELLIGENCE.md
+      - docs/PROJECT_STATE.md
       - src/components/desk/ContractsTable.tsx
       - src/styles.css
       - src/components/desk/FooterPanels.tsx

@@ -41,3 +41,9 @@ Evidence recorded 2026-12-17, approximately 07:06 UTC.
 3. Perform actual Safari and authenticated published-site checks, review CI and obtain separate release authorization before publishing. Preserve the private audience.
 
 This checkpoint is tested preview recovery, not a declaration of healthy production. Live and demo broker execution remain disabled; no trades were submitted.
+
+---
+
+## Later verified checkpoint (2026-12-31)
+
+The 2026-12-17 entry above is retained as historical evidence, not current status. See [Horizon project intelligence and release history](HORIZON_PROJECT_INTELLIGENCE.md) for the dated 2026-12-31 GitHub, Render, verification, and unresolved items. Reconfirm current live state before decisions.
