@@ -1,7 +1,7 @@
 import { summarizePaper } from "@/lib/desk/paper-summary";
 import { LiveCalibrationPanel } from "./LiveCalibrationPanel";
 import { useMemo, useState, type ReactNode } from "react";
-import { captureDelayMs, checkpointCorrect, hasRecordedPosition, publicPaperSkipLabel, recordedPaperPnl, recordPUp, trackRecordCsv, type PublicRecord } from "@/lib/desk/public-research";
+import { captureDelayMs, checkpointCorrect, paperObservationCorrect, hasRecordedPosition, publicPaperSkipLabel, recordedPaperPnl, recordPUp, trackRecordCsv, type PublicRecord } from "@/lib/desk/public-research";
 import { WindowAuditCard } from "./WindowAuditCard";
 import { fmtCentralTimestamp } from "@/lib/desk/format";
 import { cn } from "@/lib/utils";
@@ -240,6 +240,7 @@ export function TrackRecord({ rows, asset, onClear, onRestore, clearedAt }: {
               {visibleRows.map((r) => {
                 const p = recordPUp(r);
                 const right = checkpointCorrect(r);
+                const paperRight = paperObservationCorrect(r);
                 const pnl = recordedPaperPnl(r);
                 const delay = captureDelayMs(r);
                 return (
@@ -267,7 +268,7 @@ export function TrackRecord({ rows, asset, onClear, onRestore, clearedAt }: {
                     </div></td>
                     <td role="cell"><span aria-hidden="true" className="desk-responsive-label">P(up)</span><div className="desk-responsive-value">{p == null ? "—" : `${(p * 100).toFixed(1)}%`}</div></td>
                     <td role="cell" className={r.official_result === "YES" ? "text-up" : r.official_result === "NO" ? "text-dn" : "text-muted-foreground"}><span aria-hidden="true" className="desk-responsive-label">Kalshi outcome</span><div className="desk-responsive-value">{r.official_result === "PENDING" ? "Not finalized" : r.official_result}</div></td>
-                    <td role="cell"><span aria-hidden="true" className="desk-responsive-label">Right?</span><div className="desk-responsive-value">{right == null ? "—" : right ? <span className="text-up">✓</span> : <span className="text-dn">✗</span>}</div></td>
+                    <td role="cell"><span aria-hidden="true" className="desk-responsive-label">Right?</span><div className="desk-responsive-value">{right == null ? paperRight === null ? "—" : <span className={paperRight ? "text-up" : "text-dn"}>{paperRight ? "Paper direction correct" : "Paper direction incorrect"}</span> : right ? <span className="text-up">✓</span> : <span className="text-dn">✗</span>}</div></td>
                     <td role="cell" className={pnl == null ? "text-muted-foreground" : pnl >= 0 ? "text-up" : "text-dn"}><span aria-hidden="true" className="desk-responsive-label">Paper ¢</span><div className="desk-responsive-value">{pnl == null ? "—" : `${pnl >= 0 ? "+" : ""}${(pnl * 100).toFixed(1)}`}</div></td>
                   </tr>
                 );

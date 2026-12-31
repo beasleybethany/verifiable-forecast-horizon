@@ -12,6 +12,9 @@ on:
       - src/components/desk/ExpandedCryptoCoverage.tsx
       - src/components/desk/ResearchDesk.tsx
       - src/components/desk/MarketFavoriteResults.tsx
+      - src/components/desk/TrackRecord.tsx
+      - src/lib/desk/public-research.ts
+      - src/lib/desk/public-research.test.ts
       - src/routes/api.health.ts
       - ops/smoke/five_route_mobile.mjs
       - src/components/desk/CurrentDecision.tsx
