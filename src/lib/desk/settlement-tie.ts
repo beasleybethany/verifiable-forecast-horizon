@@ -1,7 +1,6 @@
-// Settlement boundary handling: when Kalshi's official index value sits on the
-// strike within reporting precision, the winning side is unknowable from the
-// evidence, so the window must be left ungraded rather than reported as a
-// contradictory settlement.
+// Numerical proximity only. The settlement worker keeps unequal values within
+// this reporting-precision band ungraded. Exact reported equality has a
+// deterministic outcome under verified inclusive/strict contract rules.
 export const STRIKE_TIE_REL_TOL = 1e-4;
 export const STRIKE_TIE_ABS_MIN = 1e-12;
 

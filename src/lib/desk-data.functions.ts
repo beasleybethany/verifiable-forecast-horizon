@@ -128,6 +128,13 @@ export const getExpandedCryptoMarkets = createServerFn({ method: "GET" }).handle
   return loadExpandedMarkets();
 });
 
+export const getExpandedMarketGroup = createServerFn({ method: "GET" })
+  .validator(value => z.object({ group: z.enum(["existing", "crypto", "metals", "commodities"]) }).parse(value))
+  .handler(async ({data}) => {
+    const { loadExpandedMarkets } = await import("./desk/expanded-coverage.server");
+    return loadExpandedMarkets(data.group);
+  });
+
 export const getPublicMarketFavorite = createServerFn({method:"GET"}).handler(async (): Promise<{active:boolean; rows: import("./desk/benchmark-readout").BenchmarkExportRow[]}> => {
   const { favoriteEnabled } = await import("./desk/market-favorite.server");
   if (!favoriteEnabled()) return {active:false as const,rows:[]};
