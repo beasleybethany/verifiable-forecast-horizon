@@ -77,7 +77,7 @@ export function CurrentDecision({ asset, decimals, market, lastObservedMarket, n
     : quoteStatus === "Fresh" && !canShowPrices ? "Quote unavailable"
     : `Quote ${quoteStatus.toLowerCase()}`;
   const priceBadge = (label = inlineQuote) => <span data-price-freshness
-    className="inline-block max-w-full break-words rounded border border-border px-1 py-0.5 text-[10px] font-medium leading-tight text-muted-foreground whitespace-normal">{label}</span>;
+    className="inline-block max-w-full break-words rounded border border-border px-1 py-0.5 text-xs font-medium leading-tight text-muted-foreground whitespace-normal">{label}</span>;
   return <section className="desk-card decision-home-card" aria-label="Current forecast">
     <div className="decision-home-top">
       <p className="decision-eyebrow">{asset} · 15-minute forecast</p>
@@ -93,6 +93,14 @@ export function CurrentDecision({ asset, decimals, market, lastObservedMarket, n
       {!marketOnly && !entry && !forecast.modelValidated && !preview && <p className="mt-2 font-semibold text-wa">Model not validated. An UP or DOWN guess below is not a trade signal, even during the paper-entry window.</p>}
       {preview && onReturnLive && <p className="mt-2 text-sm">Preview settings are on. <button type="button" className="min-h-11 underline" onClick={onReturnLive}>Return to live inputs</button></p>}
     </div>
+    {savedRound && <p className="text-xs text-wa">Last verified round details only. Open status and prices are not current.</p>}
+    <p className="decision-quote" data-quote={quoteStatus}><Clock3 size={14} aria-hidden="true" /><span>Kalshi quote: <strong>{quoteText}</strong>{quoteTime !== null && <> · {fmtCentralTimestamp(quoteTime)}{quoteStatus === "Fresh" && quoteAge !== null && ` · ${(quoteAge / 1000).toFixed(1)}s old`}</>}</span></p>
+    <dl className="decision-home-facts" aria-label={savedRound ? "Last verified round" : "Current contract"}>
+      <div><dt>{savedRound ? "Last verified target" : "Target"}</dt><dd data-price-field="target" className="flex min-w-0 flex-wrap items-baseline gap-1"><span>{target}</span>{priceBadge()}</dd></div>
+      <div><dt>{savedRound ? "Scheduled close (Central)" : "Closes (Central)"}</dt><dd>{round ? fmtEt(round.windowEnd) : "—"}</dd></div>
+      <div><dt>{forecast.modelValidated ? "Model probability" : "Research probability"}</dt><dd data-price-field="odds" className="flex min-w-0 flex-wrap items-baseline gap-1"><span>{p === null ? "—" : `YES ${probabilityLabel(p)}`}</span>{priceBadge(p === null ? "Estimate unavailable" : inlineQuote)}</dd>
+        {p !== null && <span className="decision-muted">NO {probabilityLabel(1 - p)}</span>}</div>
+    </dl>
     {!marketOnly && !preview && <div className="rounded-lg border border-border p-2.5 text-sm" aria-label="Estimated window outcome">
       <p className="desk-label">Estimated finish vs target</p>
       {!forecast.modelValidated && <p className="mt-1 text-xs font-semibold text-wa">Research guess only</p>}
@@ -103,14 +111,6 @@ export function CurrentDecision({ asset, decimals, market, lastObservedMarket, n
         ? `Paper-entry checks open at ${fmtCentralTimestamp(entryOpensAt)} (in ${fmtClock(Math.ceil((entryOpensAt - now) / 1000) * 1000)}). All checks must still pass.`
         : remaining < DEFAULT_CONFIG.targetMinSec ? "Paper-entry window has ended for this round." : "Paper-entry window open; all checks must still pass."}</p>}
     </div>}
-    {savedRound && <p className="text-xs text-wa">Last verified round details only. Open status and prices are not current.</p>}
-    <p className="decision-quote" data-quote={quoteStatus}><Clock3 size={14} aria-hidden="true" /><span>Kalshi quote: <strong>{quoteText}</strong>{quoteTime !== null && <> · {fmtCentralTimestamp(quoteTime)}{quoteStatus === "Fresh" && quoteAge !== null && ` · ${(quoteAge / 1000).toFixed(1)}s old`}</>}</span></p>
-    <dl className="decision-home-facts" aria-label={savedRound ? "Last verified round" : "Current contract"}>
-      <div><dt>{savedRound ? "Last verified target" : "Target"}</dt><dd data-price-field="target" className="flex min-w-0 flex-wrap items-baseline gap-1"><span>{target}</span>{priceBadge()}</dd></div>
-      <div><dt>{savedRound ? "Scheduled close (Central)" : "Closes (Central)"}</dt><dd>{round ? fmtEt(round.windowEnd) : "—"}</dd></div>
-      <div><dt>{forecast.modelValidated ? "Model estimate" : "Unvalidated odds"}</dt><dd data-price-field="odds" className="flex min-w-0 flex-wrap items-baseline gap-1"><span>{p === null ? "—" : `YES ${probabilityLabel(p)}`}</span>{priceBadge(p === null ? "Estimate unavailable" : inlineQuote)}</dd>
-        {p !== null && <span className="decision-muted">NO {probabilityLabel(1 - p)}</span>}</div>
-    </dl>
     {!marketOnly && !preview && <section aria-label="Current contract prices" className="space-y-1">
       <p className="desk-label">Current asking prices · before fees</p>
       {contract && canShowPrices

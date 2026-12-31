@@ -217,3 +217,13 @@ it("explains the WTI market-only state once even when the shared summary repeats
   expect(screen.queryByRole("region",{name:"Current contract prices"})).not.toBeInTheDocument();
   expect(screen.queryByText(/simulate NO/)).not.toBeInTheDocument();
 });
+
+it("puts contract target and closing information before the research explanation",()=>{
+  render(<CurrentDecision {...props} forecast={{...props.forecast,gate:"validation",modelValidated:false}}/>);
+  const facts=screen.getByText("Target",{selector:"dt"});
+  const estimate=screen.getByLabelText("Estimated window outcome");
+  expect(facts.compareDocumentPosition(estimate) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(screen.getByText("Research probability")).toBeVisible();
+  expect(screen.getByText("WAIT · No paper entry")).toBeVisible();
+  expect(screen.getByText("Research guess only")).toBeVisible();
+});

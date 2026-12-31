@@ -27,7 +27,7 @@ export const Route = createFileRoute("/api/worker")({
             ? runDeskWorker("scheduled-http-paper", "precise", Number(target))
             : mode === "spot"
             ? runDeskWorker("scheduled-http-spot", "spot")
-            : mode === "paper" ? runDeskWorker("scheduled-http-paper", "paper") : runDeskWorker("scheduled-http");
+            : runDeskWorker("scheduled-http-paper", "paper");
           const result = await trackWorkerDrain(request, work);
           return Response.json(result, {
             status: result.status === "partial" ? 207 : result.status === "missed" ? 409 : 200,

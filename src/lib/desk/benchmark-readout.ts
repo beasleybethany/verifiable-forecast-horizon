@@ -8,6 +8,14 @@ type BenchmarkCheck = {
 
 const knownReasons: Record<string,string> = {
   "Kalshi quote unavailable or cooling down": "Kalshi quote unavailable or rate-limited",
+  "Kalshi HTTP 429 or active rate-limit cooldown": "Kalshi rate limit (HTTP 429 / cooldown)",
+  "Kalshi network unavailable or transport cooldown": "Kalshi network unavailable / cooldown",
+  "Kalshi provider HTTP 5xx": "Kalshi server response (HTTP 5xx)",
+  "Kalshi provider HTTP 4xx other than 429": "Kalshi rejected request (HTTP 4xx, not 429)",
+  "Kalshi market read timed out": "Kalshi market read timed out",
+  "Kalshi market read aborted": "Kalshi read aborted",
+  "Kalshi response parse failed": "Kalshi response could not be parsed",
+  "Benchmark capture failed: unclassified": "Capture failed — unclassified",
   "No capture within the paper decision window": "Decision window missed",
   "No unique active 15-minute contract for this window": "No verified active contract",
   "Contract rules or reference price were not verified": "Rules or target not verified",
