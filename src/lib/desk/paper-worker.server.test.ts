@@ -28,10 +28,10 @@ vi.mock("./server/admin", () => ({
   getAdmin: () => ({ rpc: () => ({ abortSignal: () => ({ data: "lease" }) }), from: receiptQuery }),
 }));
 vi.mock("./worker-task.server", () => ({
-  WorkerStageFailure: class extends Error {},
+  WorkerStageFailure: class extends Error { constructor(message: string, readonly evidence?: unknown) { super(message); } },
   runWorkerTask: async (_: unknown, task: string, _trigger: string, cb: () => Promise<unknown>) => {
     try { return { task, ok: true, result: await cb() }; }
-    catch { return { task, ok: false }; }
+    catch (cause) { return { task, ok: false, result: (cause as { evidence?: unknown })?.evidence }; }
   },
 }));
 
@@ -154,4 +154,20 @@ it("never waits for receipt lookup in a timely fallback or the minute-11 paper e
   await runDeskWorker("test","paper");
   expect(receiptQuery).not.toHaveBeenCalled();
   expect(loadMarkets).toHaveBeenCalledTimes(2);
+});
+
+it("records bounded stage timings in the existing spot_ingest worker result", async () => {
+  vi.spyOn(Date, "now").mockReturnValue(Date.parse("2026-12-21T02:02:01Z"));
+  const result = await runDeskWorker("test", "spot");
+  expect(result.tasks[0]).toMatchObject({task:"spot_ingest",ok:true,result:{timing:{wallMs:expect.any(Number),provider:{workMs:expect.any(Number)},database:{workMs:expect.any(Number)},rowPreparation:{workMs:expect.any(Number)}}}});
+});
+
+
+it("retains timing evidence on fatal spot ingestion and fails closed", async () => {
+  vi.spyOn(Date, "now").mockReturnValue(Date.parse("2026-12-21T02:02:01Z"));
+  vi.mocked(runIngest).mockRejectedValueOnce(new Error("ingest_bounds unavailable"));
+  const result = await runDeskWorker("test", "spot");
+  expect(result).toMatchObject({ status: "partial", failedTasks: ["spot_ingest"] });
+  expect(result.tasks[0]).toMatchObject({ task: "spot_ingest", ok: false, result: { timing: { wallMs: expect.any(Number) } } });
+  expect(monitorProtectionPlans).not.toHaveBeenCalled();
 });
