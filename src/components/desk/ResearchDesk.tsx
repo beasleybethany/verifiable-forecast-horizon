@@ -250,7 +250,7 @@ export function ResearchDesk({ section, resultAsset = null, onResultAsset, evide
   const hasQuote = market?.yesAsk != null || market?.noAsk != null;
   const dataStatus = <DataTimes asset={asset} now={now} quote={quoteLabel(quoteStatus, hasQuote) + (quoteStatus === "Stale" ? displayedQuoteAge(now,market?.fetchedAt) : quoteCooldown && cooldownNote ? " · "+cooldownNote : "")} quoteAt={market?.fetchedAt}
     spot={spots[asset]} spotAt={spots[asset]?.lastTickAt} marketOnly={cfg.kind === "commodity"} />;
-  const forecastSummary = <CurrentDecision asset={cfg.label} decimals={cfg.decimals} market={market} now={now}
+  const forecastSummary = <CurrentDecision asset={cfg.label} decimals={cfg.decimals} market={market} lastObservedMarket={stream.lastObservedMarkets?.[asset]} now={now}
     quoteStatus={quoteStatus} cooldownNote={cooldownNote} hasQuote={hasQuote} marketOnly={cfg.kind === "commodity"} evidence={dataStatus} forecast={f}
     preview={preview || manualYes !== null} live={current && !quoteCooldown} blocker={blocker} sharedReason={sharedReason} onReturnLive={()=>{setPreview(false);setManual("");}} showReview={section !== "home"} />;
   const currentEstimate = Boolean(verifiedMarket && current && !quoteCooldown);
