@@ -165,12 +165,12 @@ export function OwnerResearchConsole({ markets }: { markets: MarketView[] }) {
 
   return <section className="desk-card space-y-2" aria-label="Owner access">
     {!auth?.userId ? <details open>
-      <summary id="owner-sign-in" className="cursor-pointer text-sm">Owner sign-in</summary>
+      <summary id="owner-sign-in" className="min-h-11 min-w-11 cursor-pointer py-2 text-sm">Owner sign-in</summary>
       <form onSubmit={signIn} className="mt-2 flex flex-wrap items-end gap-2">
-        <label className="grid gap-1 text-xs">Email<input type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} className="rounded border border-border bg-background px-2 py-1 text-sm" /></label>
-        <button type="submit" disabled={busy} className="rounded border border-border px-3 py-1 text-sm">{busy ? "Sending…" : "Send sign-in link"}</button>
+        <label className="grid gap-1 text-xs">Email<input type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} className="min-h-11 min-w-11 rounded border border-border bg-background px-2 py-1 text-sm" /></label>
+        <button type="submit" disabled={busy} className="min-h-11 min-w-11 rounded border border-border px-3 py-1 text-sm">{busy ? "Sending…" : "Send sign-in link"}</button>
       </form>
-      <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => void signInWithLovable()} className="mt-2"><LovableMark />Sign in with Lovable</Button>
+      <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => void signInWithLovable()} className="mt-2 min-h-11 min-w-11"><LovableMark />Sign in with Lovable</Button>
     </details> : <div className="flex flex-wrap items-center gap-2">
       {owner && <button type="button" aria-expanded={expanded} onClick={() => setExpanded((value) => !value)} className="rounded border border-border px-3 py-1 text-sm">Trading · research only</button>}
       <button type="button" onClick={() => void signOut()} className="rounded border border-border px-3 py-1 text-sm">Sign out</button>

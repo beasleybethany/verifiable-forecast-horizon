@@ -6,6 +6,10 @@ on:
       - src/components/desk/ContractsTable.tsx
       - src/styles.css
       - src/components/desk/FooterPanels.tsx
+      - src/components/desk/ExperiencePanel.tsx
+      - src/components/desk/OwnerResearchConsole.tsx
+      - src/routes/methodology.tsx
+      - ops/smoke/observed_mobile_controls.mjs
       - src/hooks/useBackendStream.ts
       - src/components/desk/ExpandedCryptoCoverage.tsx
       - src/components/desk/ResearchDesk.tsx
@@ -118,6 +122,10 @@ jobs:
             sleep 1
           done
           HORIZON_SMOKE_BASE=http://127.0.0.1:4186 HORIZON_PLAYWRIGHT_MODULE="$RUNNER_TEMP/horizon-playwright/node_modules/playwright/index.mjs" node ops/smoke/five_route_mobile.mjs
+          auth_status=$(curl --silent --show-error --max-time 8 --output /dev/null --write-out '%{http_code}' -X POST http://127.0.0.1:4186/api/public/worker)
+          test "$auth_status" = 401
+          echo "Unauthenticated worker HTTP $auth_status"
+          HORIZON_SMOKE_BASE=http://127.0.0.1:4186 HORIZON_PLAYWRIGHT_MODULE="$RUNNER_TEMP/horizon-playwright/node_modules/playwright/index.mjs" node ops/smoke/observed_mobile_controls.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:
