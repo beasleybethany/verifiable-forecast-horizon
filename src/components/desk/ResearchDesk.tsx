@@ -23,7 +23,7 @@ import { MarketFavoriteResults } from "@/components/desk/MarketFavoriteResults";
 import { OfflineValidationReadout } from "@/components/desk/OfflineValidationReadout";
 import { ValidationEvidencePanel } from "@/components/desk/ValidationEvidencePanel";
 import { HistoricalCoveragePanel } from "@/components/desk/HistoricalCoveragePanel";
-import { ExpandedCryptoCoverage } from "@/components/desk/ExpandedCryptoCoverage";
+import { CoreAssetForecasts, ExpandedCryptoCoverage } from "@/components/desk/ExpandedCryptoCoverage";
 import { CalibrationReadout } from "@/components/desk/LiveCalibrationPanel";
 import { PracticeTrades } from "@/components/desk/PracticeTrades";
 import { OwnerResearchConsole } from "@/components/desk/OwnerResearchConsole";
@@ -293,6 +293,7 @@ export function ResearchDesk({ section, resultAsset = null, onResultAsset, evide
           <div className="decision-hero">{forecastSummary}{exchangeChart}</div>
           {cfg.kind !== "commodity" && !preview && manualYes === null && <div className="home-market-review"><KalshiMarketReview contract={verifiedMarket ?? null} now={now} /></div>}
           <p className="observatory-strip"><span>Read-only research</span><span>Official Kalshi settlement</span><span>No live or demo orders</span></p>
+          <a href="/desk/markets" className="decision-result-link min-h-11">All 21 individual 15-minute markets</a>
           <PaperResultsPreview summary={homePaper.data} status={homePaper.status} />
           <details className="desk-card decision-research" onToggle={event=>setExpandedOpen(event.currentTarget.open)}>
             <summary>Forecast evidence and comparison</summary>
@@ -326,6 +327,9 @@ export function ResearchDesk({ section, resultAsset = null, onResultAsset, evide
             {stream.status !== "healthy" && markets.length > 0 && <p className="text-muted-foreground">Last received snapshot only; not live quotes.</p>}
             {stream.state?.errors.length ? <p className="text-muted-foreground">Some data sources reported errors. See System Health for details.</p> : null}
           </section>
+          <p className="text-sm px-2 font-semibold">21 listed single-asset series · 12 crypto · 9 commodities</p>
+          <CoreAssetForecasts markets={markets} forecasts={canonicalForecasts} quotesUsable={stream.status === "healthy" && !quoteCooldown} now={now} onSelect={chooseAsset} />
+          <ExpandedCryptoCoverage now={now} open={true} primaryPaused={quoteCooldown || stream.status !== "healthy"} />
           {telemetry}
           <ContractsTable markets={markets} forecasts={canonicalForecasts} quotesUsable={stream.status === "healthy" && !quoteCooldown} now={now} onSelect={chooseAsset} selected={asset} spots={spots} liveInputs={liveInputs} emptyMessage={stream.status === "connecting" ? "Connecting to Kalshi — waiting for verified contracts." : quoteCooldown ? "Kalshi quote requests are paused. Waiting for a verified quote." : stream.status === "stale" ? "Market feed delayed — waiting for verified contracts." : stream.state?.errors.length ? "No verified contracts available; one or more market reads failed." : "No verified active contracts returned."} />
           {exchangeChart}
@@ -336,7 +340,7 @@ export function ResearchDesk({ section, resultAsset = null, onResultAsset, evide
               <IndicatorsCard asset={cfg} spot={spots[asset]} market={verifiedMarket} pUp={currentEstimate ? f.pUp : null} />
             </div>
           </details>
-          <p className="text-xs text-muted-foreground">Gold, silver and WTI have no Horizon model forecast. Where quotes qualify, their market-favorite simulations are tracked separately in Results. These snapshots aren’t a continuous order book.</p>
+          <p className="text-xs text-muted-foreground">Commodities and additional crypto have no Horizon model forecast. Where quotes qualify, their market-favorite simulations are tracked separately in Results. These snapshots aren’t a continuous order book.</p>
         </>}
         {section === "prediction-engine" && <>
           {forecastSummary}

@@ -1,7 +1,7 @@
 import {afterEach, describe,expect,it,vi} from "vitest";
 import type {Admin} from "./server/admin";
-const {get,read} = vi.hoisted(()=>({get:vi.fn(),read:vi.fn()}));
-vi.mock("../kalshi.server",()=>({kalshiGet:get,assertPublicAvailable:vi.fn(),sha256Hex:vi.fn(async (s:string)=>s)}));
+const {get,read,MockKalshiError} = vi.hoisted(()=>{class MockKalshiError extends Error { constructor(message:string, public status:number){super(message);} } return {get:vi.fn(),read:vi.fn(),MockKalshiError};});
+vi.mock("../kalshi.server",()=>({KalshiError:MockKalshiError,kalshiGet:get,assertPublicAvailable:vi.fn(),sha256Hex:vi.fn(async (s:string)=>s)}));
 vi.mock("./markets.server",()=>({readMarkets:read}));
 import {captureMarketFavorites,settleMarketFavorites} from "./market-favorite.server";
 const open = Date.parse("2026-12-21T15:45:00Z"), at=open+693_000, end=open+900_000;
@@ -79,7 +79,7 @@ it("shares fresh same-window core reads but refreshes stale, future, and mismatc
 
 it("avoids all five repeated core lookups if their quotes are still fresh",async()=>{
   vi.useFakeTimers({toFake:["Date"]});vi.setSystemTime(at);
-  read.mockRejectedValue(new Error("Kalshi HTTP 429"));
+  read.mockRejectedValue(new MockKalshiError("Kalshi HTTP 429",429));
   const core=["KXBTC15M","KXETH15M","KXSOL15M","KXXRP15M","KXDOGE15M"];
   const snapshots=new Map(core.map(series=>[series,{market:market(series),fetchedAt:at-500}]));
   const upsert=vi.fn((_rows:unknown,_options:unknown)=>({select:()=>({abortSignal:async()=>({error:null,data:[]})})}));
@@ -87,5 +87,32 @@ it("avoids all five repeated core lookups if their quotes are still fresh",async
   expect(read).toHaveBeenCalledTimes(7);
   const rows=upsert.mock.calls[0]?.[0];
   expect(rows).toEqual(expect.arrayContaining(core.map(series=>expect.objectContaining({series,side:"YES",quote_at:iso(at-500)}))));
-  expect(rows).toEqual(expect.arrayContaining([expect.objectContaining({series:"KXSILVER15M",skip_reason:"Kalshi quote unavailable or cooling down"})]));
+  expect(rows).toEqual(expect.arrayContaining([expect.objectContaining({series:"KXSILVER15M",skip_reason:"Kalshi HTTP 429 or active rate-limit cooldown"})]));
+});
+
+it("records bounded exact categories for benchmark read failures without raw messages or extra reads",async()=>{
+  vi.useFakeTimers({toFake:["Date"]});vi.setSystemTime(at);
+  read.mockImplementation(async (path:string)=>{
+    const series=new URLSearchParams(path.split("?")[1]).get("series_ticker")!;
+    if(series==="KXBNB15M")throw new MockKalshiError("synthetic private value",429);
+    if(series==="KXNEAR15M")throw new MockKalshiError("synthetic private value",-1);
+    if(series==="KXGOLD15M")throw new MockKalshiError("synthetic private value",503);
+    if(series==="KXSILVER15M")throw new Error("Kalshi market read timed out");
+    if(series==="KXHYPE15M")throw new SyntaxError("synthetic private value");
+    if(series==="KXZEC15M")throw new Error("synthetic private value");
+    return {fetchedAt:at,body:{markets:[market(series)]}};
+  });
+  const upsert=vi.fn((_rows:unknown,_options:unknown)=>({select:()=>({abortSignal:async()=>({error:null,data:[]})})}));
+  await captureMarketFavorites({from:()=>({upsert})} as unknown as Admin,at);
+  expect(read).toHaveBeenCalledTimes(12);
+  const written=upsert.mock.calls[0]?.[0];
+  expect(written).toEqual(expect.arrayContaining([
+    expect.objectContaining({series:"KXBNB15M",skip_reason:"Kalshi HTTP 429 or active rate-limit cooldown"}),
+    expect.objectContaining({series:"KXNEAR15M",skip_reason:"Kalshi network unavailable or transport cooldown"}),
+    expect.objectContaining({series:"KXGOLD15M",skip_reason:"Kalshi provider HTTP 5xx"}),
+    expect.objectContaining({series:"KXSILVER15M",skip_reason:"Kalshi market read timed out"}),
+    expect.objectContaining({series:"KXHYPE15M",skip_reason:"Kalshi response parse failed"}),
+    expect.objectContaining({series:"KXZEC15M",skip_reason:"Benchmark capture failed: unclassified"}),
+  ]));
+  expect(JSON.stringify(written)).not.toContain("synthetic private value");
 });

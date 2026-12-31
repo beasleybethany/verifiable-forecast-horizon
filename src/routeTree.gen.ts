@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as MethodologyRouteImport } from './routes/methodology'
+import { Route as ApiHealthRouteImport } from './routes/api.health'
 import { Route as ApiWorkerRouteImport } from './routes/api.worker'
 import { Route as DeskSectionRouteImport } from './routes/desk.$section'
 import { Route as ApiAlertsStatusRouteImport } from './routes/api.alerts.status'
@@ -27,6 +28,11 @@ const IndexRoute = IndexRouteImport.update({
 const MethodologyRoute = MethodologyRouteImport.update({
   id: '/methodology',
   path: '/methodology',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiHealthRoute = ApiHealthRouteImport.update({
+  id: '/api/health',
+  path: '/api/health',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiWorkerRoute = ApiWorkerRouteImport.update({
@@ -68,6 +74,7 @@ const ApiTelegramWebhookRoute = ApiTelegramWebhookRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/methodology': typeof MethodologyRoute
+  '/api/health': typeof ApiHealthRoute
   '/api/worker': typeof ApiWorkerRoute
   '/desk/$section': typeof DeskSectionRoute
   '/api/alerts/status': typeof ApiAlertsStatusRoute
@@ -79,6 +86,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/methodology': typeof MethodologyRoute
+  '/api/health': typeof ApiHealthRoute
   '/api/worker': typeof ApiWorkerRoute
   '/desk/$section': typeof DeskSectionRoute
   '/api/alerts/status': typeof ApiAlertsStatusRoute
@@ -91,6 +99,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/methodology': typeof MethodologyRoute
+  '/api/health': typeof ApiHealthRoute
   '/api/worker': typeof ApiWorkerRoute
   '/desk/$section': typeof DeskSectionRoute
   '/api/alerts/status': typeof ApiAlertsStatusRoute
@@ -104,6 +113,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/methodology'
+    | '/api/health'
     | '/api/worker'
     | '/desk/$section'
     | '/api/alerts/status'
@@ -115,6 +125,7 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/methodology'
+    | '/api/health'
     | '/api/worker'
     | '/desk/$section'
     | '/api/alerts/status'
@@ -126,6 +137,7 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/methodology'
+    | '/api/health'
     | '/api/worker'
     | '/desk/$section'
     | '/api/alerts/status'
@@ -138,6 +150,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   MethodologyRoute: typeof MethodologyRoute
+  ApiHealthRoute: typeof ApiHealthRoute
   ApiWorkerRoute: typeof ApiWorkerRoute
   DeskSectionRoute: typeof DeskSectionRoute
   ApiAlertsStatusRoute: typeof ApiAlertsStatusRoute
@@ -161,6 +174,13 @@ declare module '@tanstack/react-router' {
       path: '/methodology'
       fullPath: '/methodology'
       preLoaderRoute: typeof MethodologyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/health': {
+      id: '/api/health'
+      path: '/api/health'
+      fullPath: '/api/health'
+      preLoaderRoute: typeof ApiHealthRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/worker': {
@@ -218,6 +238,7 @@ declare module '@tanstack/react-router' {
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   MethodologyRoute: MethodologyRoute,
+  ApiHealthRoute: ApiHealthRoute,
   ApiWorkerRoute: ApiWorkerRoute,
   DeskSectionRoute: DeskSectionRoute,
   ApiAlertsStatusRoute: ApiAlertsStatusRoute,
