@@ -135,12 +135,16 @@ export async function serverEvidence(asset: AssetConfig, now: number): Promise<E
   const vals = freshQuotes.map(q=>q.price);
   const med = median(vals);
   const disagreementPct = med && vals.length > 1 ? ((Math.max(...vals) - Math.min(...vals)) / med) * 100 : null;
-  const score = Math.max(0, Math.min(100, 100 - spot.failed.length * 25 - (barsResult.error ? 40 : 0) - Math.min(30, kb.filled * 3) - Math.min(30, (disagreementPct ?? 0) * 100) - (kb.bars.length < 61 ? 40 : 0)));
+  // Diagnostics must agree with the same event-age checks that build the
+  // composite. A successful HTTP response can still be an unusable old trade.
+  const failed = [...new Set([...spot.failed, ...spot.quotes.filter(q => quoteAgeMs(q, observedAt) > 4000).map(q=>q.source)])];
+  const freshBars = hasFreshLookback(kb.bars, observedAt);
+  const score = vals.length === 0 ? 0 : Math.max(0, Math.min(100, 100 - failed.length * 25 - (barsResult.error ? 40 : 0) - Math.min(30, kb.filled * 3) - Math.min(30, (disagreementPct ?? 0) * 100) - (!freshBars ? 40 : 0)));
   return {
     observedAt, // Actual completion time of the exchange evidence requests, not the scheduled mark time.
-    live: { healthy: vals.length >= 2 && med != null && hasAgreedPrices(disagreementPct) && hasFreshLookback(kb.bars, observedAt), median: med, feedsLive: vals.length, spreadPct: disagreementPct, feedList: spotFeedList(asset, spot.quotes, observedAt), bars: hasFreshLookback(kb.bars, observedAt) ? kb.bars : [] },
+    live: { healthy: vals.length >= 2 && med != null && hasAgreedPrices(disagreementPct) && freshBars, median: med, feedsLive: vals.length, spreadPct: disagreementPct, feedList: spotFeedList(asset, spot.quotes, observedAt), bars: freshBars ? kb.bars : [] },
     quotes: spot.quotes,
-    failed: [...spot.failed, ...spot.quotes.filter(q => quoteAgeMs(q, observedAt) > 4000).map(q=>q.source)],
+    failed,
     filled: kb.filled,
     disagreementPct,
     score,
