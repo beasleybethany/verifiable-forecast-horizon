@@ -5,6 +5,11 @@ on:
     paths:
       - src/components/desk/Panels.tsx
       - src/components/desk/Panels.test.tsx
+      - ops/smoke/observed_mobile_controls.mjs
+      - src/components/desk/ExperiencePanel.test.tsx
+      - src/components/desk/ExperiencePanel.tsx
+      - src/components/desk/OwnerResearchConsole.tsx
+      - src/routes/methodology.tsx
       - src/lib/error-capture.ts
       - src/lib/error-capture.test.ts
       - src/server.ts
@@ -136,6 +141,7 @@ jobs:
           printf 'Unauthenticated worker HTTP %s\n' "$auth_status"
           test "$auth_status" = 401
           HORIZON_SMOKE_BASE=http://127.0.0.1:4186 HORIZON_PLAYWRIGHT_MODULE="$RUNNER_TEMP/horizon-playwright/node_modules/playwright/index.mjs" node ops/smoke/five_route_mobile.mjs
+          HORIZON_SMOKE_BASE=http://127.0.0.1:4186 HORIZON_PLAYWRIGHT_MODULE="$RUNNER_TEMP/horizon-playwright/node_modules/playwright/index.mjs" node ops/smoke/observed_mobile_controls.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:
