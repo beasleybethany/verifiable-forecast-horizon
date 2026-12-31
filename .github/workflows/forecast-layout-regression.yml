@@ -3,6 +3,8 @@ on:
   pull_request:
     branches: [main]
     paths:
+      - src/components/desk/Panels.tsx
+      - src/components/desk/Panels.test.tsx
       - ops/smoke/observed_mobile_controls.mjs
       - src/components/desk/ExperiencePanel.test.tsx
       - src/components/desk/ExperiencePanel.tsx
