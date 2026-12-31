@@ -17,6 +17,8 @@ function db(now:number, previousMinutes=1) {
   const bounds = {candles:Object.fromEntries(coins.map(a=>[a.id,{min:t,max:t,n:1}])),windows:{}};
   const writes=vi.fn().mockResolvedValue({error:null});
   const scan=vi.fn().mockResolvedValue({error:null,data:[]});
+  const krakenScan=vi.fn().mockResolvedValue({error:null,data:[]});
+  const upsert=vi.fn((_rows:unknown,_options:unknown)=>({abortSignal:writes}));
   const cooldown=vi.fn().mockResolvedValue({error:null,data:null});
   function chain(end:ReturnType<typeof vi.fn>) {
     const result={abortSignal:end,select:vi.fn(),eq:vi.fn(),gte:vi.fn(),lt:vi.fn(),order:vi.fn(),range:vi.fn(),maybeSingle:vi.fn()};
@@ -28,9 +30,15 @@ function db(now:number, previousMinutes=1) {
   cooldownQuery.maybeSingle=cooldown;
   const admin={
     rpc:vi.fn().mockReturnValue({abortSignal:vi.fn().mockResolvedValue({data:bounds,error:null})}),
-    from:vi.fn((table:string)=>table==="candles"?{...chain(scan),upsert:vi.fn(()=>({abortSignal:writes}))}:cooldownQuery),
+    from:vi.fn((table:string)=> {
+      if(table!=="candles")return cooldownQuery;
+      const query={...chain(scan),limit:vi.fn(()=>({abortSignal:krakenScan})),upsert};
+      // All fluent builders must retain limit/upsert for both timestamp scans.
+      for(const fn of [query.select,query.eq,query.gte,query.lt,query.order,query.range])fn.mockReturnValue(query);
+      return query;
+    }),
   } as unknown as Admin;
-  return {admin,writes,scan};
+  return {admin,writes,scan,krakenScan,upsert};
 }
 const candle=(end:number)=>[{t:end-60000,o:100,h:101,l:99,c:100,v:1}];
 
@@ -132,4 +140,70 @@ it("does not repeat an empty short historical request but still refreshes every 
   expect(second.health.optionalHistoryDeferred?.asset).toBeDefined();
   expect(second.health.healthy).toBe(true);
   expect(coinbaseRange).toHaveBeenCalledTimes(11);
+});
+
+it("skips only exact persisted Kraken timestamps and still inserts a historical hole and the newest bar",async()=>{
+  vi.resetAllMocks();
+  const now=Date.now(), end=Math.floor(now/60000)*60000;
+  const {admin,krakenScan,upsert}=db(now);
+  const bars=Array.from({length:720},(_,i)=>({t:end-(720-i)*60000,o:100,h:101,l:99,c:100,v:1}));
+  const missing=new Set([bars[100]!.t,bars[719]!.t]);
+  krakenScan.mockResolvedValue({error:null,data:bars.filter(b=>!missing.has(b.t)).map(b=>({t:new Date(b.t).toISOString()}))});
+  vi.mocked(krakenBars).mockResolvedValue({bars,current:null,filled:0});
+  vi.mocked(coinbaseRange).mockImplementation(async(_product,_start,end)=>candle(end));
+  const result=await runIngest(admin,now,"spot");
+  const krakenWrites=upsert.mock.calls.map(([rows])=>rows as {source:string;t:string}[]).filter(rows=>rows[0]?.source==="kraken");
+  expect(krakenWrites).toHaveLength(5);
+  for(const batch of krakenWrites)expect(batch.map(row=>Date.parse(row.t))).toEqual([...missing]);
+  expect(result.health.krakenAlreadyStored).toBe(3590);
+  expect(result.health.requests.filter(r=>r.provider==="kraken").map(r=>r.rows)).toEqual(Array(5).fill(720));
+});
+
+it("falls back to the original full insert-ignore write on an uncertain Kraken timestamp read",async()=>{
+  vi.resetAllMocks();
+  const now=Date.now(),end=Math.floor(now/60000)*60000;
+  const {admin,krakenScan,upsert}=db(now);
+  // Invalid ordering is not proof that these exact rows were already stored.
+  krakenScan.mockResolvedValue({error:null,data:[{t:new Date(end-60000).toISOString()},{t:new Date(end-120000).toISOString()}]});
+  const bars=[...candle(end-60000),...candle(end)];
+  vi.mocked(krakenBars).mockResolvedValue({bars,current:null,filled:0});
+  vi.mocked(coinbaseRange).mockImplementation(async(_product,_start,end)=>candle(end));
+  const result=await runIngest(admin,now,"spot");
+  expect(result.health.krakenAlreadyStored).toBe(0);
+  expect(upsert.mock.calls.map(([rows])=>rows as {source:string}[]).filter(rows=>rows[0]?.source==="kraken").map(rows=>rows.length)).toEqual(Array(5).fill(2));
+});
+
+it("rechecks one delayed newest Coinbase candle instead of spending the optional request on old history",async()=>{
+  vi.resetAllMocks();
+  const now=Date.now(),end=Math.floor(now/60000)*60000;
+  const {admin,scan}=db(now,2);
+  vi.mocked(krakenBars).mockResolvedValue({bars:[],current:null,filled:0});
+  let btcCalls=0;
+  vi.mocked(coinbaseRange).mockImplementation(async(product,_start,to)=>product==="BTC-USD"&&++btcCalls===1?candle(to-60000):candle(to));
+  const result=await runIngest(admin,now,"spot");
+  expect(result.health.recentRecheck).toEqual({asset:"BTC",rows:1});
+  expect(coinbaseRange).toHaveBeenCalledTimes(6);
+  expect(vi.mocked(coinbaseRange).mock.calls.at(-1)).toEqual(["BTC-USD",end-60000,end]);
+  expect(scan).not.toHaveBeenCalled();
+});
+
+it("persists a real rate limit on a recent recheck, with no extra history request",async()=>{
+  vi.resetAllMocks();
+  const now=Date.now();
+  const {admin,scan}=db(now,2);
+  vi.mocked(krakenBars).mockResolvedValue({bars:[],current:null,filled:0});
+  let btcCalls=0;
+  vi.mocked(coinbaseRange).mockImplementation(async(product,_start,to)=>{
+    if(product==="BTC-USD"){
+      if(++btcCalls===1)return candle(to-60000);
+      throw new ProviderHttpError("api.exchange.coinbase.com",429,"600");
+    }
+    return candle(to);
+  });
+  const result=await runIngest(admin,now,"spot");
+  expect(result.health.recentRecheck).toEqual({asset:"BTC",rows:0});
+  expect(result.health.healthy).toBe(false);
+  expect(coinbaseRange).toHaveBeenCalledTimes(6);
+  expect(scan).not.toHaveBeenCalled();
+  expect(logChecks).toHaveBeenCalledWith(admin,[expect.objectContaining({fingerprint:HISTORY_COOLDOWN_KEY,ok:false})],expect.any(AbortSignal));
 });
