@@ -186,3 +186,23 @@ it("preserves metadata after an empty rate-limited response without restoring ol
   expect(screen.getByRole("region",{name:"Current contract prices"})).not.toHaveTextContent("$0.3800");
   expect(screen.queryByText("YES 31.0%")).not.toBeInTheDocument();
 });
+
+it("places explicit freshness beside every live price and target, and hides old asks and odds in WAIT",()=>{
+  const {container,rerender}=render(<CurrentDecision {...props}/>);
+  const field=(name:string)=>container.querySelector(`[data-price-field="${name}"]`)!;
+  for (const [name,value] of [["target","$100.00"],["odds","YES 31.0%"],["up","$0.3800"],["down","$0.6800"]] as const) {
+    expect(field(name)).toHaveTextContent(value!);
+    expect(field(name).querySelector("[data-price-freshness]")).toHaveTextContent("Quote fresh");
+  }
+  for (const status of ["Stale","Cooling down"] as const) {
+    rerender(<CurrentDecision {...props} quoteStatus={status} live={false}/>);
+    expect(screen.getByText("WAIT · No paper entry")).toBeVisible();
+    expect(field("target")).toHaveTextContent("$100.00");
+    expect(field("target").querySelector("[data-price-freshness]")).toHaveTextContent(`Quote ${status.toLowerCase()}`);
+    expect(field("odds")).toHaveTextContent("Estimate unavailable");
+    expect(field("unavailable").querySelector("[data-price-freshness]")).toHaveTextContent(`Quote ${status.toLowerCase()}`);
+    expect(field("up")).toBeNull();
+    expect(field("down")).toBeNull();
+    expect(screen.queryByText("YES 31.0%")).not.toBeInTheDocument();
+  }
+});
