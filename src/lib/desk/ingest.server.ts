@@ -70,6 +70,7 @@ export async function runIngest(admin: Admin, now: number, scope: "full" | "spot
   }
   let optionalHistoryDeferred: {asset:string;until:string}|undefined;
   let candlesPersisted = 0;
+  let krakenAlreadyStored = 0;
   const newestPersistedCoinbase = new Map<string, number>();
   let throttled = false;
   let cooldownWriteFailed = false;
@@ -78,14 +79,32 @@ export async function runIngest(admin: Admin, now: number, scope: "full" | "spot
   const orderedJobs = jobs;
   const execute = async (j: (typeof jobs)[number]) => {
     if (j.kind === "kr") {
-      const { bars } = await krakenBars(j.asset, now);
-      const rows = bars.filter(c => c.t >= Math.max(oldest, end - 720 * MINUTE_MS) && c.t + MINUTE_MS <= end).map(c => ({ asset: j.asset.id, source: "kraken", t: new Date(c.t).toISOString(), o: c.o, h: c.h, l: c.l, c: c.c, v: c.v }));
+      const from = Math.max(oldest, end - 720 * MINUTE_MS);
+      // The provider returns its entire 720-minute window each time. An exact,
+      // bounded DB timestamp read lets us submit only genuinely absent rows.
+      // On any read failure or suspicious response, retain the original safe
+      // insert-ignore path (including all historical gaps).
+      const existingRead = (async () => {
+        try {
+          const result = await admin.from("candles").select("t").eq("asset", j.asset.id).eq("source", "kraken")
+            .gte("t", new Date(from).toISOString()).lt("t", new Date(end).toISOString())
+            .order("t", { ascending: true }).limit(721).abortSignal(AbortSignal.timeout(1500));
+          if (result.error || !result.data || result.data.length > 720) return null;
+          const stamps = result.data.map(row => Date.parse(row.t));
+          if (stamps.some((t, i) => !Number.isSafeInteger(t) || t % MINUTE_MS !== 0 || t < from || t >= end || (i > 0 && t <= stamps[i-1]!))) return null;
+          return new Set(stamps);
+        } catch { return null; }
+      })();
+      const [{ bars }, existing] = await Promise.all([krakenBars(j.asset, now), existingRead]);
+      const eligible = bars.filter(c => c.t >= from && c.t + MINUTE_MS <= end);
+      const rows = eligible.filter(c => !existing?.has(c.t)).map(c => ({ asset: j.asset.id, source: "kraken", t: new Date(c.t).toISOString(), o: c.o, h: c.h, l: c.l, c: c.c, v: c.v }));
       if (rows.length) {
         const { error } = await admin.from("candles").upsert(rows as never, { onConflict: "asset,source,t", ignoreDuplicates: true }).abortSignal(AbortSignal.timeout(8000));
         if (error) throw new Error("Kraken candle persistence unavailable");
         candlesPersisted += rows.length;
       }
-      return rows.length;
+      krakenAlreadyStored += eligible.length - rows.length;
+      return eligible.length;
     }
     if (j.kind === "cb") {
       let cs: Candle[];
@@ -126,10 +145,29 @@ export async function runIngest(admin: Admin, now: number, scope: "full" | "spot
     return r.body.markets.length;
   };
   const results = await runIngestionJobs(orderedJobs, execute, deferCoinbase);
-  // Optional historical repair must not delay recent writes. Keep the old
-  // one-asset range bound, and defer it on a failed/slow recent round.
-  if (selected && !deferCoinbase && !throttled && Date.now() - now < 30_000 &&
-      results.every((r, i) => orderedJobs[i]!.kind !== "cb" || r.status === "fulfilled")) {
+  // The first Coinbase read in a minute can arrive before that exchange has
+  // published the newest closed candle. If one is genuinely missing, use the
+  // existing one-request optional budget for a late, exact one-minute recheck
+  // instead of historical repair; no extra request after any failure/cooldown.
+  const recentOk = results.every((r, i) => orderedJobs[i]!.kind !== "cb" || r.status === "fulfilled");
+  const missingRecent = recentOrder.find(a => {
+    const before = Date.parse(boundsFor(a.id)?.max ?? "");
+    const newest = Math.max(Number.isFinite(before) ? before : -Infinity, newestPersistedCoinbase.get(a.id) ?? -Infinity);
+    return newest < end - MINUTE_MS;
+  });
+  let recentRecheck: {asset:string;rows:number}|undefined;
+  if (missingRecent && !deferCoinbase && !throttled && recentOk && Date.now() - now < 23_000) {
+    const job = { kind: "cb" as const, asset: missingRecent, start: end - MINUTE_MS, end };
+    orderedJobs.push(job);
+    const [result] = await runIngestionJobs([job], execute);
+    if (result) {
+      results.push(result);
+      recentRecheck = {asset:missingRecent.id, rows: result.status === "fulfilled" ? result.value : 0};
+    }
+  }
+  // Optional historical repair must not delay recent writes. Only one
+  // additional Coinbase request is allowed, shared with the recent recheck.
+  if (!recentRecheck && selected && !deferCoinbase && !throttled && Date.now() - now < 30_000 && recentOk) {
     // The pre-ingestion bounds are commonly two minutes old on the next
     // cron tick. Freshness for the *optional history selection* must account
     // for successful recent writes; the final health gate still re-reads DB.
@@ -195,6 +233,6 @@ export async function runIngest(admin: Admin, now: number, scope: "full" | "spot
   if (!throttled && !deferCoinbase && !persisted.error && stored && successfulCandleJob?.status === "fulfilled") {
     await logChecks(admin, [{ fingerprint: HISTORY_COOLDOWN_KEY, ok: true, category: "provider_history_cooldown", severity: "low", message: "Coinbase request returned valid candles and persistence completed", evidence: { at: now, rows: successfulCandleJob.value } }], AbortSignal.timeout(8000));
   }
-  const health={...ingestionHealth(CRYPTO.map(a=>a.id),outcomes,stored,Date.now()),...(optionalHistoryDeferred ? {optionalHistoryDeferred} : {})};
+  const health={...ingestionHealth(CRYPTO.map(a=>a.id),outcomes,stored,Date.now()),krakenAlreadyStored,...(recentRecheck ? {recentRecheck} : {}),...(optionalHistoryDeferred ? {optionalHistoryDeferred} : {})};
   return { candles: candlesPersisted, windows: windowRows.length, requests: jobs.length, checks, health };
 }
