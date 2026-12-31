@@ -23,6 +23,28 @@ describe("settlement queue fairness without changing scoring",()=>{
     }
     expect(starts.size).toBe(6);
   });
+  it("revisits the delayed Dec 28 14:00 UTC window during the observed long-backlog schedule",()=>{
+    const oldest=Date.parse("2026-12-21T03:30:00Z");
+    const delayed=Date.parse("2026-12-28T14:00:00Z");
+    const first=Date.parse("2026-12-29T04:00:01Z");
+    const end=Date.parse("2026-12-31T04:00:00Z");
+    const visits:number[]=[];
+    for(let at=first;at<end;at+=STEP){
+      const range=settlementHistoryRange(at,oldest)!;
+      expect(range.start).toBeGreaterThanOrEqual(Math.floor(oldest/HOUR)*HOUR);
+      expect(range.end).toBeLessThanOrEqual(at-HOUR);
+      expect(range.end).toBeGreaterThan(range.start);
+      if(range.start===delayed)visits.push(at);
+    }
+    expect(visits).toHaveLength(2);
+  });
+  it("covers all already eligible long-backlog hours within an otherwise uninterrupted UTC day",()=>{
+    const oldest=Date.parse("2026-12-21T03:30:00Z");
+    const day=Date.parse("2026-12-30T00:00:00Z");
+    const seen=new Set<number>();
+    for(let at=day+1000;at<day+24*HOUR;at+=STEP)seen.add(settlementHistoryRange(at,oldest)!.start);
+    for(let hour=Math.floor(oldest/HOUR)*HOUR;hour<day-HOUR;hour+=HOUR)expect(seen.has(hour)).toBe(true);
+  });
   it("does not request a historical lane for an empty or recent queue",()=>{
     const now=Date.UTC(2026,11,28,14);
     expect(settlementHistoryRange(now,null)).toBeNull();
