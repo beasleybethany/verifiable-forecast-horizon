@@ -5,7 +5,10 @@
 import type { KalshiAuthStatus } from "./desk/auth-status";
 import { canPlaceDemoOrders, canPlaceLiveOrders, demoCollidesWithProduction, resolveProductionCredentials } from "./desk/trading-env";
 
-export const KALSHI_HOST = "https://external-api.kalshi.com";
+// Kalshi requires GET migration to the dedicated read host before Jan 14,
+// 2027. Shared compatibility host remains a transport-only fallback.
+export const KALSHI_HOST = "https://external-api-read.kalshi.com";
+const KALSHI_DEMO_READ_HOST = "https://external-api-read.demo.kalshi.co";
 export const KALSHI_PREFIX = "/trade-api/v2";
 const KALSHI_COMPAT_HOST = "https://api.elections.kalshi.com";
 let preferCompatUntil = 0;
@@ -313,7 +316,7 @@ export async function readDemoBalance(): Promise<
   const path = "/trade-api/v2/portfolio/balance";
   try {
     const auth = await signWithExplicitKey("GET", path, keyId, pem);
-    const response = await fetchWithoutRedirect("https://external-api.demo.kalshi.co" + path, {
+    const response = await fetchWithoutRedirect(KALSHI_DEMO_READ_HOST + path, {
       method: "GET", headers: { Accept: "application/json", ...auth },
       redirect: "manual", cache: "no-store", signal: AbortSignal.timeout(10_000),
     });
@@ -383,7 +386,7 @@ function isUuid(value: string): boolean {
 /** Authenticated market-data read against the same demo/live account as an order. */
 export async function kalshiGetForMode<T>(mode: "demo" | "live", path: string): Promise<{ body: T; url: string; signed: boolean }> {
   const full = KALSHI_PREFIX + path;
-  const url = orderHost(mode) + full;
+  const url = (mode === "demo" ? KALSHI_DEMO_READ_HOST : KALSHI_HOST) + full;
   const credentials = orderCredentials(mode);
   if (!credentials) throw new KalshiError("Trading credentials unavailable", 503);
   let response: Response;
