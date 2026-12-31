@@ -37,7 +37,7 @@ export function FooterPanels({ state, spot, feeds, clockOffset, retry, lastError
       <div className="desk-card text-xs">
         <div className="desk-label mb-1">Backend snapshot</div>
         {diagnosticsUnavailable && <p role="status" className="mt-2 text-xs text-wa">Research diagnostics unavailable.</p>}
-        <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} className="rounded-md border border-border px-2 py-1 text-[11px] hover:bg-secondary">
+        <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} className="min-h-11 min-w-11 rounded-md border border-border px-2 py-1 text-[11px] hover:bg-secondary">
           {open ? "Hide diagnostics" : "Show diagnostics"}
         </button>
         <p className="mt-2 text-[11px] text-muted-foreground">Raw state, feed latencies and incidents. API secrets are never sent to the browser.</p>
