@@ -59,6 +59,7 @@ describe("SOL four-decimal settlement known answers", () => {
     expect(out.posts).toBe(0);
     expect(out.checks).toHaveLength(1);
     expect(out.checks[0]).toMatchObject({category,ok:false,blocks:category==="settlement_mismatch"});
+    if (category === "settlement_mismatch") expect(out.checks[0].message).toContain(" inconsistent with settlement value ");
     expect(rpc).not.toHaveBeenCalled();
     expect(from).toHaveBeenCalledTimes(2);
   });
@@ -135,7 +136,7 @@ describe("exact finalized strike equality", () => {
       const { admin, rpc } = fixture(asset, target);
       const out = await settlePending(admin, now);
       expect(out.settled).toBe(2);
-      expect(out.checks.find(c => c.category === "settlement_mismatch")).toMatchObject({ ok: true });
+      expect(out.checks.find(c => c.category === "settlement_mismatch")).toMatchObject({ ok: true, message: expect.stringContaining(" consistent with settlement value ") });
       expect(out.checks.filter(c => c.category === "settlement_provenance" && c.ok)).toHaveLength(2);
       expect(out.checks.some(c => c.category === "settlement_tie")).toBe(false);
       expect(rpc).toHaveBeenCalledTimes(1);
