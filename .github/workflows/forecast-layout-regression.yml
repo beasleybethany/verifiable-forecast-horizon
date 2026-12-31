@@ -16,6 +16,8 @@ on:
       - ops/smoke/five_route_mobile.mjs
       - src/components/desk/CurrentDecision.tsx
       - src/components/desk/CurrentDecision.test.tsx
+      - src/components/desk/Panels.tsx
+      - src/components/desk/Panels.test.tsx
       - src/components/desk/PracticeTrades.tsx
       - src/components/desk/PracticeTrades.test.tsx
       - src/lib/desk/practice-exit.ts
