@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { projectRecord, projectIncident, projectAudit, auditReceiptDelayMs, type PublicRecord } from "./public-research";
+import { recordedFeedFaultLabel } from "./feed-health";
 
 const row: PublicRecord = {
   id: "test", asset: "BTC", ticker: "TEST", kind: "prediction", minute: 3,
@@ -63,4 +64,23 @@ it("projects only verified finalized market close and never returns raw audit re
     expect(auditReceiptDelayMs(invalid)).toBeNull();
   }
   expect(projectAudit({ ...row, received_at: "2026-12-22T04:10:00Z", response }).close_at).toBeUndefined();
+});
+
+
+it("projects recorded response classifications, numeric HTTP status and latency but strips all raw provider shape",()=>{
+  const projected=projectRecord({...row,gate:"feed",inputs:{pUp:.7,sources:[],responseFailures:{
+    coinbase:{code:"HTTP_ERROR",status:429,latencyMs:114,token:"private"},
+    kraken:{code:"private code",status:503,latencyMs:120},
+    bitstamp:{code:"INVALID_PRICE",status:200,latencyMs:231,payloadShape:{kind:"array",secret:"private"}},
+  }}});
+  expect(projected.feed_faults).toEqual([
+    {venue:"coinbase",required:true,code:"FEED_RESPONSE_UNAVAILABLE",responseFailureCode:"HTTP_ERROR",httpStatus:429,latencyMs:114},
+    {venue:"kraken",required:true,code:"FEED_RESPONSE_UNAVAILABLE"},
+    {venue:"bitstamp",required:false,code:"FEED_RESPONSE_UNAVAILABLE",responseFailureCode:"INVALID_PRICE",httpStatus:200,latencyMs:231},
+  ]);
+  expect(recordedFeedFaultLabel(projected.feed_faults![2]!)).toContain("INVALID_PRICE (HTTP 200); response attempt 231ms");
+  expect(JSON.stringify(projected)).not.toContain("private");
+  expect(JSON.stringify(projected)).not.toContain("payloadShape");
+  const invalidNumbers=projectRecord({...row,gate:"feed",inputs:{sources:[],responseFailures:{bitstamp:{code:"INVALID_PRICE",status:-1,latencyMs:-1}}}});
+  expect(invalidNumbers.feed_faults![2]).toEqual({venue:"bitstamp",required:false,code:"FEED_RESPONSE_UNAVAILABLE",responseFailureCode:"INVALID_PRICE"});
 });

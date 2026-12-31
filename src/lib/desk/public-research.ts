@@ -33,7 +33,7 @@ export function projectRecord(row: Omit<SelectedRecord, "gate"> & { gate?: strin
   const p = row.inputs && typeof row.inputs === "object" && !Array.isArray(row.inputs) ? row.inputs["pUp"] : null;
   const skipReason = paperSkipReason(row.gate ?? null);
   const faults = row.gate === "feed" && !row.missed && row.inputs && typeof row.inputs === "object" && !Array.isArray(row.inputs)
-    ? recordedSpotFaults(row.inputs["sources"], Date.parse(row.captured_at)) : [];
+    ? recordedSpotFaults(row.inputs["sources"], Date.parse(row.captured_at), row.inputs["responseFailures"]) : [];
   return {
     id: row.id,
     ...(skipReason ? { skip_reason: skipReason } : {}),

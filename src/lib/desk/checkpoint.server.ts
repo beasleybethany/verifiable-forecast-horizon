@@ -108,12 +108,12 @@ export async function recordCheckpoints(admin: Admin, views: MarketView[], now: 
         devPct: !unavailable.has(q.source) && e.live.median ? ((q.price - e.live.median) / e.live.median) * 100 : null,
       }));
       for (const source of unavailable) if (!received.has(source)) providers.push({
-        source, price: null, latencyMs: null, devPct: null, usable: false,
+        source, price: null, latencyMs: e.responseFailures?.[source]?.latencyMs ?? null, devPct: null, usable: false,
         ...(e.responseFailures?.[source] ? {responseFailure: e.responseFailures[source]} : {}),
       });
       if (e.barError) providers.push({ source: "kraken_ohlc", price: null, latencyMs: null, devPct: null, usable: false, error: e.barError });
       dq.push({ asset: v.asset, at: iso(e.observedAt), providers, disagreement_pct: e.disagreementPct, missing_candles_60: e.filled, score: e.score });
-      const faults = recordedSpotFaults(e.quotes, e.observedAt);
+      const faults = recordedSpotFaults(e.quotes, e.observedAt, e.responseFailures);
       for (const s of ["coinbase", "kraken", "bitstamp"]) {
         const ok = !unavailable.has(s) && received.has(s);
         const details = faults.filter(fault => fault.venue === s);
@@ -135,7 +135,7 @@ export async function recordCheckpoints(admin: Admin, views: MarketView[], now: 
           evidence: {
             at: iso(e.observedAt), quotes: e.quotes.length,
             event_at_ms: quote?.eventAt ?? null, received_at_ms: quote?.receivedAt ?? null,
-            latency_ms: quote?.latencyMs ?? null, faults: details, response_failure: failure ?? null,
+            latency_ms: quote?.latencyMs ?? failure?.latencyMs ?? null, faults: details, response_failure: failure ?? null,
           },
         });
       }
@@ -184,7 +184,7 @@ export async function recordCheckpoints(admin: Admin, views: MarketView[], now: 
         model_id: f.modelId, model_version: f.modelVersion, model_validated: f.modelValidated === true,
         features: f.features ? { ...f.features, contrib: f.contrib } : null,
         regime_vol: f.regimeVol, regime_liq: f.regimeLiq, would_side: f.side, would_edge: f.netEdge,
-        inputs: { sources: e.quotes, feedFaults: recordedSpotFaults(e.quotes, capturedAt), secondsLeft: f.secondsLeft, pUp: f.pUp, bars: e.live.bars.length, lastBarT: e.live.bars.at(-1)?.t ?? null, feeSource: f.feeSource, slippageAllowance: f.extraCost },
+        inputs: { sources: e.quotes, ...(e.responseFailures && Object.keys(e.responseFailures).length ? { responseFailures: e.responseFailures } : {}), feedFaults: recordedSpotFaults(e.quotes, capturedAt, e.responseFailures), secondsLeft: f.secondsLeft, pUp: f.pUp, bars: e.live.bars.length, lastBarT: e.live.bars.at(-1)?.t ?? null, feeSource: f.feeSource, slippageAllowance: f.extraCost },
       });
     }
   }
