@@ -3,6 +3,8 @@ on:
   pull_request:
     branches: [main]
     paths:
+      - src/server.ts
+      - src/test/server-security.test.ts
       - src/components/desk/ContractsTable.tsx
       - src/styles.css
       - src/components/desk/FooterPanels.tsx
