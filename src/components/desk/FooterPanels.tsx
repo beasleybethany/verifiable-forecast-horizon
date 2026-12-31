@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { DEFAULT_CONFIG } from "@/lib/desk/forecast";
 import { researchRulesLabel } from "@/lib/desk/research-rules-label";
 import type { DeskState } from "@/lib/desk/types";
@@ -17,6 +17,10 @@ export function FooterPanels({ state, spot, feeds, clockOffset, retry, lastError
   audits: Pick<Tables<"oracle_audit">, "id" | "ticker" | "received_at" | "result" | "rules_sha256" | "source_url">[];
 }) {
   const [open, setOpen] = useState(false);
+  // SSR can paint an actionable-looking button before React has attached events.
+  // Keep it disabled until hydration, rather than silently dropping the first tap.
+  const [interactive, setInteractive] = useState(false);
+  useEffect(() => { setInteractive(true); }, []);
   const diag = {
     backend: state && { kalshiAuth: state.kalshiAuth, signedRequests: state.signedRequests, serverLatencyMs: state.latencyMs, clockOffsetMs: Math.round(clockOffset), retry, lastError, checkpointsWritten: state.checkpointsWritten, settlementsWritten: state.settlementsWritten, errors: state.errors },
     feeds: feeds.map((f) => ({ ...f, ...(spot?.sources.find((s) => s.source === f.source) ?? {}) })),
@@ -37,7 +41,7 @@ export function FooterPanels({ state, spot, feeds, clockOffset, retry, lastError
       <div className="desk-card text-xs">
         <div className="desk-label mb-1">Backend snapshot</div>
         {diagnosticsUnavailable && <p role="status" className="mt-2 text-xs text-wa">Research diagnostics unavailable.</p>}
-        <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} className="min-h-11 min-w-11 rounded-md border border-border px-2 py-1 text-[11px] hover:bg-secondary">
+        <button type="button" disabled={!interactive} onClick={() => setOpen((v) => !v)} aria-expanded={open} className="min-h-11 min-w-11 rounded-md border border-border px-2 py-1 text-[11px] hover:bg-secondary">
           {open ? "Hide diagnostics" : "Show diagnostics"}
         </button>
         <p className="mt-2 text-[11px] text-muted-foreground">Raw state, feed latencies and incidents. API secrets are never sent to the browser.</p>
