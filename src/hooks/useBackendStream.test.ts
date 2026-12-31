@@ -120,3 +120,19 @@ it("requests only the chosen asset and does not bypass known cooldown on switchi
   await act(async()=>{await vi.advanceTimersByTimeAsync(1500);});
   expect(getSelectedDeskState).toHaveBeenLastCalledWith({data:{asset:"ETH"}});
 });
+
+it("retains previous round metadata outside the live snapshot when a cooldown returns no markets",async()=>{
+  vi.useFakeTimers();
+  const now=Date.now();
+  const market={asset:"BTC",ticker:"EXAMPLE",windowStart:now-1000,fetchedAt:now};
+  vi.mocked(getDeskState).mockResolvedValueOnce({serverNow:now,markets:[market]} as DeskState)
+    .mockResolvedValueOnce({serverNow:now+2000,markets:[],marketCooldownMs:12000} as unknown as DeskState);
+  const {result,rerender}=renderHook(({enabled})=>useBackendStream(enabled),{initialProps:{enabled:true}});
+  await act(async()=>{await Promise.resolve();});
+  expect(result.current.lastObservedMarkets.BTC).toEqual(market);
+  await act(async()=>{await vi.advanceTimersByTimeAsync(2000);});
+  expect(result.current.state?.markets).toEqual([]);
+  expect(result.current.lastObservedMarkets.BTC).toEqual(market);
+  rerender({enabled:false});
+  expect(result.current.lastObservedMarkets).toEqual({});
+});
