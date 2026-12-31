@@ -1,3 +1,4 @@
+import { RecordGapCoverage } from "@/components/desk/RecordGapCoverage";
 import { KalshiMarketReview } from "./KalshiMarketReview";
 import { EXPANDED_SERIES } from "@/lib/desk/expanded-coverage";
 import { CurrentDecision, currentContract } from "@/components/desk/CurrentDecision";
@@ -400,6 +401,13 @@ export function ResearchDesk({ section, resultAsset = null, onResultAsset, evide
         {section === "evidence-archive" && <SettlementEvidence tickerFilter={evidenceTicker} onTickerFilter={ticker=>onEvidenceTicker?.(ticker.trim())} rows={evidence.data ?? []} status={evidence.status} retrying={evidence.isFetching} onRetry={()=>void evidence.refetch()}/>}
         {section === "system-health" && <>
           <PaperHealth />
+          {records.isSuccess && !records.isError ? <RecordGapCoverage rows={records.data ?? []} asOf={now} /> :
+            <section className="desk-card space-y-2 text-sm" aria-label="Saved prediction window gaps">
+              <h3 className="desk-label">Saved prediction window gaps</h3>
+              <p>{records.isFetching ? "Checking saved history…" : "Coverage not checked in this session or unavailable."}</p>
+              <button type="button" className="min-h-11 underline" disabled={records.isFetching} onClick={()=>void records.refetch()}>Check saved window gaps</button>
+            </section>}
+          {records.isSuccess && <button type="button" className="min-h-11 underline" disabled={records.isFetching} onClick={()=>void records.refetch()}>Refresh saved window gaps</button>}
           <section className="desk-card space-y-2 text-sm" aria-label="Pipeline health">
             <h3 className="desk-label">Dashboard connection</h3>
             <p role="status" className="font-medium">{backendSnapshotLabel(stream.status,stream.state!=null,stream.state?.errors.length??0)}</p>
