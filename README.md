@@ -1,34 +1,41 @@
-# Verifiable Forecast Horizon
+# Horizon Observatory
 
-Add kalshi api key for live and verifiable data for intelligent prediction signal forecasts
+Research-only Kalshi 15-minute market observatory for cryptocurrency and commodity contracts.
 
-This project was built with [Lovable](https://lovable.dev).
+**Canonical production:** [Horizon Observatory on Render](https://horizon-observatory.onrender.com/)
 
-**Live app**: https://verifiable-forecast-horizon.lovable.app
+## Research boundaries
 
-## Build with Lovable
+Horizon records market evidence, indicative settlement probabilities and simulated paper results. It does not submit, edit or cancel live or demo exchange orders. Paper entries are simulations, not executed trades. Unvalidated models and experimental top-of-book research remain isolated.
 
-Continue developing this project in the [Lovable editor](https://lovable.dev/projects/1cb7e613-1ddc-4592-a1fd-e0751dc6d3f8).
+Official results are reconciled from finalized Kalshi market records. Exchange spot prices are proxies, not official settlement indices. The four-second freshness gate is fail-closed: stale, missing or invalid required data produces WAIT / NO SIGNAL. Missed forecast checkpoints are never reconstructed.
 
-- **Ship faster**: describe what you want to build and Lovable handles the code.
-- **Stay in sync**: every change made in Lovable is committed straight to this repository.
-- **Full ownership**: this code is yours. Push to `main` on GitHub and your changes sync back into Lovable, ready for your next prompt.
+## Local development
 
-## Development
-
-Prefer working locally? You need Node.js and npm — [install with nvm](https://github.com/nvm-sh/nvm#installing-and-updating).
+Use the repository's locked Bun dependencies and existing Node toolchain.
 
 ```sh
-git clone <this-repository-url>
-cd <repository-name>
-npm i
-npm run dev
+git clone https://github.com/beasleybethany/verifiable-forecast-horizon.git
+cd verifiable-forecast-horizon
+bun install --frozen-lockfile
+bun run dev
 ```
 
-## Trading setup
+```sh
+bun run test
+bunx tsc --noEmit
+bun run lint
+bun run build
+```
 
-The public desk remains read-only; only the owner console can submit explicitly reviewed demo entries. Live order submission is hard-disabled by the research-only build, regardless of cloud secrets or `LIVE_TRADING_ARMED`. See [`docs/trading-setup.md`](docs/trading-setup.md) for the required secret names and safety rules.
+Use existing integration, focused regression and mobile workflows as well. Software tests do not establish forecast accuracy or profitability.
 
-## Independent research worker
+## Production and research worker
 
-The authenticated worker endpoint is documented in [`docs/independent-worker.md`](docs/independent-worker.md). It requires an independent one-minute scheduler and the server-side `LOVABLE_CRON_SECRET`. The endpoint does not initiate entries. It may submit reducing-only exits for filled positions that have an armed protection plan.
+Render is the canonical production host. Reuse its existing free infrastructure and authenticated research scheduler. Do not add duplicate schedules, expose credentials or use older hosting/execution descriptions as authorization to operate trading features. See [independent research worker](docs/independent-worker.md) for context.
+
+Never commit API keys, passwords, private keys, bearer tokens or full secret environment files. Changes to credentials, permissions, billing, risk or fee policy, destructive migrations or promotion of research models require separate approval.
+
+## Releases
+
+Use scoped pull requests and exact-head CI/Verify, including integration, mobile accessibility and focused regression checks. Confirm the deployed commit and post-release evidence before declaring a release successful.
