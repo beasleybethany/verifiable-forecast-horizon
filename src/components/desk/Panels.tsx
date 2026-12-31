@@ -70,7 +70,7 @@ export function DecisionBanner({ f, market, preview, onPreview, sharedReason }: 
     >
       <div className="flex items-start justify-between gap-3">
         <div className="desk-label">Decision</div>
-        <label className="flex cursor-pointer items-center gap-2 text-xs text-muted-foreground">
+        <label className="flex min-h-11 min-w-11 cursor-pointer items-center gap-2 text-xs text-muted-foreground">
           <input type="checkbox" className="accent-wa" checked={preview} onChange={(e) => onPreview(e.target.checked)} />
           Research Preview Mode
         </label>
@@ -139,7 +139,7 @@ export function MarketSizingCard(props: {
         <input
           type="number" min={1} max={99} inputMode="numeric" placeholder="auto" value={manual}
           onChange={(e) => onManual(e.target.value)}
-          className="desk-num mt-1 w-full rounded-md border border-input bg-background px-2 py-1.5 text-sm text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+          className="desk-num mt-1 min-h-11 w-full rounded-md border border-input bg-background px-2 py-1.5 text-sm text-foreground focus-visible:outline-2 focus-visible:outline-ring"
         />
       </label>
       <label className="mt-2 block text-[11px] text-muted-foreground">
@@ -147,7 +147,7 @@ export function MarketSizingCard(props: {
         <input
           type="number" min={1} inputMode="decimal" value={bankroll}
           onChange={(e) => onBankroll(e.target.value)}
-          className="desk-num mt-1 w-full rounded-md border border-input bg-background px-2 py-1.5 text-sm text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+          className="desk-num mt-1 min-h-11 w-full rounded-md border border-input bg-background px-2 py-1.5 text-sm text-foreground focus-visible:outline-2 focus-visible:outline-ring"
         />
       </label>
       {isManual ? <div className="mt-3 border-t border-border pt-2">
