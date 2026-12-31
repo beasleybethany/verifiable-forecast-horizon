@@ -58,8 +58,8 @@ export function CurrentDecision({ asset, decimals, market, lastObservedMarket, n
   const earlySide = earlyDirection && contract ? (earlyDirection === contract.yesDirection ? "YES" : "NO") : null;
   const remaining = contract ? (contract.windowEnd - now) / 1000 : null;
   const entryOpensAt = contract ? contract.windowEnd - DEFAULT_CONFIG.targetMaxSec * 1000 : null;
-  const reason = sharedReason ?? (marketOnly ? "Horizon doesn’t forecast this asset. It may appear in the separate market-favorite results."
-    : quoteStatus === "Contract closed" && !preview ? "This contract has closed. Waiting for the next verified window."
+  const reason = marketOnly ? "Horizon doesn’t forecast this asset. It may appear in the separate market-favorite results."
+    : sharedReason ?? (quoteStatus === "Contract closed" && !preview ? "This contract has closed. Waiting for the next verified window."
     : !live || !contract || preview ? blocker
     : forecast.gate ? clearReason[forecast.gate] ?? d.why
     : p === null || !hasQuote ? "There isn’t enough verified data for a paper signal." : d.why);

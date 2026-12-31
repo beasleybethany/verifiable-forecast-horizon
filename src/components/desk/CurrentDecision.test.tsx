@@ -206,3 +206,14 @@ it("places explicit freshness beside every live price and target, and hides old 
     expect(screen.queryByText("YES 31.0%")).not.toBeInTheDocument();
   }
 });
+
+it("explains the WTI market-only state once even when the shared summary repeats its heading",()=>{
+  render(<CurrentDecision {...props} asset="OIL" marketOnly sharedReason="Market data only"
+    market={{...market,asset:"OIL",ticker:"KXWTI15M-26DEC310230-30"}}/>);
+  expect(screen.getAllByText("Market data only")).toHaveLength(1);
+  expect(screen.getByText("Horizon doesn’t forecast this asset. It may appear in the separate market-favorite results.")).toBeVisible();
+  expect(screen.getByText("KXWTI15M-26DEC310230-30")).toHaveClass("break-all");
+  expect(screen.queryByText("YES 31.0%")).not.toBeInTheDocument();
+  expect(screen.queryByRole("region",{name:"Current contract prices"})).not.toBeInTheDocument();
+  expect(screen.queryByText(/simulate NO/)).not.toBeInTheDocument();
+});

@@ -60,3 +60,20 @@ it("shows only a fresh valid two-sided market opinion, never as an independent p
   expect(marketImpliedLean(.72,.32,null,now,now)).toBeNull();
   expect(marketImpliedLean(.72,.32,"UP",now+1,now)).toBeNull();
 });
+
+it("shows the full WTI ticker and separately labeled market-implied odds only when the quote is fresh",()=>{
+  const oil={...market,asset:"OIL",ticker:"KXWTI15M-26DEC310230-30",reference:80,yesAsk:.72,noAsk:.32} as MarketView;
+  const props={markets:[oil],forecasts:{OIL:f},quotesUsable:true,now,onSelect:vi.fn()};
+  const {rerender}=render(<CoreAssetForecasts {...props}/>);
+  const card=within(screen.getByRole("article",{name:"OIL"}));
+  expect(card.getByRole("button",{name:"WTI OIL"})).toBeVisible();
+  expect(card.getByText("KXWTI15M-26DEC310230-30")).toHaveClass("break-all");
+  expect(card.getAllByText(/Market data only/)).toHaveLength(1);
+  expect(card.getByText("WAIT · No estimate")).toBeVisible();
+  expect(card.getByText("Kalshi-implied (not a model): UP · 70.0%")).toBeVisible();
+  expect(card.queryByText("UP · 76.0%")).not.toBeInTheDocument();
+  rerender(<CoreAssetForecasts {...props} now={now+3001}/>);
+  expect(card.getByText("WAIT · No estimate")).toBeVisible();
+  expect(card.queryByText(/Kalshi-implied/)).not.toBeInTheDocument();
+  expect(card.queryByText("KXWTI15M-26DEC310230-30")).not.toBeInTheDocument();
+});
