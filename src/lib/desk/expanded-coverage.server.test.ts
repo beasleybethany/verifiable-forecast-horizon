@@ -82,7 +82,7 @@ describe("optional read timing isolation",()=>{
   it("sheds requests at worker boundaries and throughout checkpoint protection",async()=>{
     vi.resetModules(); vi.useFakeTimers();
     const {loadExpandedMarkets}=await import("./expanded-coverage.server");
-    for (const offset of [0,9_999,60_000,2*60_000+59_999,3*60_000,10*60_000,14*60_000+40_000,15*60_000]) {
+    for (const offset of [0,9_999,60_000,2*60_000+59_999,3*60_000,10*60_000,10*60_000+59_999,14*60_000+40_000,15*60_000]) {
       vi.setSystemTime(start+offset);
       const rows=await loadExpandedMarkets("crypto");
       expect(rows.every(r=>r.status==="paused"&&r.yesAsk===null&&r.noAsk===null)).toBe(true);

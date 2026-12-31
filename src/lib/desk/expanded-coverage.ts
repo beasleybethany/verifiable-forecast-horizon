@@ -37,9 +37,10 @@ export type ExpandedMarket = {
   observedAt: number; status: "observed" | "unverified" | "unavailable" | "paused" | "no-current";
 };
 
-/** Shed this optional work before and during core forecast/paper checkpoint minutes.
+/** Shed this optional work before and during core forecast/paper checkpoint minutes
+ * (including minute 10 before the separate minute-11 paper capture).
  * Not proof of account-wide quota isolation across separate runtimes. */
 export function expandedReadsPaused(now: number): boolean {
   if (!Number.isFinite(now) || now<=0) return true;
-  return [2,3,5,6,8,9,11,12].includes(Math.floor(now/60_000)%15);
+  return [2,3,5,6,8,9,10,11,12].includes(Math.floor(now/60_000)%15);
 }
