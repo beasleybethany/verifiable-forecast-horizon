@@ -177,3 +177,12 @@ it("shows verified market asking prices even when unrelated spot or model inputs
   expect(screen.queryByText("YES 31.0%")).not.toBeInTheDocument();
   expect(screen.queryByText(/estimated total/)).not.toBeInTheDocument();
 });
+
+it("preserves metadata after an empty rate-limited response without restoring old asks or estimates",()=>{
+  render(<CurrentDecision {...props} market={undefined} lastObservedMarket={market} quoteStatus="Cooling down" live={false}/>);
+  expect(screen.getByText("Last verified target")).toBeVisible();
+  expect(screen.getByText("$100.00")).toBeVisible();
+  expect(screen.getByLabelText("Time until scheduled close")).toBeVisible();
+  expect(screen.getByRole("region",{name:"Current contract prices"})).not.toHaveTextContent("$0.3800");
+  expect(screen.queryByText("YES 31.0%")).not.toBeInTheDocument();
+});
