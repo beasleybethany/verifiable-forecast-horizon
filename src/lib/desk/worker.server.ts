@@ -70,8 +70,8 @@ async function confirmedCaptureCount(admin: Admin, startedAt: number): Promise<n
   }
 }
 
-/** Called only by the authenticated cron route; it may submit reducing-only exits for armed protection plans. */
-export async function runDeskWorker(trigger = "cron", scope: "full" | "spot" | "paper" | "precise" = "full", targetAt?: number) {
+/** Scheduled research defaults to paper scope. Legacy full scope is not exposed by HTTP routes. */
+export async function runDeskWorker(trigger = "cron", scope: "full" | "spot" | "paper" | "precise" = "paper", targetAt?: number) {
   const startedAt = Date.now();
   const precise = scope === "precise";
   if (precise && !isPreciseCheckpointRequest(targetAt ?? NaN, startedAt)) {

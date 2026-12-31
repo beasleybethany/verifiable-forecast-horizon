@@ -24,6 +24,9 @@ on:
       - src/lib/desk/settle.server.ts
       - src/lib/desk/ingest.server.ts
       - src/lib/desk/worker.server.ts
+      - src/routes/api.worker.ts
+      - src/routes/api.public.worker.ts
+      - src/lib/desk/paper-worker.server.test.ts
       - src/lib/desk/ingest-timing.ts
       - src/lib/desk/expanded-coverage.ts
       - src/lib/desk/expanded-coverage.server.ts
