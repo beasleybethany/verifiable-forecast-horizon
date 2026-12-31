@@ -1,6 +1,6 @@
 // Records checkpoint predictions server-side at the documented 3, 6, 9 and 12 minute marks with full evidence.
 import { getAsset } from "./assets";
-import { recordedSpotFaults } from "./feed-health";
+import { recordedSpotFaults, recordedFeedFaultLabel } from "./feed-health";
 import { classifyCheckpointCapture } from "./checkpoint-status";
 import { DEFAULT_CONFIG, MARKS, dueMark, dueMarksForCapture, forecast, hasFreshMarketQuote, type Guards } from "./forecast";
 import type { MarketView } from "./types";
@@ -107,11 +107,37 @@ export async function recordCheckpoints(admin: Admin, views: MarketView[], now: 
         ...q, usable: !unavailable.has(q.source),
         devPct: !unavailable.has(q.source) && e.live.median ? ((q.price - e.live.median) / e.live.median) * 100 : null,
       }));
-      for (const source of unavailable) if (!received.has(source)) providers.push({ source, price: null, latencyMs: null, devPct: null, usable: false });
+      for (const source of unavailable) if (!received.has(source)) providers.push({
+        source, price: null, latencyMs: null, devPct: null, usable: false,
+        ...(e.responseFailures?.[source] ? {responseFailure: e.responseFailures[source]} : {}),
+      });
       if (e.barError) providers.push({ source: "kraken_ohlc", price: null, latencyMs: null, devPct: null, usable: false, error: e.barError });
       dq.push({ asset: v.asset, at: iso(e.observedAt), providers, disagreement_pct: e.disagreementPct, missing_candles_60: e.filled, score: e.score });
+      const faults = recordedSpotFaults(e.quotes, e.observedAt);
       for (const s of ["coinbase", "kraken", "bitstamp"]) {
-        checks.push({ fingerprint: `provider:${s}:${v.asset}`, ok: !e.failed.includes(s), category: "provider_drop", severity: "low", asset: v.asset, message: `${s} REST quote failed for ${v.asset}`, repair: "Retried automatically at the next checkpoint", evidence: { at: iso(e.observedAt), quotes: e.quotes.length } });
+        const ok = !unavailable.has(s) && received.has(s);
+        const details = faults.filter(fault => fault.venue === s);
+        const quote = e.quotes.find(q => q.source === s);
+        const failure = e.responseFailures?.[s];
+        const responseLabel = failure?.code === "HTTP_ERROR" ? `HTTP ${failure.status}`
+          : failure?.code === "TIMEOUT" ? "request timed out"
+          : failure?.code === "ABORTED" ? "request aborted"
+          : failure?.code === "INVALID_PRICE" ? "response had no valid trade price"
+          : null;
+        checks.push({
+          fingerprint: `provider:${s}:${v.asset}`, ok,
+          category: "provider_drop", severity: "low", asset: v.asset,
+          message: ok ? `${s}: fresh exchange trade for ${v.asset}`
+            : responseLabel ? `${s}: ${responseLabel} for ${v.asset}`
+            : details.length ? `${v.asset}: ${details.map(recordedFeedFaultLabel).join("; ")}`
+            : `${s}: no usable exchange trade for ${v.asset}; cause unknown`,
+          ...(ok ? {} : { repair: "Retried automatically at the next checkpoint" }),
+          evidence: {
+            at: iso(e.observedAt), quotes: e.quotes.length,
+            event_at_ms: quote?.eventAt ?? null, received_at_ms: quote?.receivedAt ?? null,
+            latency_ms: quote?.latencyMs ?? null, faults: details, response_failure: failure ?? null,
+          },
+        });
       }
       if (e.barError) {
         checks.push({ fingerprint: `provider:kraken_ohlc:${v.asset}`, ok: false, category: "provider_drop", severity: "low", asset: v.asset,

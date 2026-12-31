@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { getAsset } from "./desk/assets";
-import { krakenBarsResult, spotFeedList, latestKrakenTrade, serverEvidence } from "./spot.server";
+import { krakenBarsResult, spotFeedList, latestKrakenTrade, serverEvidence, restSpot } from "./spot.server";
 
 describe("server spot-feed freshness", () => {
   const asset = { coinbase: "BTC-USD", krakenRest: "XBTUSD", bitstamp: "btcusd" };
@@ -103,4 +103,20 @@ describe("quality score uses actual usable observations", () => {
     expect(e.live.bars).toEqual([]);
     expect(e.live.healthy).toBe(false);
   });
+});
+
+it("retains safe, distinct response failure reasons without raw error text", async () => {
+  vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+    if (url.includes("coinbase")) throw new DOMException("private detail", "TimeoutError");
+    if (url.includes("kraken")) return {ok:false,status:503,headers:new Headers()};
+    return {ok:true,json:async()=>[{price:"invalid",date:"1"}]};
+  }));
+  try {
+    const result = await restSpot(getAsset("BTC"));
+    expect(result).toEqual({quotes:[],failed:["coinbase","kraken","bitstamp"],responseFailures:{
+      coinbase:{code:"TIMEOUT"},kraken:{code:"HTTP_ERROR",status:503},bitstamp:{code:"INVALID_PRICE"},
+    }});
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });
