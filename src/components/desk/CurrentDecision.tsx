@@ -17,6 +17,18 @@ export function currentContract(market: MarketView | undefined, now: number, sta
     market.windowEnd - market.windowStart === 900_000 && market.windowStart <= now && now < market.windowEnd;
 }
 
+/** Round identity/target are retained as last-observed metadata, never as
+ * a substitute for a current market quote or proof the market is still open. */
+export function lastVerifiedRound(market: MarketView | undefined, now: number, status: QuoteStatus): market is MarketView {
+  return (status === "Stale" || status === "Cooling down") && market?.mappingVerified === true &&
+    /^[a-f0-9]{64}$/i.test(market.rulesSha256 ?? "") &&
+    (market.yesDirection === "UP" || market.yesDirection === "DOWN") &&
+    (market.status === "open" || market.status === "active") &&
+    [now,market.windowStart,market.windowEnd,market.fetchedAt,market.reference].every(Number.isFinite) &&
+    market.reference! > 0 && market.windowEnd - market.windowStart === 900_000 &&
+    market.windowStart <= market.fetchedAt && market.fetchedAt <= now && now < market.windowEnd;
+}
+
 const clearReason: Partial<Record<NonNullable<ForecastResult["gate"]>, string>> = {
   validation: "Horizon’s model hasn’t passed the required accuracy checks.",
   window: "It’s outside the paper-entry window.",
@@ -27,12 +39,15 @@ const clearReason: Partial<Record<NonNullable<ForecastResult["gate"]>, string>> 
   quotes: "A usable quote or verified fee is missing.",
 };
 
-export function CurrentDecision({ asset, decimals, market, now, quoteStatus, cooldownNote, hasQuote, forecast, live, preview, blocker, marketOnly, evidence, sharedReason, onReturnLive, showReview = true }: {
-  asset: string; decimals: number; market: MarketView | undefined; now: number;
+export function CurrentDecision({ asset, decimals, market, lastObservedMarket, now, quoteStatus, cooldownNote, hasQuote, forecast, live, preview, blocker, marketOnly, evidence, sharedReason, onReturnLive, showReview = true }: {
+  asset: string; decimals: number; market: MarketView | undefined; lastObservedMarket?: MarketView | undefined; now: number;
   quoteStatus: QuoteStatus; cooldownNote?: string; hasQuote: boolean; forecast: ForecastResult; live: boolean; preview: boolean;
   blocker: string; marketOnly: boolean; evidence: ReactNode; sharedReason?: string; onReturnLive?: () => void; showReview?: boolean;
 }) {
   const contract = currentContract(market, now, quoteStatus) ? market : null;
+  const candidate = market ?? lastObservedMarket;
+  const round = contract ?? (lastVerifiedRound(candidate, now, quoteStatus) ? candidate : null);
+  const savedRound = !!round && !contract;
   const p = displayProbability(forecast.pYes, !!contract && !marketOnly && live && !preview);
   const d = projectPaperDecision({ forecast, market, now, live: !!contract && !marketOnly && live && !preview, blocker });
   const entry = p === null || !hasQuote ? null : d.entry;
@@ -48,17 +63,18 @@ export function CurrentDecision({ asset, decimals, market, now, quoteStatus, coo
     : !live || !contract || preview ? blocker
     : forecast.gate ? clearReason[forecast.gate] ?? d.why
     : p === null || !hasQuote ? "There isn’t enough verified data for a paper signal." : d.why);
-  const quoteTime = market && Number.isFinite(market.fetchedAt) && market.fetchedAt > 0 && market.fetchedAt <= now ? market.fetchedAt : null;
+  const quoteSource = market ?? round;
+  const quoteTime = quoteSource && Number.isFinite(quoteSource.fetchedAt) && quoteSource.fetchedAt > 0 && quoteSource.fetchedAt <= now ? quoteSource.fetchedAt : null;
   const quoteAge = quoteTime !== null ? now - quoteTime : null;
   const freshRemaining = contract && live && !preview && quoteAge !== null
     ? Math.max(0, 1 - quoteAge / MAX_MARKET_QUOTE_AGE_MS) : null;
   const quoteText = quoteLabel(quoteStatus, hasQuote) + (quoteStatus === "Stale" ? displayedQuoteAge(now, quoteTime) : quoteStatus === "Cooling down" && cooldownNote ? " · "+cooldownNote : "");
-  const target = contract?.reference != null && contract.reference > 0 ? fmtUsd(contract.reference, decimals) : "—";
+  const target = round?.reference != null && round.reference > 0 ? fmtUsd(round.reference, decimals) : "—";
   return <section className="desk-card decision-home-card" aria-label="Current forecast">
     <div className="decision-home-top">
       <p className="decision-eyebrow">{asset} · 15-minute forecast</p>
       <div className="instrument-top-badges">
-        {contract && <span className="instrument-clock desk-num" aria-label="Time left">{fmtClock(contract.windowEnd - now)} left</span>}
+        {round && <span className="instrument-clock desk-num" aria-label={savedRound ? "Time until scheduled close" : "Time left"}>{fmtClock(round.windowEnd - now)} {savedRound ? "to scheduled close" : "left"}</span>}
         <span className="forecast-research-badge">Paper only</span>
       </div>
     </div>
@@ -79,15 +95,16 @@ export function CurrentDecision({ asset, decimals, market, now, quoteStatus, coo
         ? `Paper-entry checks open at ${fmtCentralTimestamp(entryOpensAt)} (in ${fmtClock(Math.ceil((entryOpensAt - now) / 1000) * 1000)}). All checks must still pass.`
         : remaining < DEFAULT_CONFIG.targetMinSec ? "Paper-entry window has ended for this round." : "Paper-entry window open; all checks must still pass."}</p>}
     </div>}
-    <dl className="decision-home-facts" aria-label="Current contract">
-      <div><dt>Target</dt><dd>{target}</dd></div>
-      <div><dt>Closes (Central)</dt><dd>{contract ? fmtEt(contract.windowEnd) : "—"}</dd></div>
+    {savedRound && <p className="text-xs text-wa">Last verified round details only. Open status and prices are not current.</p>}
+    <dl className="decision-home-facts" aria-label={savedRound ? "Last verified round" : "Current contract"}>
+      <div><dt>{savedRound ? "Last verified target" : "Target"}</dt><dd>{target}</dd></div>
+      <div><dt>{savedRound ? "Scheduled close (Central)" : "Closes (Central)"}</dt><dd>{round ? fmtEt(round.windowEnd) : "—"}</dd></div>
       <div><dt>{forecast.modelValidated ? "Model estimate" : "Unvalidated odds"}</dt><dd>{p === null ? "—" : `YES ${probabilityLabel(p)}`}</dd>
         {p !== null && <span className="decision-muted">NO {probabilityLabel(1 - p)}</span>}</div>
     </dl>
     {!marketOnly && !preview && <section aria-label="Current contract prices" className="space-y-1">
       <p className="desk-label">Current asking prices · before fees</p>
-      {contract && live && hasQuote && [contract.yesAsk,contract.noAsk].every(v=>typeof v==="number"&&Number.isFinite(v)&&v>0&&v<1) && contract.yesAsk!+contract.noAsk!>=1-1e-9
+      {contract && hasQuote && [contract.yesAsk,contract.noAsk].every(v=>typeof v==="number"&&Number.isFinite(v)&&v>0&&v<1) && contract.yesAsk!+contract.noAsk!>=1-1e-9
         ? <div className="grid grid-cols-2 gap-2">
           <div className="rounded-lg border border-up/40 bg-up/5 p-2.5"><p className="text-xs font-semibold text-up">▲ UP ({contract.yesDirection==="UP"?"YES":"NO"})</p><p className="desk-num text-xl font-semibold">{fmtUsd(contract.yesDirection==="UP"?contract.yesAsk:contract.noAsk,4)}</p></div>
           <div className="rounded-lg border border-dn/40 bg-dn/5 p-2.5"><p className="text-xs font-semibold text-dn">▼ DOWN ({contract.yesDirection==="DOWN"?"YES":"NO"})</p><p className="desk-num text-xl font-semibold">{fmtUsd(contract.yesDirection==="DOWN"?contract.yesAsk:contract.noAsk,4)}</p></div>
@@ -106,9 +123,9 @@ export function CurrentDecision({ asset, decimals, market, now, quoteStatus, coo
         <summary><ChevronDown size={16} aria-hidden="true" /> {marketOnly ? "Market details" : entry ? "Why this signal?" : "Why no signal?"}</summary>
         <div className="decision-expanded">
           <dl className="forecast-summary-health">
-            <div><dt>Contract</dt><dd className="break-all">{contract?.ticker ?? "Unavailable"}</dd></div>
-            <div><dt>Settlement index</dt><dd>{contract?.settlementIndex ?? "Unavailable"}</dd></div>
-            {contract && <div><dt>Contract direction</dt><dd>YES = {contract.yesDirection === "UP" ? "Up" : "Down"} · NO = {contract.yesDirection === "UP" ? "Down" : "Up"}</dd></div>}
+            <div><dt>{savedRound ? "Last verified contract" : "Contract"}</dt><dd className="break-all">{round?.ticker ?? "Unavailable"}</dd></div>
+            <div><dt>Settlement index</dt><dd>{round?.settlementIndex ?? "Unavailable"}</dd></div>
+            {round && <div><dt>Contract direction</dt><dd>YES = {round.yesDirection === "UP" ? "Up" : "Down"} · NO = {round.yesDirection === "UP" ? "Down" : "Up"}</dd></div>}
             {!marketOnly && <div><dt>Model</dt><dd>{forecast.modelValidated ? "Validated" : "Not validated"} · {forecast.modelVersion}</dd></div>}
           </dl>
           {!marketOnly && <p>Horizon considers a paper entry only with 3:00–5:30 left and when all checks pass.</p>}
