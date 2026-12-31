@@ -1,3 +1,5 @@
+import { RecordGapCoverage } from "./RecordGapCoverage";
+import { DESCRIPTIVE_SAMPLE_WARNING_N } from "@/lib/desk/record-gap-coverage";
 import { summarizePaper } from "@/lib/desk/paper-summary";
 import { LiveCalibrationPanel } from "./LiveCalibrationPanel";
 import { useMemo, useState, type ReactNode } from "react";
@@ -164,6 +166,7 @@ export function TrackRecord({ rows, asset, onClear, onRestore, clearedAt }: {
             <h4 className="font-semibold">Scored forecasts</h4>
             {s.scored === 0 ? <p className="mt-1 text-sm">No scored predictions in this view yet.</p> :
               <p className="desk-num mt-1 text-lg">{s.right} correct out of {s.scored} scored checks</p>}
+            {s.windows < DESCRIPTIVE_SAMPLE_WARNING_N && <p className="mt-1 text-xs text-wa">SAMPLE_TOO_SMALL · {s.windows} scored asset-windows; fewer than 200. Descriptive only; repeated checks and assets may be correlated.</p>}
             {s.baselineOnly && <p className="mt-1 text-sm">All scored forecasts in this view came from the simple baseline, not a validated production model.</p>}
             {s.scoredByVersion.length > 0 && !s.baselineOnly && <details className="mt-1">
               <summary className="min-h-11 cursor-pointer py-2">Show scored checks by forecast version</summary>
@@ -279,6 +282,7 @@ export function TrackRecord({ rows, asset, onClear, onRestore, clearedAt }: {
           Show {Math.min(200, view.length - visibleRows.length)} older records
         </button>}
       </div>
+      <div className="lg:col-span-3"><RecordGapCoverage rows={view} asset={asset} asOf={Date.now()} /></div>
       <div className="lg:col-span-3">
         {asset ? <LiveCalibrationPanel rows={view} asset={asset} /> : <p className="desk-card text-sm text-muted-foreground">Choose an individual crypto asset above to inspect its probability calibration and matched market scores. Different assets and model versions are not pooled.</p>}
       </div>

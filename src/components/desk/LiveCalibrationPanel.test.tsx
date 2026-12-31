@@ -53,3 +53,14 @@ it("renders each reliability-chart tooltip as a single readable title",()=>{
  const html=renderToStaticMarkup(<LiveCalibrationPanel rows={sample(30)} asset="BTC"/>);
  expect(html).toContain("<title>60–70% · 30 windows · observed 100.0%</title>");
 });
+
+it("adds the descriptive 200-window warning without changing comparison or calibration score gates",()=>{
+ const small=renderToStaticMarkup(<FairMarketComparison paired={{n:199,missing:0,forecastBrier:.17,marketBrier:.19}} baseline/>);
+ expect(small).toContain("SAMPLE_TOO_SMALL");
+ expect(small).toContain("0.1700");
+ const boundary=renderToStaticMarkup(<FairMarketComparison paired={{n:200,missing:0,forecastBrier:.17,marketBrier:.19}} baseline/>);
+ expect(boundary).not.toContain("SAMPLE_TOO_SMALL");
+ const calibration=renderToStaticMarkup(<LiveCalibrationPanel rows={sample(199)} asset="BTC"/>);
+ expect(calibration).toContain("fewer than 200 eligible windows");
+ expect(calibration).toContain("Brier score (lower is better)");
+});
