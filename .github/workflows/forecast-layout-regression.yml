@@ -8,6 +8,8 @@ on:
       - src/components/desk/FooterPanels.tsx
       - src/hooks/useBackendStream.ts
       - src/components/desk/ExpandedCryptoCoverage.tsx
+      - src/lib/desk/expanded-coverage.server.ts
+      - src/lib/desk/expanded-coverage.server.test.ts
       - src/components/desk/ResearchDesk.tsx
       - src/components/desk/MarketFavoriteResults.tsx
       - src/routes/api.health.ts
