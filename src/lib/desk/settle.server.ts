@@ -60,7 +60,7 @@ export async function settlePending(admin: Admin, now: number): Promise<{ settle
     const valueOk = exactTie ? sv === expectedValue : sv == null || sv === expectedValue;
     const indexOk = expVal == null || strike == null || (v.yesDirection === "UP" ? expVal >= strike : expVal < strike) === (result === "YES");
     checks.push({ fingerprint: `settlement_consistency:${asset.id}`, ok: valueOk && indexOk, category: "settlement_mismatch", severity: "high", asset: asset.id, blocks: true,
-      message: `${m.ticker}: official result ${result} inconsistent with settlement value ${sv} / index ${expVal} vs strike ${strike}`,
+      message: `${m.ticker}: official result ${result} ${valueOk && indexOk ? "consistent" : "inconsistent"} with settlement value ${sv} / index ${expVal} vs strike ${strike}`,
       evidence: { ticker: m.ticker, result, settlement_value: sv, expiration_value: expVal, strike } });
     if (!valueOk || !indexOk) continue; // never grade on contradictory evidence
     const dir: Direction = result === "YES" ? v.yesDirection : v.yesDirection === "UP" ? "DOWN" : "UP";
