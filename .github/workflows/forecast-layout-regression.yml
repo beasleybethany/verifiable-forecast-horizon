@@ -5,6 +5,8 @@ on:
     paths:
       - src/components/desk/Panels.tsx
       - src/components/desk/Panels.test.tsx
+      - src/lib/error-capture.ts
+      - src/lib/error-capture.test.ts
       - src/server.ts
       - src/test/server-security.test.ts
       - docs/HORIZON_PROJECT_INTELLIGENCE.md
