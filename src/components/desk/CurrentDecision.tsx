@@ -39,13 +39,14 @@ const clearReason: Partial<Record<NonNullable<ForecastResult["gate"]>, string>> 
   quotes: "A usable quote or verified fee is missing.",
 };
 
-export function CurrentDecision({ asset, decimals, market, now, quoteStatus, cooldownNote, hasQuote, forecast, live, preview, blocker, marketOnly, evidence, sharedReason, onReturnLive, showReview = true }: {
-  asset: string; decimals: number; market: MarketView | undefined; now: number;
+export function CurrentDecision({ asset, decimals, market, lastObservedMarket, now, quoteStatus, cooldownNote, hasQuote, forecast, live, preview, blocker, marketOnly, evidence, sharedReason, onReturnLive, showReview = true }: {
+  asset: string; decimals: number; market: MarketView | undefined; lastObservedMarket?: MarketView | undefined; now: number;
   quoteStatus: QuoteStatus; cooldownNote?: string; hasQuote: boolean; forecast: ForecastResult; live: boolean; preview: boolean;
   blocker: string; marketOnly: boolean; evidence: ReactNode; sharedReason?: string; onReturnLive?: () => void; showReview?: boolean;
 }) {
   const contract = currentContract(market, now, quoteStatus) ? market : null;
-  const round = contract ?? (lastVerifiedRound(market, now, quoteStatus) ? market : null);
+  const candidate = market ?? lastObservedMarket;
+  const round = contract ?? (lastVerifiedRound(candidate, now, quoteStatus) ? candidate : null);
   const savedRound = !!round && !contract;
   const p = displayProbability(forecast.pYes, !!contract && !marketOnly && live && !preview);
   const d = projectPaperDecision({ forecast, market, now, live: !!contract && !marketOnly && live && !preview, blocker });
@@ -62,7 +63,8 @@ export function CurrentDecision({ asset, decimals, market, now, quoteStatus, coo
     : !live || !contract || preview ? blocker
     : forecast.gate ? clearReason[forecast.gate] ?? d.why
     : p === null || !hasQuote ? "There isn’t enough verified data for a paper signal." : d.why);
-  const quoteTime = market && Number.isFinite(market.fetchedAt) && market.fetchedAt > 0 && market.fetchedAt <= now ? market.fetchedAt : null;
+  const quoteSource = market ?? round;
+  const quoteTime = quoteSource && Number.isFinite(quoteSource.fetchedAt) && quoteSource.fetchedAt > 0 && quoteSource.fetchedAt <= now ? quoteSource.fetchedAt : null;
   const quoteAge = quoteTime !== null ? now - quoteTime : null;
   const freshRemaining = contract && live && !preview && quoteAge !== null
     ? Math.max(0, 1 - quoteAge / MAX_MARKET_QUOTE_AGE_MS) : null;
