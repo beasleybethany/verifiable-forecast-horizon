@@ -45,16 +45,19 @@ export async function settlePending(admin: Admin, now: number): Promise<{ settle
     const sv = num(m.settlement_value_dollars);
     const expVal = num(m.expiration_value);
     const strike = num(m.floor_strike);
-    // An index that lands on the strike within quoted precision cannot be resolved
-    // to a side from this evidence. Report it, leave the window ungraded, and never
-    // let it block alerting: it is a construction limit, not a data contradiction.
-    if (isStrikeTie(expVal, strike)) {
+    // Exact reported equality is resolved by the verified contract's rule:
+    // greater_or_equal settles YES; a strict less-than rule settles NO.
+    // Keep the existing near-strike quarantine for unequal reported values.
+    const exactTie = expVal != null && strike != null && expVal === strike;
+    if (isStrikeTie(expVal, strike) && !exactTie) {
       checks.push({ fingerprint: `settlement_tie:${asset.id}`, ok: false, category: "settlement_tie", severity: "low", asset: asset.id, blocks: false,
         message: `${m.ticker}: index ${expVal} ties strike ${strike} within the tie band; window left ungraded`,
         evidence: { ticker: m.ticker, result, expiration_value: expVal, strike }, repair: "None: the window is indeterminate by construction" });
       continue;
     }
-    const valueOk = sv == null || sv === (result === "YES" ? 1 : 0);
+    const expectedValue = result === "YES" ? 1 : 0;
+    // Require an explicit corroborating payout when accepting exact equality.
+    const valueOk = exactTie ? sv === expectedValue : sv == null || sv === expectedValue;
     const indexOk = expVal == null || strike == null || (v.yesDirection === "UP" ? expVal >= strike : expVal < strike) === (result === "YES");
     checks.push({ fingerprint: `settlement_consistency:${asset.id}`, ok: valueOk && indexOk, category: "settlement_mismatch", severity: "high", asset: asset.id, blocks: true,
       message: `${m.ticker}: official result ${result} inconsistent with settlement value ${sv} / index ${expVal} vs strike ${strike}`,

@@ -39,3 +39,5 @@ Never commit API keys, passwords, private keys, bearer tokens or full secret env
 ## Releases
 
 Use scoped pull requests and exact-head CI/Verify, including integration, mobile accessibility and focused regression checks. Confirm the deployed commit and post-release evidence before declaring a release successful.
+
+Project history and operational evidence are maintained in [project intelligence](docs/HORIZON_PROJECT_INTELLIGENCE.md) and [project state](docs/PROJECT_STATE.md). The recovery skill archive has been removed from the current tracked tree; prior committed history remains unchanged.

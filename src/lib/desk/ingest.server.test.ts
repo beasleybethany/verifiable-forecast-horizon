@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { runIngest } from "./ingest.server";
+import { createIngestTiming } from "./ingest-timing";
 import { coinbaseRange, krakenBars } from "../spot.server";
 import { kalshiGet } from "../kalshi.server";
 import { logChecks, type Admin } from "./server/admin";
@@ -206,4 +207,38 @@ it("persists a real rate limit on a recent recheck, with no extra history reques
   expect(coinbaseRange).toHaveBeenCalledTimes(6);
   expect(scan).not.toHaveBeenCalled();
   expect(logChecks).toHaveBeenCalledWith(admin,[expect.objectContaining({fingerprint:HISTORY_COOLDOWN_KEY,ok:false})],expect.any(AbortSignal));
+});
+
+
+it("measures actual spot provider, database, and row preparation work without extra requests", async () => {
+  vi.resetAllMocks();
+  const now = Date.now();
+  const { admin } = db(now);
+  vi.mocked(coinbaseRange).mockImplementation(async(_product,_start,end)=>candle(end));
+  vi.mocked(krakenBars).mockResolvedValue({bars:[],current:null,filled:0});
+  let t = 0;
+  const timing = createIngestTiming(() => t++);
+  const result = await runIngest(admin, now, "spot", createEmptyHistoryRetry(), timing);
+  const stats = timing.snapshot();
+  expect(result.health.healthy).toBe(true);
+  expect(result.requests).toBe(stats.provider.calls);
+  expect(stats.provider.calls).toBeGreaterThanOrEqual(10);
+  expect(stats.database.calls).toBeGreaterThanOrEqual(12);
+  expect(stats.rowPreparation.calls).toBeGreaterThanOrEqual(15);
+  expect(stats.provider.inFlight + stats.database.inFlight + stats.rowPreparation.inFlight).toBe(0);
+  expect(kalshiGet).not.toHaveBeenCalled();
+  expect(vi.mocked(coinbaseRange).mock.calls.length + vi.mocked(krakenBars).mock.calls.length).toBe(stats.provider.calls);
+});
+
+it("records fatal initial database timing even when ingestion cannot return a result", async () => {
+  vi.resetAllMocks();
+  const now = Date.now();
+  const { admin } = db(now);
+  vi.mocked(admin.rpc).mockImplementationOnce(() => ({ abortSignal: () => Promise.reject(new Error("unavailable")) }) as never);
+  let t = 0;
+  const timing = createIngestTiming(() => t++);
+  await expect(runIngest(admin, now, "spot", createEmptyHistoryRetry(), timing)).rejects.toThrow("unavailable");
+  expect(timing.snapshot()).toMatchObject({ database: { calls: 1, inFlight: 0, workMs: 1 }, provider: { calls: 0 }, rowPreparation: { calls: 0 } });
+  expect(coinbaseRange).not.toHaveBeenCalled();
+  expect(krakenBars).not.toHaveBeenCalled();
 });
