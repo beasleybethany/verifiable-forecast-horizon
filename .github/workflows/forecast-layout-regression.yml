@@ -5,6 +5,8 @@ on:
     paths:
       - src/server.ts
       - src/test/server-security.test.ts
+      - docs/HORIZON_PROJECT_INTELLIGENCE.md
+      - docs/PROJECT_STATE.md
       - src/components/desk/ContractsTable.tsx
       - src/styles.css
       - src/components/desk/FooterPanels.tsx
@@ -25,6 +27,9 @@ on:
       - src/lib/desk/ingest.server.ts
       - src/lib/desk/worker.server.ts
       - src/lib/desk/ingest-timing.ts
+      - src/lib/desk/market-favorite.server.ts
+      - src/lib/desk/market-favorite.server.test.ts
+      - src/lib/desk/benchmark-readout.ts
       - src/lib/desk/expanded-coverage.ts
       - src/lib/desk/expanded-coverage.server.ts
       - src/lib/desk/expanded-coverage.server.test.ts
