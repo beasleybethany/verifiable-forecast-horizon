@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { getDeskState, getSelectedDeskState } from "@/lib/desk.functions";
 import type { AssetId } from "@/lib/desk/assets";
-import type { DeskState } from "@/lib/desk/types";
+import type { DeskState, MarketView } from "@/lib/desk/types";
 
 export type StreamStatus = "connecting" | "healthy" | "stale" | "paused";
 const POLL_MS = 2000;
@@ -32,7 +32,7 @@ export function marketPollDelay(cooldownMs: number | undefined): number {
  * Marks the stream stale when no snapshot arrives within 4s and backs off exponentially on failures.
  */
 export function useBackendStream(enabled = true, selectedAsset?: AssetId) {
-  const [snapshot, setSnapshot] = useState<{ state: DeskState | null; lastReceived: number | null; clockOffset: number; clientNow: number }>({ state: null, lastReceived: null, clockOffset: 0, clientNow: 0 });
+  const [snapshot, setSnapshot] = useState<{ state: DeskState | null; lastReceived: number | null; clockOffset: number; clientNow: number; lastObservedMarkets: Partial<Record<AssetId, MarketView>> }>({ state: null, lastReceived: null, clockOffset: 0, clientNow: 0, lastObservedMarkets: {} });
   const { state, lastReceived, clockOffset, clientNow } = snapshot;
   const [retry, setRetry] = useState(0);
   const [lastError, setLastError] = useState<string | null>(null);
@@ -43,7 +43,7 @@ export function useBackendStream(enabled = true, selectedAsset?: AssetId) {
 
   useEffect(() => {
     if (!enabled) {
-      setSnapshot({ state: null, lastReceived: null, clockOffset: 0, clientNow: Date.now() });
+      setSnapshot({ state: null, lastReceived: null, clockOffset: 0, clientNow: Date.now(), lastObservedMarkets: {} });
       setLastError(null);
       retryRef.current = 0;
       setRetry(0);
@@ -73,7 +73,13 @@ export function useBackendStream(enabled = true, selectedAsset?: AssetId) {
         acceptedRef.current = s;
         // Apply quote, receipt clock and offset together. An older interval tick
         // must not temporarily classify the new quote as future-dated.
-        setSnapshot({ state: s, lastReceived: recv, clockOffset: s.serverNow - (sent + recv) / 2, clientNow: recv });
+        setSnapshot(previous => ({
+          state: s, lastReceived: recv, clockOffset: s.serverNow - (sent + recv) / 2, clientNow: recv,
+          // Kept outside state.markets, so a failed read never recycles old
+          // prices into the forecast engine. The display separately verifies
+          // the round identity and expires the retained metadata at close.
+          lastObservedMarkets: { ...previous.lastObservedMarkets, ...Object.fromEntries((s.markets ?? []).map(m => [m.asset,m])) },
+        }));
         setLastError(null);
         retryRef.current = 0;
         setRetry(0);
@@ -106,5 +112,5 @@ export function useBackendStream(enabled = true, selectedAsset?: AssetId) {
   const status: StreamStatus = !enabled ? "paused" : lastReceived == null ? "connecting" : backendHealthy ? "healthy" : "stale";
   const serverNow = useCallback(() => Date.now() + clockOffset, [clockOffset]);
 
-  return { state: enabled ? state : null, status, backendHealthy, lastReceived: enabled ? lastReceived : null, clockOffset, retry, lastError, rejectedSnapshots, now: clientNow + clockOffset, serverNow };
+  return { state: enabled ? state : null, lastObservedMarkets: enabled ? snapshot.lastObservedMarkets : {}, status, backendHealthy, lastReceived: enabled ? lastReceived : null, clockOffset, retry, lastError, rejectedSnapshots, now: clientNow + clockOffset, serverNow };
 }
