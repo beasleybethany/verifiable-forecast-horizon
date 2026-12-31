@@ -3,7 +3,7 @@ import { quoteLabel, type QuoteStatus } from "./DataStatus";
 import type { FeedHealthInput } from "@/lib/desk/feed-health";
 import { classifyFeedHealth } from "@/lib/desk/feed-health";
 import type { ForecastResult } from "@/lib/desk/forecast";
-import { fmtEt, fmtUsd } from "@/lib/desk/format";
+import { fmtEt, fmtTarget } from "@/lib/desk/format";
 import { displayProbability, probabilityLabel } from "@/lib/desk/observatory-display";
 import type { MarketView } from "@/lib/desk/types";
 
@@ -19,7 +19,7 @@ const noSignalExplanation: Partial<Record<NonNullable<ForecastResult["gate"]>, s
 export function HorizonObservatory({ asset, decimals, market, now, spot, quoteStatus, hasQuotedPrice, forecast, current, preview, blocker, marketOnly = false, dataStatus }: {
   asset: string;
   decimals: number;
-  market: Pick<MarketView, "ticker" | "reference" | "windowEnd" | "mappingVerified" | "yesDirection" | "settlementIndex" | "status"> | undefined;
+  market: Pick<MarketView, "ticker" | "reference" | "targetReference" | "windowEnd" | "mappingVerified" | "yesDirection" | "settlementIndex" | "status"> | undefined;
   now: number;
   spot?: FeedHealthInput | undefined;
   quoteStatus: QuoteStatus;
@@ -54,7 +54,7 @@ export function HorizonObservatory({ asset, decimals, market, now, spot, quoteSt
         <p>{reason}</p>
       </div>
       <dl className="forecast-summary-grid" aria-label="Current contract">
-        <div><dt>Target price</dt><dd>{verifiedContract && market.reference !== null && Number.isFinite(market.reference) ? fmtUsd(market.reference, decimals) : "Unavailable"}</dd></div>
+        <div><dt>Target price</dt><dd>{verifiedContract && market.reference !== null && Number.isFinite(market.reference) ? fmtTarget(market.reference, decimals, market.targetReference) : "Unavailable"}</dd></div>
         <div><dt>Closes (Central)</dt><dd>{verifiedContract ? fmtEt(market.windowEnd) : "Unavailable"}</dd></div>
       </dl>
       <div className="forecast-summary-estimate">

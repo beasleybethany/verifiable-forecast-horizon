@@ -102,3 +102,17 @@ it("scores minute-11 paper direction separately without changing canonical accur
   expect(correct?.[kind]).toBe('"paper"'); expect(correct?.[15]).toBe('""'); expect(correct?.[at]).toBe('"yes"');
   expect(wrong?.[at]).toBe('"no"'); expect(missing?.[at]).toBe('""');
 });
+
+it("exports only verified captured exact target metadata, never pads legacy targets",()=>{
+  const target={version:1,exact:"0.0460346",units:"460346",decimals:7,source:"CUSTOM_VERIFIED",comparator:"greater_or_equal"} as const;
+  const legacy=projectRecord({...row,ticker:"KXDOGE15M-LEGACY",asset:"DOGE",reference:0.046034});
+  const current=projectRecord({...row,ticker:"KXDOGE15M-EXACT",asset:"DOGE",reference:0.0460346,inputs:{targetReference:target,pUp:.7,private:"do not expose"}});
+  expect(legacy.target_reference).toBeUndefined();
+  expect(current.target_reference).toEqual(target);
+  expect(JSON.stringify(current)).not.toContain("do not expose");
+  const csv=trackRecordCsv([legacy,current]).split("\n");
+  expect(csv[0]).toContain("reference_exact,reference_precision,reference_source");
+  expect(csv[1]).toMatch(/,"","",""$/);
+  expect(csv[2]).toMatch(/,"0\.0460346","7","CUSTOM_VERIFIED"$/);
+  expect(projectRecord({...current,reference:0.046034,inputs:{targetReference:target}}).target_reference).toBeUndefined();
+});

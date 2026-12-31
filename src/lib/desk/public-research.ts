@@ -1,5 +1,6 @@
 import { MARKS } from "./forecast";
 import { PAPER_ENTRY_MINUTE } from "./paper-schedule";
+import { recordedTarget, type CapturedTargetEvidence } from "./official-target";
 import { recordedSpotFaults, type RecordedFeedFault } from "./feed-health";
 import type { Tables } from "@/integrations/supabase/types";
 
@@ -17,7 +18,7 @@ const SKIP_LABELS = {
   features: "Not enough verified data for the estimate.",
   closed: "The market had already closed.",
 } as const;
-export type PublicRecord = Omit<SelectedRecord, "gate"> & { skip_reason?: string; feed_faults?: RecordedFeedFault[] };
+export type PublicRecord = Omit<SelectedRecord, "gate"> & { skip_reason?: string; feed_faults?: RecordedFeedFault[]; target_reference?: CapturedTargetEvidence };
 export function paperSkipReason(gate: string | null): string | undefined {
   return gate && Object.hasOwn(SKIP_LABELS, gate) ? SKIP_LABELS[gate as keyof typeof SKIP_LABELS] : undefined;
 }
@@ -33,10 +34,12 @@ export function publicPaperSkipLabel(reason: string | undefined): string {
 export function projectRecord(row: Omit<SelectedRecord, "gate"> & { gate?: string | null }): PublicRecord {
   const p = row.inputs && typeof row.inputs === "object" && !Array.isArray(row.inputs) ? row.inputs["pUp"] : null;
   const skipReason = paperSkipReason(row.gate ?? null);
+  const target = recordedTarget(row.inputs, row.ticker.split("-")[0]!, row.reference);
   const faults = row.gate === "feed" && !row.missed && row.inputs && typeof row.inputs === "object" && !Array.isArray(row.inputs)
     ? recordedSpotFaults(row.inputs["sources"], Date.parse(row.captured_at), row.inputs["responseFailures"]) : [];
   return {
     id: row.id,
+    ...(target ? { target_reference: target } : {}),
     ...(skipReason ? { skip_reason: skipReason } : {}),
     ...(faults.length ? { feed_faults: faults } : {}),
     asset: row.asset,
@@ -116,7 +119,7 @@ export function trackRecordCsv(rows: PublicRecord[]): string {
   const head = [
     "window_end", "ticker", "minute", "asset", "missed", "called", "signal", "p_up", "p_yes",
     "edge", "yes_ask", "no_ask", "spot", "reference", "official_result", "right", "paper_cents",
-    "rules_sha256", "model_version", "record_kind", "paper_observation_right", "captured_at", "scheduled_at", "capture_delay_ms", "settled_at",
+    "rules_sha256", "model_version", "record_kind", "paper_observation_right", "captured_at", "scheduled_at", "capture_delay_ms", "settled_at", "reference_exact", "reference_precision", "reference_source",
   ];
   const lines = rows.map((row) => {
     const correct = checkpointCorrect(row);
@@ -131,6 +134,7 @@ export function trackRecordCsv(rows: PublicRecord[]): string {
       row.spot ?? "", row.reference ?? "", row.official_result, right, paperCents,
       row.rules_sha256 ?? "", row.model_version, row.kind, paperRight, row.captured_at,
       row.scheduled_at, captureDelayMs(row) ?? "", row.settled_at ?? "",
+      row.target_reference?.exact ?? "", row.target_reference?.decimals ?? "", row.target_reference?.source ?? "",
     ]
       .map((value) => `"${String(value).replace(/"/g, '""')}"`)
       .join(",");

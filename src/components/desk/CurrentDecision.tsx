@@ -4,7 +4,7 @@ import { KalshiMarketReview } from "./KalshiMarketReview";
 import { projectPaperDecision } from "./PaperDecisionSummary";
 import { displayedQuoteAge } from "@/lib/desk/live-display-diagnostics";
 import { quoteLabel, type QuoteStatus } from "./DataStatus";
-import { fmtCentralTimestamp, fmtClock, fmtEt, fmtUsd } from "@/lib/desk/format";
+import { fmtCentralTimestamp, fmtClock, fmtEt, fmtUsd, fmtTarget } from "@/lib/desk/format";
 import { displayProbability, probabilityLabel } from "@/lib/desk/observatory-display";
 import { DEFAULT_CONFIG, MAX_MARKET_QUOTE_AGE_MS, hasFreshMarketQuote, type ForecastResult } from "@/lib/desk/forecast";
 import type { MarketView } from "@/lib/desk/types";
@@ -69,7 +69,7 @@ export function CurrentDecision({ asset, decimals, market, lastObservedMarket, n
   const freshRemaining = contract && live && !preview && quoteAge !== null
     ? Math.max(0, 1 - quoteAge / MAX_MARKET_QUOTE_AGE_MS) : null;
   const quoteText = quoteLabel(quoteStatus, hasQuote) + (quoteStatus === "Stale" ? displayedQuoteAge(now, quoteTime) : quoteStatus === "Cooling down" && cooldownNote ? " · "+cooldownNote : "");
-  const target = round?.reference != null && round.reference > 0 ? fmtUsd(round.reference, decimals) : "—";
+  const target = round?.reference != null && round.reference > 0 ? fmtTarget(round.reference, decimals, round.targetReference) : "—";
   const canShowPrices = !!contract && hasQuote &&
     [contract.yesAsk,contract.noAsk].every(v=>typeof v==="number"&&Number.isFinite(v)&&v>0&&v<1) &&
     contract.yesAsk!+contract.noAsk!>=1-1e-9;
