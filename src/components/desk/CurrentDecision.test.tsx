@@ -3,12 +3,12 @@ import type { ComponentProps } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import { DEFAULT_CONFIG, forecast, NO_GUARDS } from "@/lib/desk/forecast";
 import type { MarketView } from "@/lib/desk/types";
-import { CurrentDecision, currentContract } from "./CurrentDecision";
+import { CurrentDecision, currentContract, lastVerifiedRound } from "./CurrentDecision";
 
 afterEach(cleanup);
 const now = Date.parse("2026-12-21T17:25:00Z");
 const market = {
-  asset:"BTC", ticker:"TEST-CONTRACT", reference:100, yesDirection:"DOWN", settlementIndex:"Index", mappingVerified:true, status:"active",
+  asset:"BTC", ticker:"TEST-CONTRACT", rulesSha256:"a".repeat(64), reference:100, yesDirection:"DOWN", settlementIndex:"Index", mappingVerified:true, status:"active",
   windowStart:now-600_000, windowEnd:now+300_000, fetchedAt:now-500, yesAsk:.68, noAsk:.38,
 } as MarketView;
 const idle=forecast({ market:null, now, config:DEFAULT_CONFIG, guards:NO_GUARDS,
@@ -23,12 +23,14 @@ it("unifies an eligible call, Central close, probability, estimated cost and res
   expect(screen.getByText("1 simulated contract · $0.41 estimated total")).toBeVisible();
   expect(screen.getByRole("link",{name:"See Results"})).toHaveAttribute("href","/desk/track-record");
 });
-it.each(["Stale","Cooling down"] as const)("keeps old quote timestamps but suppresses the target, call and estimate during %s",status=>{
+it.each(["Stale","Cooling down"] as const)("keeps only clearly labeled last verified round metadata during %s",status=>{
   render(<CurrentDecision {...props} quoteStatus={status} live={false}/>);
   expect(screen.getByRole("heading",{name:"No signal"})).toBeVisible();
   expect(screen.getByText(props.blocker)).toBeVisible();
   expect(screen.getByText("No estimate doesn’t mean 50/50.")).toBeVisible();
-  expect(screen.queryByText("$100.00")).not.toBeInTheDocument();
+  expect(screen.getByText("$100.00")).toBeVisible();
+  expect(screen.getByText("Last verified target")).toBeVisible();
+  expect(screen.getByText("Last verified round details only. Open status and prices are not current.")).toBeVisible();
   expect(screen.queryByText(/estimated total/)).not.toBeInTheDocument();
   expect(currentContract(market,now,status)).toBe(false);
 });
@@ -57,7 +59,8 @@ it("expires the displayed contract, quote badge and signal together on the next 
   rerender(<CurrentDecision {...props} now={now + 4500} quoteStatus="Stale" live={false} />);
   expect(screen.getByText(/^Stale/)).toBeVisible();
   expect(screen.getByRole("heading", {name:"No signal"})).toBeVisible();
-  expect(screen.queryByText("$100.00")).not.toBeInTheDocument();
+  expect(screen.getByText("Last verified target")).toBeVisible();
+  expect(screen.getByText("$100.00")).toBeVisible();
   expect(screen.queryByText("YES 31.0%")).not.toBeInTheDocument();
   expect(screen.queryByText(/estimated total/)).not.toBeInTheDocument();
 });
@@ -143,4 +146,34 @@ it("prevents the late unvalidated estimate from being mistaken for a trade signa
     forecast={{...props.forecast,pYes:.4,signal:"NO SIGNAL",gate:"window",modelValidated:false,inTargetWindow:false}}/>);
   expect(screen.getByText("Direction unavailable")).toBeVisible();
   expect(screen.queryByText("DOWN (NO) · 60.0% estimated")).not.toBeInTheDocument();
+});
+
+it("expires last verified metadata at the round boundary even during a quote cooldown",()=>{
+  const {rerender}=render(<CurrentDecision {...props} quoteStatus="Cooling down" live={false}/>);
+  expect(screen.getByLabelText("Time until scheduled close")).toBeVisible();
+  expect(screen.getByText("$100.00")).toBeVisible();
+  rerender(<CurrentDecision {...props} now={market.windowEnd} quoteStatus="Cooling down" live={false}/>);
+  expect(screen.queryByLabelText("Time until scheduled close")).not.toBeInTheDocument();
+  expect(screen.queryByText("$100.00")).not.toBeInTheDocument();
+  expect(screen.queryByText("YES 31.0%")).not.toBeInTheDocument();
+});
+it.each([
+  {fetchedAt:market.windowStart-1}, {fetchedAt:now+1}, {rulesSha256:""}, {mappingVerified:false},
+  {reference:NaN}, {windowEnd:market.windowEnd+1}, {status:"closed"}, {yesDirection:null},
+])("does not display uncertain or wrong-round metadata: %j",patch=>{
+  const invalid={...market,...patch} as MarketView;
+  expect(lastVerifiedRound(invalid,now,"Cooling down")).toBe(false);
+  render(<CurrentDecision {...props} market={invalid} quoteStatus="Cooling down" live={false}/>);
+  expect(screen.queryByText("Last verified target")).not.toBeInTheDocument();
+  expect(screen.queryByText("YES 31.0%")).not.toBeInTheDocument();
+});
+
+it("shows verified market asking prices even when unrelated spot or model inputs block the estimate",()=>{
+  render(<CurrentDecision {...props} quoteStatus="Fresh" live={false} blocker="Spot price evidence unavailable."/>);
+  expect(screen.getByRole("heading",{name:"No signal"})).toBeVisible();
+  expect(screen.getByText("Direction unavailable")).toBeVisible();
+  expect(screen.getByRole("region",{name:"Current contract prices"})).toHaveTextContent("$0.3800");
+  expect(screen.getByRole("region",{name:"Current contract prices"})).toHaveTextContent("$0.6800");
+  expect(screen.queryByText("YES 31.0%")).not.toBeInTheDocument();
+  expect(screen.queryByText(/estimated total/)).not.toBeInTheDocument();
 });
