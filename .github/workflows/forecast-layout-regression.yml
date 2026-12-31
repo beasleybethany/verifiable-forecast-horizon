@@ -3,6 +3,8 @@ on:
   pull_request:
     branches: [main]
     paths:
+      - README.md
+      - command-center-recovery-update.zip
       - ops/security/verify-critical-security.sql
       - src/components/desk/MarketFavoriteResults.test.tsx
       - src/lib/desk/benchmark-readout.test.ts
