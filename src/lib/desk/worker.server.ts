@@ -9,6 +9,7 @@ import { MARKS } from "./forecast";
 import { minuteBucket } from "./minute-signals";
 import { settlePending } from "./settle.server";
 import { runIngest } from "./ingest.server";
+import { createIngestTiming } from "./ingest-timing";
 import { historyPlan, repairSettledHistory } from "./settled-history.server";
 import { runAudit } from "./audit.server";
 import { runTrain } from "./train.server";
@@ -134,13 +135,21 @@ export async function runDeskWorker(trigger = "cron", scope: "full" | "spot" | "
     }
     if (scope === "spot" || scope === "paper") {
       const spot = await run("spot_ingest", async () => {
-        const { candles, health, checks } = await runIngest(admin, Date.now(), "spot");
-        await logChecks(admin, checks);
-        const evidence = { candles, health };
-        if (!health.healthy || hasFailedChecks(checks)) {
-          throw new WorkerStageFailure("Spot candle ingestion did not pass freshness and integrity checks", evidence);
+        const timing = createIngestTiming();
+        try {
+          const { candles, health, checks } = await runIngest(admin, Date.now(), "spot", undefined, timing);
+          await timing.measure("database", () => logChecks(admin, checks));
+          const evidence = { candles, health, timing: timing.snapshot() };
+          if (!health.healthy || hasFailedChecks(checks)) {
+            throw new WorkerStageFailure("Spot candle ingestion did not pass freshness and integrity checks", evidence);
+          }
+          return evidence;
+        } catch (cause) {
+          if (cause instanceof WorkerStageFailure) throw cause;
+          // Preserve the existing error message while retaining only numeric
+          // timing evidence; the worker receipt is still failed and durable.
+          throw new WorkerStageFailure(cause instanceof Error ? cause.message : String(cause), { timing: timing.snapshot() });
         }
-        return evidence;
       });
       // Try bounded official history only after fresh prices, in the safe
       // minute-13 slot. No full worker, model promotion or order execution.

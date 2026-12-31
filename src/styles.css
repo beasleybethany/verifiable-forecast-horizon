@@ -541,7 +541,7 @@
 @media (min-width: 570px) and (max-width: 900px), (min-width: 1320px) {
   .instrument-chart-body { min-height: 280px; }
 }
-.instrument-audit summary { cursor: pointer; min-height: 36px; padding-block: .45rem; font-size: .77rem; }
+.instrument-audit summary { cursor: pointer; padding-block: .45rem; font-size: .77rem; }
 .instrument-audit p { max-width: 18rem; font-size: .72rem; }
 .instrument-contracts thead, .instrument-timeline { background: var(--secondary); }
 .instrument-worker > summary { cursor: pointer; min-height: 44px; }

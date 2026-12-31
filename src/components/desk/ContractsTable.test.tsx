@@ -42,3 +42,28 @@ it("does not imply contracts are absent when still connecting",()=>{
  expect(screen.getByText(/Connecting to Kalshi/)).toBeVisible();
  expect(screen.queryByText("No verified active contracts returned.")).not.toBeInTheDocument();
 });
+
+it("shows one market-only label, the complete WTI ticker and labeled ask snapshots without creating an entry",()=>{
+  const oil = {...market,asset:"OIL",ticker:"KXWTI15M-26DEC310230-30",yesDirection:"UP",yesAsk:.68,noAsk:.33} as MarketView;
+  const props = {markets:[oil],forecasts:{OIL:f},quotesUsable:true,now,selected:"OIL" as const,onSelect:vi.fn()};
+  const {rerender}=render(<ContractsTable {...props}/>);
+  const row=screen.getByRole("row",{name:/KXWTI15M-26DEC310230-30/});
+  expect(within(row).getByRole("button",{name:"KXWTI15M-26DEC310230-30"})).toBeVisible();
+  expect(within(row).getAllByText("Market data only")).toHaveLength(1);
+  expect(within(row).getByText("68¢")).toBeVisible();
+  expect(within(row).getByText("33¢")).toBeVisible();
+  expect(within(row).queryByText(/simulate/i)).not.toBeInTheDocument();
+  expect(within(row).queryByText(/12.0%/)).not.toBeInTheDocument();
+  expect(within(row).queryByText("Snapshot only")).not.toBeInTheDocument();
+  rerender(<ContractsTable {...props} now={now+3501}/>);
+  expect(within(row).getByText("Snapshot only")).toBeVisible();
+  expect(within(row).getByText("Not a current quote")).toBeVisible();
+  expect(within(row).getAllByText("Market data only")).toHaveLength(1);
+  expect(within(row).queryByText(/simulate/i)).not.toBeInTheDocument();
+});
+
+it("provides a full mobile touch target on the contract audit disclosure",()=>{
+  render(<ContractsTable markets={[market]} forecasts={{BTC:f}} quotesUsable={true} now={now} selected="BTC" onSelect={()=>{}}/>);
+  const summary=screen.getByText("Audit details");
+  expect(summary).toHaveClass("min-h-11","min-w-11");
+});

@@ -83,7 +83,6 @@ export function ContractsTable({ markets, forecasts, quotesUsable, now, onSelect
                   <td role="cell" title={m.title}><span aria-hidden="true" className="desk-responsive-label">Contract ticker</span><div className="desk-responsive-value">
                     {entry && <span className="text-up font-bold">● </span>}
                     <button type="button" aria-pressed={selected === a.id} className="min-h-11 break-all text-left underline underline-offset-2" onClick={() => onSelect(a.id)}>{m.ticker}</button>
-                    {a.kind === "commodity" && <span className="block text-xs text-muted-foreground">Market data only</span>}
                   </div></td>
                   <td role="cell"><span aria-hidden="true" className="desk-responsive-label">Window left</span><div className="desk-responsive-value">{fmtClock(m.windowEnd - now)}</div></td>
                   <td role="cell" className="text-up"><span aria-hidden="true" className="desk-responsive-label">YES ask</span><div className="desk-responsive-value">{fmtCents(m.yesAsk)}</div></td>
@@ -99,7 +98,7 @@ export function ContractsTable({ markets, forecasts, quotesUsable, now, onSelect
                       {m.mappingVerified ? "Verified" : "Unverified"}
                     </span>
                     <details className="instrument-audit">
-                      <summary>Audit details</summary>
+                      <summary className="min-h-11 min-w-11">Audit details</summary>
                       <p className="break-all desk-num">SHA-256 {m.rulesSha256 || "unavailable"}</p>
                       <p>{m.verificationNote}</p>
                     </details>

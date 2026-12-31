@@ -9,7 +9,7 @@ vi.mock("../kalshi.server", () => ({ kalshiGet: vi.fn(), sha256Hex: vi.fn() }));
 const strike = 71.1452;
 const ticker = "KXSOL15M-26NOV280100-00";
 const now = Date.UTC(2026, 10, 28, 7);
-describe("SOL four-decimal settlement known answers: existing policy only", () => {
+describe("SOL four-decimal settlement known answers", () => {
   beforeEach(() => vi.clearAllMocks());
 
   it.each([
@@ -21,7 +21,9 @@ describe("SOL four-decimal settlement known answers: existing policy only", () =
   });
 
   it.each([
-    [71.1452, "yes", "1", "settlement_tie"],
+    [71.1452, "no", "0", "settlement_mismatch"],
+    [71.1452, "yes", "0", "settlement_mismatch"],
+    [71.1452, "yes", "", "settlement_mismatch"],
     [71.1498, "yes", "1", "settlement_tie"],
     [71.1523, "no", "0", "settlement_tie"],
     [71.1524, "no", "0", "settlement_mismatch"],
@@ -78,7 +80,7 @@ describe("fresh settlement lane is not blocked by retained old ties",()=>{
     });
     vi.mocked(sha256Hex).mockResolvedValue(hash);
     const market=(ticker:string,expiration_value:number)=>({ticker,market_type:"binary",strike_type:"greater_or_equal",rules_primary:"If the index is at least the reference, the market resolves to Yes.",status:"finalized",result:"yes",floor_strike:100,expiration_value,settlement_value_dollars:"1",open_time:date(open),close_time:date(close)});
-    vi.mocked(kalshiGet).mockResolvedValue({body:{markets:[market(oldTicker,100),market(recentTicker,101)]},url:"https://example.invalid/markets",signed:true} as Awaited<ReturnType<typeof kalshiGet>>);
+    vi.mocked(kalshiGet).mockResolvedValue({body:{markets:[market(oldTicker,100.0001),market(recentTicker,101)]},url:"https://example.invalid/markets",signed:true} as Awaited<ReturnType<typeof kalshiGet>>);
     const rpc=vi.fn().mockResolvedValue({data:1,error:null});
     const out=await settlePending({from,rpc} as unknown as Admin,now);
     expect(kalshiGet).toHaveBeenCalledTimes(1);
@@ -86,5 +88,82 @@ describe("fresh settlement lane is not blocked by retained old ties",()=>{
     expect(rpc).toHaveBeenCalledWith("apply_settlements",{p:[expect.objectContaining({id:"recent",official_result:"YES",official_direction:"UP"})]});
     expect(out.settled).toBe(1);
     expect(out.checks.some(c=>c.category==="settlement_tie")).toBe(true);
+  });
+});
+
+
+describe("exact finalized strike equality", () => {
+  beforeEach(() => vi.clearAllMocks());
+  const date = (v: number) => new Date(v).toISOString();
+  const close = now - 900_000, open = close - 900_000;
+  const hash = "b".repeat(64);
+
+  function fixture(asset: string, target: number, options: {
+    result?: string;
+    payout?: string;
+    strikeType?: string;
+    rule?: string;
+    status?: string;
+    captureHash?: string;
+  } = {}) {
+    const ticker = asset === "XRP" ? "KXXRP15M-26DEC310045-45" : `KX${asset}15M-exact`;
+    const common = { ticker, asset, window_start: date(open), window_end: date(close), rules_sha256: options.captureHash ?? hash, reference: target, signal: "NO SIGNAL", direction: "UP", model_version: "baseline-gauss" };
+    const forecast = { ...common, id: "forecast", minute: 3, missed: false, p_up_baseline: 0.6 };
+    const missed = { ...common, id: "missed", minute: 6, missed: true, direction: null, p_up_baseline: null, p_up_calibrated: null };
+    const responses = [{ data: [forecast, missed], error: null }, { data: [], error: null }];
+    const from = vi.fn((table: string) => {
+      const chain = { select: vi.fn().mockReturnThis(), eq: vi.fn().mockReturnThis(), lt: vi.fn().mockReturnThis(), gte: vi.fn().mockReturnThis(), order: vi.fn().mockReturnThis(), limit: vi.fn().mockReturnThis(), abortSignal: vi.fn().mockImplementation(async () => responses.shift()), not: vi.fn().mockReturnThis(), insert: vi.fn().mockResolvedValue({ error: null }), upsert: vi.fn().mockResolvedValue({ error: null }) };
+      if (table === "records" && !responses.length) chain.limit.mockResolvedValue({ data: [], error: null });
+      return chain;
+    });
+    const rpc = vi.fn().mockResolvedValue({ data: 2, error: null });
+    vi.mocked(sha256Hex).mockResolvedValue(hash);
+    vi.mocked(kalshiGet).mockResolvedValue({
+      body: { markets: [{
+        ticker, market_type: "binary", strike_type: options.strikeType ?? "greater_or_equal",
+        rules_primary: options.rule ?? "If the index is at least the reference, the market resolves to Yes.",
+        status: options.status ?? "finalized", result: options.result === undefined ? "yes" : options.result,
+        floor_strike: target, expiration_value: String(target), settlement_value_dollars: options.payout ?? "1.0000",
+        open_time: date(open), close_time: date(close),
+      }] }, url: "https://example.invalid/markets", signed: true,
+    } as Awaited<ReturnType<typeof kalshiGet>>);
+    return { admin: { from, rpc } as unknown as Admin, rpc };
+  }
+
+  it.each([["BTC", 48832.95], ["ETH", 1547.87], ["SOL", 59.2797], ["XRP", 0.7659], ["DOGE", 0.047387]] as const)(
+    "grades an inclusive exact tie for %s with genuine finalized YES and leaves capture data untouched", async (asset, target) => {
+      const { admin, rpc } = fixture(asset, target);
+      const out = await settlePending(admin, now);
+      expect(out.settled).toBe(2);
+      expect(out.checks.find(c => c.category === "settlement_mismatch")).toMatchObject({ ok: true });
+      expect(out.checks.filter(c => c.category === "settlement_provenance" && c.ok)).toHaveLength(2);
+      expect(out.checks.some(c => c.category === "settlement_tie")).toBe(false);
+      expect(rpc).toHaveBeenCalledTimes(1);
+      expect(rpc).toHaveBeenCalledWith("apply_settlements", { p: [
+        { id: "forecast", official_result: "YES", official_direction: "UP", settled_at: date(now), net_pnl: null, outcome_class: "Correct UP" },
+        { id: "missed", official_result: "YES", official_direction: "UP", settled_at: date(now), net_pnl: null, outcome_class: "Failed Confirmation" },
+      ] });
+    },
+  );
+
+  it("accepts exact NO only under a verified strict less-than mapping and corroborating payout", async () => {
+    const { admin, rpc } = fixture("XRP", 0.7659, { strikeType: "less", rule: "If the index is below the reference, the market resolves to Yes.", result: "no", payout: "0.0000" });
+    const out = await settlePending(admin, now);
+    expect(out.settled).toBe(2);
+    expect(rpc).toHaveBeenCalledWith("apply_settlements", { p: [expect.objectContaining({ official_result: "NO", official_direction: "UP" }), expect.objectContaining({ official_result: "NO", official_direction: "UP" })] });
+  });
+
+  it.each([
+    { result: "" },
+    { result: "unknown" },
+    { status: "active" },
+    { rule: "Unverified rule wording." },
+    { captureHash: "c".repeat(64) },
+    { strikeType: "less", rule: "If the index is below the reference, the market resolves to Yes." },
+  ])("does not grade unverified or contradictory exact equality (%j)", async (options) => {
+    const { admin, rpc } = fixture("XRP", 0.7659, options);
+    const out = await settlePending(admin, now);
+    expect(out.settled).toBe(0);
+    expect(rpc).not.toHaveBeenCalled();
   });
 });
