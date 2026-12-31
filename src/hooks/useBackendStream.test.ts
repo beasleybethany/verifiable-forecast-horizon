@@ -136,3 +136,28 @@ it("retains previous round metadata outside the live snapshot when a cooldown re
   rerender({enabled:false});
   expect(result.current.lastObservedMarkets).toEqual({});
 });
+
+describe("mobile foreground clock recovery", () => {
+  it.each(["visibilitychange", "pageshow"])("expires a suspended quote immediately on %s without requesting extra quotes", async (event) => {
+    vi.useFakeTimers();
+    const start = 1_800_000_000_000;
+    vi.setSystemTime(start);
+    vi.mocked(getDeskState).mockResolvedValue({serverNow:start,markets:[],marketCooldownMs:30_000} as unknown as DeskState);
+    const {result,unmount}=renderHook(()=>useBackendStream());
+    await act(async()=>{await Promise.resolve();});
+    expect(result.current.status).toBe("healthy");
+    // Simulate a suspended Safari tab: actual wall time passes but neither
+    // intervals nor poll timers execute.
+    vi.setSystemTime(start+10_000);
+    expect(result.current.status).toBe("healthy");
+    await act(async()=>{
+      (event==="visibilitychange"?document:window).dispatchEvent(new Event(event));
+    });
+    expect(result.current.now).toBe(start+10_000);
+    expect(result.current.status).toBe("stale");
+    expect(result.current.lastReceived).toBe(start);
+    expect(getDeskState).toHaveBeenCalledTimes(1);
+    unmount();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+});

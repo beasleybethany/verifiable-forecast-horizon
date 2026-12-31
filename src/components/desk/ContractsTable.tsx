@@ -98,7 +98,7 @@ export function ContractsTable({ markets, forecasts, quotesUsable, now, onSelect
                       {m.mappingVerified ? "Verified" : "Unverified"}
                     </span>
                     <details className="instrument-audit">
-                      <summary>Audit details</summary>
+                      <summary className="min-h-11 min-w-11">Audit details</summary>
                       <p className="break-all desk-num">SHA-256 {m.rulesSha256 || "unavailable"}</p>
                       <p>{m.verificationNote}</p>
                     </details>

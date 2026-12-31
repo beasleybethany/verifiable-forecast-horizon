@@ -61,3 +61,9 @@ it("shows one market-only label, the complete WTI ticker and labeled ask snapsho
   expect(within(row).getAllByText("Market data only")).toHaveLength(1);
   expect(within(row).queryByText(/simulate/i)).not.toBeInTheDocument();
 });
+
+it("provides a full mobile touch target on the contract audit disclosure",()=>{
+  render(<ContractsTable markets={[market]} forecasts={{BTC:f}} quotesUsable={true} now={now} selected="BTC" onSelect={()=>{}}/>);
+  const summary=screen.getByText("Audit details");
+  expect(summary).toHaveClass("min-h-11","min-w-11");
+});
