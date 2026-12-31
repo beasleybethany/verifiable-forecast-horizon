@@ -393,3 +393,48 @@ describe("recent overlapping in-flight explicit ticker batches",()=>{
   expect(get).toHaveBeenCalledTimes(1);
  });
 });
+
+it("does not attach a post-mark exact read to a pending pre-mark request or cache its late receipt",async()=>{
+  vi.useFakeTimers({toFake:["Date"]});
+  const mark=start+12*60_000;
+  vi.setSystemTime(mark-100);
+  const {readMarkets}=await import("./markets.server");
+  let finishOld!:(value:ReturnType<typeof response>)=>void;
+  let finishNew!:(value:ReturnType<typeof response>)=>void;
+  get.mockImplementationOnce(()=>new Promise(resolve=>{finishOld=resolve;}))
+    .mockImplementationOnce(()=>new Promise(resolve=>{finishNew=resolve;}));
+  const path=`/markets?tickers=${btc}`;
+  const original=readMarkets(path);
+  vi.setSystemTime(mark);
+  const fresh=readMarkets(path);
+  const alsoFresh=readMarkets(path);
+  expect(get).toHaveBeenCalledTimes(2);
+  expect(fresh).toBe(alsoFresh);
+  finishNew(response(btc));
+  const latest=await fresh;
+  vi.setSystemTime(mark+150);
+  const staleBody=response(btc);
+  staleBody.body.markets[0]!.yes_ask_dollars="0.30";
+  finishOld(staleBody);
+  await original; // the older caller can observe its own receipt, but not share it
+  expect(await readMarkets(path)).toBe(latest);
+  expect((await readMarkets(path)).body.markets[0]?.yes_ask_dollars).toBe("0.52");
+  expect(get).toHaveBeenCalledTimes(2);
+});
+
+it("does not cache a listing which started before a minute boundary and arrived after it",async()=>{
+  vi.useFakeTimers({toFake:["Date"]});
+  const mark=start+12*60_000;
+  vi.setSystemTime(mark-50);
+  const {readMarkets}=await import("./markets.server");
+  let complete!:(value:ReturnType<typeof response>)=>void;
+  get.mockImplementationOnce(()=>new Promise(resolve=>{complete=resolve;})).mockResolvedValueOnce(response(btc));
+  const path=listing("KXBTC15M");
+  const first=readMarkets(path);
+  vi.setSystemTime(mark+100);
+  complete(response(btc));
+  await first;
+  vi.setSystemTime(mark+101);
+  expect((await readMarkets(path)).fetchedAt).toBe(mark+101);
+  expect(get).toHaveBeenCalledTimes(2);
+});

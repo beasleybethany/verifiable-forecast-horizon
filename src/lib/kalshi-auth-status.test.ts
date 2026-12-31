@@ -30,6 +30,7 @@ describe("non-blocking Kalshi credential status", () => {
     const concurrent = Array.from({length:4}, () => checkKalshiAuth());
     await requestStarted;
     expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock.mock.calls[0]?.[0]).toBe("https://external-api-read.kalshi.com/trade-api/v2/portfolio/balance");
     expect(readKalshiAuthStatus()).toBe("checking");
     vi.useFakeTimers();
     vi.setSystemTime(1_800_000_000_000);

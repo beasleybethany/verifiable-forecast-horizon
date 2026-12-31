@@ -19,6 +19,7 @@ describe("public Kalshi transport", () => {
     const {kalshiGet}=await import("./kalshi.server");
     await expect(kalshiGet("/markets")).rejects.toMatchObject({status:429});
     expect(mock).toHaveBeenCalledTimes(1);
+    expect(mock.mock.calls[0]?.[0]).toBe("https://external-api-read.kalshi.com/trade-api/v2/markets");
   });
   it("coalesces the first connectivity probe when both hosts are unreachable, then retries after backoff", async () => {
     vi.useFakeTimers();

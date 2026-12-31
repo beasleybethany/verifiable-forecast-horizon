@@ -28,6 +28,8 @@ describe("public research projections", () => {
     expect(projectAudit(audit).source_url).toBe("https://api.elections.kalshi.com/trade-api/v2/markets/TEST");
     expect(projectAudit({ ...audit, source_url: "https://example.com/test" }).source_url).toBe("");
     expect(projectAudit({ ...audit, source_url: "https://external-api.kalshi.com/trade-api/v2/markets/TEST?token=private" }).source_url).toBe("https://external-api.kalshi.com/trade-api/v2/markets/TEST");
+    expect(projectAudit({ ...audit, source_url: "https://external-api-read.kalshi.com/trade-api/v2/markets/TEST?token=private" }).source_url).toBe("https://external-api-read.kalshi.com/trade-api/v2/markets/TEST");
+    expect(projectAudit({ ...audit, source_url: "https://external-api-read.kalshi.com.attacker.example/trade-api/v2/markets/TEST" }).source_url).toBe("");
   });
 });
 
