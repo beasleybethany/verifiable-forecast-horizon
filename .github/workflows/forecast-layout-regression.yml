@@ -7,9 +7,12 @@ on:
       - src/lib/desk/record-gap-coverage.test.ts
       - src/components/desk/RecordGapCoverage.tsx
       - src/components/desk/RecordGapCoverage.test.tsx
-      - src/components/desk/TrackRecord.tsx
       - src/components/desk/LiveCalibrationPanel.tsx
       - src/components/desk/LiveCalibrationPanel.test.tsx
+      - src/lib/desk/public-research.ts
+      - src/lib/desk/public-research.test.ts
+      - src/components/desk/TrackRecord.tsx
+      - src/lib/desk/settlement-known-answers.test.ts
       - src/lib/desk/paper-worker.server.test.ts
       - src/routes/api.public.worker.ts
       - src/routes/api.worker.ts
