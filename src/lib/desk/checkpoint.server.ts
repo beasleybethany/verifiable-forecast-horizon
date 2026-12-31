@@ -11,6 +11,8 @@ import { buildMinuteSignals, type MinuteSignal } from "./minute-signals";
 
 import { captureGraceMs, PAPER_ENTRY_MINUTE } from "./paper-schedule";
 
+// Leave 700ms for completion bookkeeping while respecting the existing 5s gate.
+const CHECKPOINT_DEADLINE_RESERVE_MS = 700;
 const done = new Set<string>(); // isolate-local optimization only; the unique constraint is the source of truth
 
 export async function recordCheckpoints(admin: Admin, views: MarketView[], now: number, guards: Record<string, Guards>, scheduledMinute?: number, paperOnly = false, targetAt?: number): Promise<{ written: number; checks: Check[]; quality: number; minuteSignals?: MinuteSignal[] | undefined }> {
@@ -49,7 +51,12 @@ export async function recordCheckpoints(admin: Admin, views: MarketView[], now: 
   const res = await pool(needEvidence, 2, (v) => {
     const startedAt = Date.now();
     captureStartedAt.set(v.asset, startedAt);
-    return serverEvidence(getAsset(v.asset), now);
+    const canonical = (dueMinutesAtStart.get(v.ticker) ?? []).flatMap(minute => {
+      const d = dueMark(v.windowStart, minute, now, graceOf(minute));
+      return kindOf(minute) === "prediction" && d && !d.missed ? [d.scheduledAt + captureGraceMs(false) - CHECKPOINT_DEADLINE_RESERVE_MS] : [];
+    });
+    const deadlineAt = canonical.length ? Math.min(...canonical) : undefined;
+    return serverEvidence(getAsset(v.asset), now, deadlineAt);
   });
   res.forEach((r, i) => {
     const asset = needEvidence[i]!.asset;
@@ -103,17 +110,19 @@ export async function recordCheckpoints(admin: Admin, views: MarketView[], now: 
       // and never compute disagreement from a price excluded from the composite.
       const unavailable = new Set(e.failed);
       const received = new Set(e.quotes.map(q => q.source));
+      const faults = recordedSpotFaults(e.quotes, e.observedAt);
       const providers: Record<string, unknown>[] = e.quotes.map(q => ({
         ...q, usable: !unavailable.has(q.source),
         devPct: !unavailable.has(q.source) && e.live.median ? ((q.price - e.live.median) / e.live.median) * 100 : null,
+        ...(unavailable.has(q.source) ? {faults: faults.filter(fault => fault.venue === q.source)} : {}),
       }));
       for (const source of unavailable) if (!received.has(source)) providers.push({
         source, price: null, latencyMs: null, devPct: null, usable: false,
         ...(e.responseFailures?.[source] ? {responseFailure: e.responseFailures[source]} : {}),
+        faults: faults.filter(fault => fault.venue === source),
       });
-      if (e.barError) providers.push({ source: "kraken_ohlc", price: null, latencyMs: null, devPct: null, usable: false, error: e.barError });
+      if (e.barError) providers.push({ source: "kraken_ohlc", price: null, latencyMs: null, devPct: null, usable: false, error: e.barError, ...(e.barResponseFailure ? {responseFailure: e.barResponseFailure} : {}) });
       dq.push({ asset: v.asset, at: iso(e.observedAt), providers, disagreement_pct: e.disagreementPct, missing_candles_60: e.filled, score: e.score });
-      const faults = recordedSpotFaults(e.quotes, e.observedAt);
       for (const s of ["coinbase", "kraken", "bitstamp"]) {
         const ok = !unavailable.has(s) && received.has(s);
         const details = faults.filter(fault => fault.venue === s);
@@ -121,6 +130,7 @@ export async function recordCheckpoints(admin: Admin, views: MarketView[], now: 
         const failure = e.responseFailures?.[s];
         const responseLabel = failure?.code === "HTTP_ERROR" ? `HTTP ${failure.status}`
           : failure?.code === "TIMEOUT" ? "request timed out"
+          : failure?.code === "DEADLINE_EXHAUSTED" ? "checkpoint deadline exhausted before request"
           : failure?.code === "ABORTED" ? "request aborted"
           : failure?.code === "INVALID_PRICE" ? "response had no valid trade price"
           : null;
@@ -142,7 +152,7 @@ export async function recordCheckpoints(admin: Admin, views: MarketView[], now: 
       if (e.barError) {
         checks.push({ fingerprint: `provider:kraken_ohlc:${v.asset}`, ok: false, category: "provider_drop", severity: "low", asset: v.asset,
           message: `Kraken OHLC candles failed for ${v.asset}: ${e.barError}`, repair: "Retried automatically at the next checkpoint",
-          evidence: { at: iso(e.observedAt), candleCount: e.live.bars.length } });
+          evidence: { at: iso(e.observedAt), candleCount: e.live.bars.length, response_failure: e.barResponseFailure ?? null } });
       }
     }
     const capturedAt = e?.observedAt ?? Date.now();

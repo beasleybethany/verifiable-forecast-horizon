@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { getAsset } from "./desk/assets";
+import { DEFAULT_CONFIG, forecast, NO_GUARDS, type MarketInput } from "./desk/forecast";
 import { krakenBarsResult, spotFeedList, latestKrakenTrade, serverEvidence, restSpot } from "./spot.server";
 
 describe("server spot-feed freshness", () => {
@@ -119,4 +120,78 @@ it("retains safe, distinct response failure reasons without raw error text", asy
   } finally {
     vi.unstubAllGlobals();
   }
+});
+
+describe("checkpoint fetch deadline", () => {
+  afterEach(()=>{vi.unstubAllGlobals(); vi.restoreAllMocks();});
+  it("does not start any venue request after the absolute budget is exhausted", async () => {
+    const fetcher=vi.fn();
+    vi.stubGlobal("fetch",fetcher);
+    const now=Date.now();
+    const result=await serverEvidence(getAsset("XRP"),now,now-1);
+    expect(fetcher).not.toHaveBeenCalled();
+    expect(result.responseFailures).toEqual({coinbase:{code:"DEADLINE_EXHAUSTED"},kraken:{code:"DEADLINE_EXHAUSTED"},bitstamp:{code:"DEADLINE_EXHAUSTED"}});
+    expect(result.barResponseFailure).toEqual({code:"DEADLINE_EXHAUSTED"});
+    expect(result.live.feedsLive).toBe(0);
+    expect(result.live.healthy).toBe(false);
+  });
+  it("aborts all four parallel requests including OHLC at the shared deadline", async () => {
+    const signals: AbortSignal[]=[];
+    vi.stubGlobal("fetch",vi.fn((_url:string,init:RequestInit)=>new Promise((_resolve,reject)=>{
+      const signal=init.signal!;
+      signals.push(signal);
+      signal.addEventListener("abort",()=>reject(signal.reason),{once:true});
+    })));
+    const now=Date.now();
+    const result=await serverEvidence(getAsset("XRP"),now,now+100);
+    expect(signals).toHaveLength(4);
+    expect(signals.every(s=>s.aborted)).toBe(true);
+    expect(result.responseFailures).toEqual({coinbase:{code:"TIMEOUT"},kraken:{code:"TIMEOUT"},bitstamp:{code:"TIMEOUT"}});
+    expect(result.barResponseFailure).toEqual({code:"TIMEOUT"});
+    expect(result.live.healthy).toBe(false);
+    expect(result.observedAt-now).toBeLessThan(1000);
+  });
+  it.each([
+    ["ETH",[2503,7340,10904]],["XRP",[2374,8810,9108]],["DOGE",[13523,481,11200]],
+  ] as const)("reproduces the 9:18 %s trade-age failure without substituting newer receipt timestamps", async(asset,ages)=>{
+    const now=Date.UTC(2026,11,31,3,18,2);
+    vi.spyOn(Date,"now").mockReturnValue(now);
+    const finalBar=Math.floor(now/60000)*60000-60000;
+    const bars=Array.from({length:61},(_,i)=>[(finalBar-(60-i)*60000)/1000,"100","101","99","100","100","1",1]);
+    vi.stubGlobal("fetch",vi.fn(async(url:string)=>{
+      const value=url.includes("coinbase")?{price:"100",time:new Date(now-ages[0]).toISOString()}
+        :url.includes("/Trades")?{error:[],result:{pair:[["100","1",(now-ages[1])/1000]],last:"1"}}
+        :url.includes("bitstamp")?[{price:"100",date:String((now-ages[2])/1000)}]:{error:[],result:{pair:bars,last:1}};
+      return {ok:true,json:async()=>value};
+    }));
+    const e=await serverEvidence(getAsset(asset),now,now+2000);
+    expect(e.live.feedsLive).toBe(1);
+    expect(e.live.healthy).toBe(false);
+    const market={windowStart:Date.UTC(2026,11,31,3,15),windowEnd:Date.UTC(2026,11,31,3,30),mappingVerified:true,yesDirection:"UP",reference:100} as MarketInput;
+    const f=forecast({market,config:DEFAULT_CONFIG,live:e.live,guards:NO_GUARDS,now});
+    expect(f).toMatchObject({signal:"NO SIGNAL",gate:"feed",pUp:null,pUpBaseline:null,pYes:null});
+  });
+});
+
+it.each(["coinbase","bitstamp"] as const)("bounds one %s timeout, keeps the other receipts, and never substitutes for a required venue",async failed=>{
+  const start=Date.now();
+  const finalBar=Math.floor(start/60000)*60000-60000;
+  const bars=Array.from({length:61},(_,i)=>[(finalBar-(60-i)*60000)/1000,"100","101","99","100","100","1",1]);
+  vi.stubGlobal("fetch",vi.fn((url:string,init:RequestInit)=>{
+    if(url.includes(failed)) return new Promise((_resolve,reject)=>init.signal!.addEventListener("abort",()=>reject(init.signal!.reason),{once:true}));
+    const value=url.includes("coinbase")?{price:"100",time:new Date(start).toISOString()}
+      :url.includes("/Trades")?{error:[],result:{pair:[["100","1",start/1000]],last:"1"}}
+      :url.includes("bitstamp")?[{price:"100",date:String(Math.floor(start/1000))}]:{error:[],result:{pair:bars,last:1}};
+    return Promise.resolve({ok:true,json:async()=>value});
+  }));
+  try{
+    const e=await serverEvidence(getAsset("XRP"),start,start+100);
+    expect(e.responseFailures?.[failed]).toEqual({code:"TIMEOUT"});
+    expect(e.live.feedsLive).toBe(2);
+    const windowStart=Math.floor(e.observedAt/900000)*900000;
+    const market={windowStart,windowEnd:windowStart+900000,mappingVerified:true,yesDirection:"UP",reference:100} as MarketInput;
+    const f=forecast({market,config:DEFAULT_CONFIG,live:e.live,guards:NO_GUARDS,now:e.observedAt});
+    if(failed==="coinbase") expect(f).toMatchObject({signal:"NO SIGNAL",gate:"feed",pUp:null,pUpBaseline:null});
+    else expect(e.live.healthy).toBe(true);
+  }finally{vi.unstubAllGlobals();}
 });

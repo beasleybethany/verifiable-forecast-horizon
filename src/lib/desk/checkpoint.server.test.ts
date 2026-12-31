@@ -149,14 +149,15 @@ it("persists each stale trade once with its original timestamp and no disagreeme
   const insert=vi.fn().mockResolvedValue({error:null});
   const admin={from:vi.fn((table:string)=>table==="data_quality"?{insert}:lookup.from())} as unknown as Admin;
   const result = await recordCheckpoints(admin,[candidate],due,{});
+  expect(serverEvidence).toHaveBeenLastCalledWith(expect.objectContaining({id:"BTC"}),due,due+4300);
   expect(result.checks).toEqual(expect.arrayContaining([
     expect.objectContaining({fingerprint:"provider:coinbase:BTC",ok:true,message:"coinbase: fresh exchange trade for BTC"}),
     expect.objectContaining({fingerprint:"provider:kraken:BTC",ok:false,message:expect.stringContaining("already old when received"),evidence:expect.objectContaining({event_at_ms:stale.eventAt,received_at_ms:stale.receivedAt,latency_ms:100})}),
     expect.objectContaining({fingerprint:"provider:bitstamp:BTC",ok:false,message:expect.stringContaining("request timed out")}),
   ]));
   expect(insert.mock.calls[0]?.[0]).toEqual([expect.objectContaining({score:50,providers:[
-    {...stale,usable:false,devPct:null},
+    {...stale,usable:false,devPct:null,faults:[expect.objectContaining({venue:"kraken",code:"FEED_STALE",required:true,ageAtReceiptMs:7900})]},
     {...fresh,usable:true,devPct:0},
-    {source:"bitstamp",price:null,latencyMs:null,usable:false,devPct:null,responseFailure:{code:"TIMEOUT"}},
+    {source:"bitstamp",price:null,latencyMs:null,usable:false,devPct:null,responseFailure:{code:"TIMEOUT"},faults:[expect.objectContaining({venue:"bitstamp",code:"FEED_RESPONSE_UNAVAILABLE"})]},
   ]})]);
 });
