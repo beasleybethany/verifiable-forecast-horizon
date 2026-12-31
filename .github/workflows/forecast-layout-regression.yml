@@ -3,6 +3,10 @@ on:
   pull_request:
     branches: [main]
     paths:
+      - src/components/desk/Panels.tsx
+      - src/components/desk/Panels.test.tsx
+      - src/server.ts
+      - src/test/server-security.test.ts
       - docs/HORIZON_PROJECT_INTELLIGENCE.md
       - docs/PROJECT_STATE.md
       - src/components/desk/ContractsTable.tsx
@@ -16,8 +20,6 @@ on:
       - ops/smoke/five_route_mobile.mjs
       - src/components/desk/CurrentDecision.tsx
       - src/components/desk/CurrentDecision.test.tsx
-      - src/components/desk/Panels.tsx
-      - src/components/desk/Panels.test.tsx
       - src/components/desk/PracticeTrades.tsx
       - src/components/desk/PracticeTrades.test.tsx
       - src/lib/desk/practice-exit.ts
@@ -27,6 +29,9 @@ on:
       - src/lib/desk/ingest.server.ts
       - src/lib/desk/worker.server.ts
       - src/lib/desk/ingest-timing.ts
+      - src/lib/desk/market-favorite.server.ts
+      - src/lib/desk/market-favorite.server.test.ts
+      - src/lib/desk/benchmark-readout.ts
       - src/lib/desk/expanded-coverage.ts
       - src/lib/desk/expanded-coverage.server.ts
       - src/lib/desk/expanded-coverage.server.test.ts
