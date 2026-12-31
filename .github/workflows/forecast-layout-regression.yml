@@ -3,6 +3,7 @@ on:
   pull_request:
     branches: [main]
     paths:
+      - src/lib/desk/settlement-known-answers.test.ts
       - src/lib/desk/paper-worker.server.test.ts
       - src/routes/api.public.worker.ts
       - src/routes/api.worker.ts
