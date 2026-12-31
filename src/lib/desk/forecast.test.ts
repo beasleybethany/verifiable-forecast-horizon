@@ -274,3 +274,21 @@ describe("price disagreement", () => {
     }
   });
 });
+
+describe("exact official round integrity",()=>{
+  it.each([
+    {windowStart:market.windowStart-60000}, {windowEnd:market.windowEnd+1000},
+    {windowStart:NaN}, {windowEnd:Infinity}, {yesDirection:"UNKNOWN"},
+  ])("never estimates or signals from invalid round identity: %j",patch=>{
+    const result=run({market:{...market,...patch} as MarketInput});
+    expect(result.signal).toBe("NO SIGNAL");
+    expect(result.pUp).toBeNull();
+    expect(result.gate).toBe("rules");
+  });
+  it("does not forecast before the verified round opens",()=>{
+    expect(run({now:market.windowStart-1}).pUp).toBeNull();
+  });
+  it("rejects nonpositive contract targets",()=>{
+    expect(run({market:{...market,reference:0}}).gate).toBe("reference");
+  });
+});
