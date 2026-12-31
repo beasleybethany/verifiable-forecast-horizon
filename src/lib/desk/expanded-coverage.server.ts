@@ -12,10 +12,27 @@ const cache = new Map<CoverageGroup, {at: number; rows: ExpandedMarket[]}>();
 let inFlight: {group: CoverageGroup; promise: Promise<ExpandedMarket[]>} | null = null;
 let lastReadAt: number | null = null;
 const READ_INTERVAL_MS = 15_000;
+const WORKER_START_RESERVE_MS = 10_000;
+// A public market read has a 20s outer timeout. Do not launch an optional
+// lookup late in minute 14, when it could overlap the minute-0 settlement.
+const ROLLOVER_RESERVE_MS = 20_000;
+
+function optionalReadsPaused(now: number): boolean {
+  if (expandedReadsPaused(now)) return true;
+  const elapsed = now % 60_000;
+  const minute = Math.floor(now / 60_000) % 15;
+  return elapsed < WORKER_START_RESERVE_MS ||
+    (minute === 14 && elapsed >= 60_000 - ROLLOVER_RESERVE_MS);
+}
+
+/** Space optional series calls only; never delay or retry core worker reads. */
+function staggerOptionalRead(): Promise<void> {
+  return new Promise(resolve => setTimeout(resolve, 200 + Math.floor(Math.random() * 201)));
+}
 
 /** Bounded independent research reads. Never add these assets to model writes or alerts. */
 export async function loadExpandedMarkets(group: CoverageGroup = "existing"): Promise<ExpandedMarket[]> {
-  const paused = () => expandedReadsPaused(Date.now()) || kalshiPublicCooldownMs() > 0;
+  const paused = () => optionalReadsPaused(Date.now()) || kalshiPublicCooldownMs() > 0;
   const seriesList = COVERAGE_GROUPS[group];
   const empty = ({asset,series}: CoverageSeries, status: ExpandedMarket["status"]): ExpandedMarket => ({
     asset,series,ticker:null,reference:null,yesAsk:null,noAsk:null,windowEnd:null,yesDirection:null,observedAt:Date.now(),status,
@@ -31,9 +48,15 @@ export async function loadExpandedMarkets(group: CoverageGroup = "existing"): Pr
   lastReadAt = Date.now();
   const promise = (async () => {
     const rows: ExpandedMarket[] = [];
-    for (const assetConfig of seriesList) {
+    for (const [index, assetConfig] of seriesList.entries()) {
       const {asset,series}=assetConfig;
       if (paused()) { rows.push(empty(assetConfig,"paused")); continue; }
+      if (index > 0) {
+        await staggerOptionalRead();
+        // The clock or provider cooldown may have changed during this wait.
+        // Never queue a request for later or retry a shed series automatically.
+        if (paused()) { rows.push(empty(assetConfig,"paused")); continue; }
+      }
       try {
         const response=await readMarkets(`/markets?series_ticker=${series}&status=open&limit=5`);
         const observedAt=response.fetchedAt;
