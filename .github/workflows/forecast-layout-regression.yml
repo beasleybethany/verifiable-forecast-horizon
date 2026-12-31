@@ -3,6 +3,9 @@ on:
   pull_request:
     branches: [main]
     paths:
+      - src/routes/api.worker.ts
+      - src/routes/api.public.worker.ts
+      - src/lib/desk/paper-worker.server.test.ts
       - docs/HORIZON_PROJECT_INTELLIGENCE.md
       - docs/PROJECT_STATE.md
       - src/components/desk/ContractsTable.tsx
@@ -24,10 +27,10 @@ on:
       - src/lib/desk/settle.server.ts
       - src/lib/desk/ingest.server.ts
       - src/lib/desk/worker.server.ts
-      - src/routes/api.worker.ts
-      - src/routes/api.public.worker.ts
-      - src/lib/desk/paper-worker.server.test.ts
       - src/lib/desk/ingest-timing.ts
+      - src/lib/desk/market-favorite.server.ts
+      - src/lib/desk/market-favorite.server.test.ts
+      - src/lib/desk/benchmark-readout.ts
       - src/lib/desk/expanded-coverage.ts
       - src/lib/desk/expanded-coverage.server.ts
       - src/lib/desk/expanded-coverage.server.test.ts
