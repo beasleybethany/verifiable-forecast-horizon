@@ -72,3 +72,27 @@ it("distinguishes recorded skips, incomplete records and simulated entries in th
   expect(csv).toContain('"recorded_skip"');
   expect(csv).toContain('"settled_simulation"');
 });
+
+it("shows hypothetical direct-member rounding separately from the stored break-even", async () => {
+  vi.mocked(getPublicMarketFavorite).mockResolvedValue({active:true,rows:[
+    {...rows[0]!,ask_units:9900,fee_units:100,official_result:"YES",pnl_units:0},
+  ]});
+  const client = new QueryClient({defaultOptions:{queries:{retry:false}}});
+  render(<QueryClientProvider client={client}><MarketFavoriteResults/></QueryClientProvider>);
+  expect(await screen.findByText(/Break-even/)).toBeVisible();
+  const alternate = within(screen.getByLabelText("Hypothetical direct-member rounding"));
+  expect(alternate.getByText("+$0.0093")).toBeVisible();
+  expect(alternate.getByText(/Hypothetical fees: \$0\.0007/)).toBeVisible();
+  expect(alternate.getByText(/Not actual fills or account charges/)).toBeVisible();
+});
+
+it("does not manufacture the parallel figure when a settled row is unreconciled", async () => {
+  vi.mocked(getPublicMarketFavorite).mockResolvedValue({active:true,rows:[
+    {...rows[0]!,pnl_units:1},
+  ]});
+  const client = new QueryClient({defaultOptions:{queries:{retry:false}}});
+  render(<QueryClientProvider client={client}><MarketFavoriteResults/></QueryClientProvider>);
+  const alternate = within(await screen.findByLabelText("Hypothetical direct-member rounding"));
+  expect(alternate.getByText(/Unavailable: settlement records/)).toBeVisible();
+  expect(alternate.queryByText(/Parallel simulated net/)).toBeNull();
+});

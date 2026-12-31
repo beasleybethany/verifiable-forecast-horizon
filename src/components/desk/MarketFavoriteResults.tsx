@@ -1,4 +1,4 @@
-import { type BenchmarkExportRow, benchmarkAssetCoverage, benchmarkAttribution, benchmarkCashflow, benchmarkCsv, benchmarkReadout, benchmarkSkipLabel } from "@/lib/desk/benchmark-readout";
+import { type BenchmarkExportRow, benchmarkAssetCoverage, benchmarkAttribution, benchmarkCashflow, benchmarkCsv, benchmarkDirectMemberCounterfactual, benchmarkReadout, benchmarkSkipLabel } from "@/lib/desk/benchmark-readout";
 import { useQuery } from "@tanstack/react-query";
 import { getPublicMarketFavorite } from "@/lib/desk-data.functions";
 import { BenchmarkVisuals } from "./BenchmarkVisuals";
@@ -47,6 +47,7 @@ export function MarketFavoriteResults({ compact = false, asset = null }: { compa
   const net = settled ? netUnits/10_000 : null;
   const flow = !compact ? benchmarkCashflow(rows,settled) : null;
   const attribution = !compact ? benchmarkAttribution(rows,settled) : null;
+  const counterfactual = !compact ? benchmarkDirectMemberCounterfactual(rows, settled) : null;
   const coverage = !compact ? benchmarkAssetCoverage(rows) : [];
   const exportBenchmark = () => {
     const url = URL.createObjectURL(new Blob([benchmarkCsv(rows)],{type:"text/csv;charset=utf-8"}));
@@ -70,6 +71,14 @@ export function MarketFavoriteResults({ compact = false, asset = null }: { compa
     {q.isPending ? <p>Loading benchmark results…</p> : q.isError ? <p>Benchmark unavailable. <button type="button" onClick={()=>void q.refetch()}>Retry</button></p> : rows.length === 0 ? <p>No benchmark checks for {asset ?? "any asset"} in the loaded history.</p> : <>
       <p>{rows.length} latest recorded checks · {wins} won · {losses} lost · {settled-wins-losses} break-even · {pending} waiting · {skipped} skipped.</p>
       <NetPaperResult net={net} precision={4} />
+      {settled > 0 && <section className="rounded-md border border-border p-3 space-y-1" aria-label="Hypothetical direct-member rounding">
+        <h4 className="text-sm font-semibold">Hypothetical direct-member rounding</h4>
+        {counterfactual ? <>
+          <p className="desk-num">Parallel simulated net: <strong>{counterfactual.netUnits < 0 ? "−" : counterfactual.netUnits > 0 ? "+" : ""}${(Math.abs(counterfactual.netUnits)/10_000).toFixed(4)}</strong></p>
+          <p className="text-sm">Hypothetical fees: ${(counterfactual.feeUnits/10_000).toFixed(4)} · {counterfactual.settled} reconciled settled simulations.</p>
+        </> : <p className="text-sm">Unavailable: settlement records or supported fee assumptions could not be reconciled.</p>}
+        <p className="decision-muted">Same saved asking prices and outcomes, with the standard 7% quadratic taker fee (1× multiplier) and $0.0001 direct-member balance rounding, assuming one fill of one contract. Not actual fills or account charges. Recorded estimated costs, results and eligibility above are unchanged.</p>
+      </section>}
       {attribution && <dl className="instrument-payoff" aria-label="Average simulated result after costs">
         <div><dt>Average gain</dt><dd className="desk-num text-up">{attribution.avgGain !== null ? `+${dollars(attribution.avgGain)}` : "—"}</dd></div>
         <div><dt>Average loss</dt><dd className="desk-num text-dn">{attribution.avgLoss !== null ? `−${dollars(-attribution.avgLoss)}` : "—"}</dd></div>
