@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { getAsset } from "./desk/assets";
-import { krakenBarsResult, spotFeedList, latestKrakenTrade, serverEvidence, restSpot } from "./spot.server";
+import { krakenBarsResult, spotFeedList, latestKrakenTrade, serverEvidence, restSpot, describeSpotPayload } from "./spot.server";
 
 describe("server spot-feed freshness", () => {
   const asset = { coinbase: "BTC-USD", krakenRest: "XBTUSD", bitstamp: "btcusd" };
@@ -109,14 +109,54 @@ it("retains safe, distinct response failure reasons without raw error text", asy
   vi.stubGlobal("fetch", vi.fn(async (url: string) => {
     if (url.includes("coinbase")) throw new DOMException("private detail", "TimeoutError");
     if (url.includes("kraken")) return {ok:false,status:503,headers:new Headers()};
-    return {ok:true,json:async()=>[{price:"invalid",date:"1"}]};
+    return {ok:true,status:200,json:async()=>[{price:"invalid",date:"1"}]};
   }));
   try {
     const result = await restSpot(getAsset("BTC"));
     expect(result).toEqual({quotes:[],failed:["coinbase","kraken","bitstamp"],responseFailures:{
-      coinbase:{code:"TIMEOUT"},kraken:{code:"HTTP_ERROR",status:503},bitstamp:{code:"INVALID_PRICE"},
+      coinbase:{code:"TIMEOUT",latencyMs:expect.any(Number)},kraken:{code:"HTTP_ERROR",status:503,latencyMs:expect.any(Number)},bitstamp:{code:"INVALID_PRICE",status:200,latencyMs:expect.any(Number),payloadShape:{kind:"array",knownKeys:[],otherKeyCount:0,itemCount:1,firstItemKind:"object",firstItemKeys:{knownKeys:["price","date"],otherKeyCount:0}}},
     }});
   } finally {
     vi.unstubAllGlobals();
   }
+});
+
+
+describe("bounded, redacted response evidence", () => {
+  const {coinbase: _c, krakenRest: _k, ...doge} = getAsset("DOGE");
+  afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+
+  it("records the exact response status, elapsed time and allowlisted shape for an empty trade response", async () => {
+    vi.spyOn(Date, "now").mockReturnValueOnce(1000).mockReturnValue(1250);
+    vi.stubGlobal("fetch", vi.fn(async () => ({ok:true,status:200,json:async()=>[]})));
+    const result = await restSpot(doge);
+    expect(result).toEqual({quotes:[],failed:["bitstamp"],responseFailures:{
+      bitstamp:{code:"INVALID_PRICE",status:200,latencyMs:250,payloadShape:{
+        kind:"array",knownKeys:[],otherKeyCount:0,itemCount:0,
+      }},
+    }});
+  });
+
+  it("records HTTP status even when body JSON parsing fails, but never stores the exception", async () => {
+    vi.spyOn(Date, "now").mockReturnValueOnce(1000).mockReturnValue(1150);
+    vi.stubGlobal("fetch", vi.fn(async () => ({ok:true,status:202,json:async()=>{throw new Error("private response body");}})));
+    const result = await restSpot(doge);
+    expect(result.responseFailures["bitstamp"]).toEqual({code:"RESPONSE_UNAVAILABLE",status:202,latencyMs:150});
+    expect(JSON.stringify(result)).not.toContain("private response body");
+  });
+
+  it("keeps recognized field names only, never arbitrary keys, nested values or scalar bodies", async () => {
+    vi.stubGlobal("fetch",vi.fn(async()=>({ok:true,status:200,json:async()=>[
+      {price:"private invalid price",date:"123", "private-api-key": "secret", error: {token:"private token"}}
+    ]})));
+    const result = await restSpot(doge);
+    expect(result.responseFailures["bitstamp"]).toMatchObject({code:"INVALID_PRICE",status:200,payloadShape:{
+      kind:"array",itemCount:1,firstItemKind:"object",firstItemKeys:{knownKeys:["price","date","error"],otherKeyCount:1},
+    }});
+    expect(JSON.stringify(result)).not.toContain("private");
+    expect(JSON.stringify(result)).not.toContain("secret");
+    expect(describeSpotPayload("private scalar body")).toEqual({kind:"string",knownKeys:[],otherKeyCount:0});
+    expect(describeSpotPayload(Array(1001).fill("private"))).toMatchObject({kind:"array",itemCount:1000,itemCountCapped:true,firstItemKind:"string"});
+    expect(describeSpotPayload({"private-token":"secret", result:[] })).toEqual({kind:"object",knownKeys:["result"],otherKeyCount:1});
+  });
 });

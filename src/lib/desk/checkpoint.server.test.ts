@@ -3,6 +3,7 @@ import { recordCheckpoints } from "./checkpoint.server";
 import { serverEvidence } from "../spot.server";
 import type { Admin } from "./server/admin";
 import type { MarketView } from "./types";
+import { NO_GUARDS } from "./forecast";
 
 vi.mock("../spot.server", () => ({ serverEvidence: vi.fn() }));
 
@@ -159,4 +160,31 @@ it("persists each stale trade once with its original timestamp and no disagreeme
     {...fresh,usable:true,devPct:0},
     {source:"bitstamp",price:null,latencyMs:null,usable:false,devPct:null,responseFailure:{code:"TIMEOUT"}},
   ]})]);
+});
+
+
+it("persists diagnosed INVALID_PRICE evidence without creating a usable quote or changing the feed gate", async () => {
+  const due = start + 180000;
+  const candidate = { ...market, ticker: "TEST-INVALID-PRICE-EVIDENCE" };
+  const failure = {code:"INVALID_PRICE",status:200,latencyMs:231,payloadShape:{kind:"array",knownKeys:[],otherKeyCount:0,itemCount:0}} as const;
+  vi.mocked(serverEvidence).mockResolvedValueOnce({
+    live:{healthy:false,median:null,feedsLive:0,spreadPct:null,bars:[]},
+    quotes:[],failed:["coinbase","kraken","bitstamp"],responseFailures:{bitstamp:{...failure,payloadShape:{...failure.payloadShape,knownKeys:[]}}},filled:0,disagreementPct:null,score:0,observedAt:due,barError:null,
+  });
+  const lookup=mockAdmin({data:[],error:null});
+  lookup.upsert.mockResolvedValue({error:null});
+  const insert=vi.fn().mockResolvedValue({error:null});
+  const admin={from:vi.fn((table:string)=>table==="data_quality"?{insert}:lookup.from())} as unknown as Admin;
+  const result = await recordCheckpoints(admin,[candidate],due,{BTC:NO_GUARDS});
+  const fault = {venue:"bitstamp",required:false,code:"FEED_RESPONSE_UNAVAILABLE",responseFailureCode:"INVALID_PRICE",httpStatus:200,latencyMs:231};
+  expect(result.checks).toEqual(expect.arrayContaining([
+    expect.objectContaining({fingerprint:"provider:bitstamp:BTC",ok:false,evidence:expect.objectContaining({latency_ms:231,response_failure:failure,faults:[fault]})}),
+  ]));
+  expect(insert.mock.calls[0]?.[0]).toEqual([expect.objectContaining({providers:expect.arrayContaining([
+    {source:"bitstamp",price:null,latencyMs:231,usable:false,devPct:null,responseFailure:failure},
+  ])})]);
+  expect(lookup.upsert.mock.calls[0]?.[0]).toEqual([expect.objectContaining({
+    signal:"NO SIGNAL",gate:"feed",p_up_baseline:null,p_up_calibrated:null,
+    inputs:expect.objectContaining({sources:[],responseFailures:{bitstamp:failure},feedFaults:expect.arrayContaining([fault])}),
+  })]);
 });

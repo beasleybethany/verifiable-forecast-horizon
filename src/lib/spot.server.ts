@@ -10,8 +10,9 @@ import { ProviderHttpError, rateLimitHeaders } from "./desk/history-cooldown";
 
 const T = 6000;
 
-async function j(url: string): Promise<unknown> {
+async function j(url: string, onResponse?: (status: number) => void): Promise<unknown> {
   const r = await fetch(url, { headers: { Accept: "application/json", "User-Agent": "kalshi-edge-desk" }, signal: AbortSignal.timeout(T) });
+  onResponse?.(r.status);
   if (!r.ok) throw new ProviderHttpError(new URL(url).host, r.status, r.status === 429 ? r.headers.get("Retry-After") : null, r.status === 429 ? rateLimitHeaders(r.headers) : {});
   return r.json();
 }
@@ -69,18 +70,80 @@ function latestBitstampTrade(raw: unknown): TimedPrice {
     .filter(v=>Number.isFinite(v.eventAt)&&Number.isFinite(v.price)&&v.price>0).sort((a,b)=>b.eventAt-a.eventAt)[0]??{price:NaN,eventAt:NaN};
 }
 
-export type SpotResponseFailure =
+// Never persist arbitrary JSON key strings or values. Only recognized trade
+// fields may appear in diagnostic shape summaries; unexpected keys are counted.
+const SAFE_TRADE_KEYS = ["price", "time", "date", "amount", "tid", "type", "trade_id", "size", "side",
+  "bid", "ask", "volume", "error", "result", "last", "code", "status", "message"] as const;
+type JsonKind = "array" | "object" | "null" | "string" | "number" | "boolean" | "unknown";
+type KeyShape = { knownKeys: string[]; otherKeyCount: number };
+export type SpotPayloadShape = KeyShape & {
+  kind: JsonKind;
+  itemCount?: number;
+  itemCountCapped?: boolean;
+  firstItemKind?: JsonKind;
+  firstItemKeys?: KeyShape;
+};
+function jsonKind(raw: unknown): JsonKind {
+  if (raw === null) return "null";
+  if (Array.isArray(raw)) return "array";
+  switch (typeof raw) {
+    case "object": return "object";
+    case "string": return "string";
+    case "number": return "number";
+    case "boolean": return "boolean";
+    default: return "unknown";
+  }
+}
+function keyShape(raw: unknown): KeyShape {
+  if (jsonKind(raw) !== "object") return { knownKeys: [], otherKeyCount: 0 };
+  const row = raw as Record<string, unknown>;
+  const knownKeys = SAFE_TRADE_KEYS.filter(key => Object.hasOwn(row, key));
+  return { knownKeys: [...knownKeys], otherKeyCount: Math.min(1000, Object.keys(row).length - knownKeys.length) };
+}
+export function describeSpotPayload(raw: unknown): SpotPayloadShape {
+  const kind = jsonKind(raw);
+  return {
+    kind, ...keyShape(raw),
+    ...(Array.isArray(raw) ? {
+      itemCount: Math.min(1000, raw.length),
+      ...(raw.length > 1000 ? { itemCountCapped: true } : {}),
+      ...(raw.length ? { firstItemKind: jsonKind(raw[0]), ...(jsonKind(raw[0]) === "object" ? { firstItemKeys: keyShape(raw[0]) } : {}) } : {}),
+    } : {}),
+  };
+}
+type SpotFailureMetadata = { latencyMs?: number; status?: number; payloadShape?: SpotPayloadShape };
+export type SpotResponseFailure = SpotFailureMetadata & (
   | { code: "HTTP_ERROR"; status: number }
-  | { code: "TIMEOUT" | "ABORTED" | "INVALID_PRICE" | "RESPONSE_UNAVAILABLE" };
+  | { code: "TIMEOUT" | "ABORTED" | "INVALID_PRICE" | "RESPONSE_UNAVAILABLE" }
+);
 
 export async function restSpot(asset: AssetConfig): Promise<{ quotes: SpotQuote[]; failed: string[]; responseFailures: Record<string, SpotResponseFailure> }> {
-  const timed = async (source: string, url: string, pick: (d: unknown) => TimedPrice): Promise<SpotQuote> => {
+  type Observation = { quote: SpotQuote } | { failure: SpotResponseFailure };
+  const timed = async (source: string, url: string, pick: (d: unknown) => TimedPrice): Promise<Observation> => {
     const t0 = Date.now();
-    const d = await j(url);
-    const receivedAt=Date.now();
-    return { source, ...pick(d), receivedAt, latencyMs: receivedAt - t0 };
+    let status: number | undefined;
+    let d: unknown;
+    let receivedAt: number | undefined;
+    const metadata = (): SpotFailureMetadata => ({
+      latencyMs: Math.max(0, (receivedAt ?? Date.now()) - t0),
+      ...(status !== undefined ? { status } : {}),
+      ...(receivedAt !== undefined ? { payloadShape: describeSpotPayload(d) } : {}),
+    });
+    try {
+      d = await j(url, value => { if (Number.isInteger(value) && value >= 100 && value <= 599) status = value; });
+      receivedAt = Date.now();
+      const quote = { source, ...pick(d), receivedAt, latencyMs: receivedAt - t0 };
+      return Number.isFinite(quote.price) && quote.price > 0 ? { quote }
+        : { failure: { code: "INVALID_PRICE", ...metadata() } };
+    } catch (error) {
+      const detail = metadata();
+      if (error instanceof ProviderHttpError) return { failure: { ...detail, code: "HTTP_ERROR", status: error.status } };
+      if ((error instanceof Error || error instanceof DOMException) && error.name === "TimeoutError") return { failure: { ...detail, code: "TIMEOUT" } };
+      if ((error instanceof Error || error instanceof DOMException) && error.name === "AbortError") return { failure: { ...detail, code: "ABORTED" } };
+      return { failure: { ...detail, code: "RESPONSE_UNAVAILABLE" } };
+    }
   };
-  const jobs: { source: string; p: Promise<SpotQuote> }[] = [];
+  const jobs: { source: string; p: Promise<Observation> }[] = [];
   if (asset.coinbase) jobs.push({ source: "coinbase", p: timed("coinbase", `https://api.exchange.coinbase.com/products/${asset.coinbase}/ticker`, (d) => { const t=d as {price:string;time:string}; return {price:Number(t.price),eventAt:Date.parse(t.time)}; }) });
   if (asset.krakenRest) jobs.push({ source: "kraken", p: timed("kraken", `https://api.kraken.com/0/public/Trades?pair=${asset.krakenRest}&count=10`, latestKrakenTrade) });
   if (asset.bitstamp) jobs.push({ source: "bitstamp", p: timed("bitstamp", `https://www.bitstamp.net/api/v2/transactions/${asset.bitstamp}/?time=minute`, latestBitstampTrade) });
@@ -90,15 +153,11 @@ export async function restSpot(asset: AssetConfig): Promise<{ quotes: SpotQuote[
   const responseFailures: Record<string, SpotResponseFailure> = {};
   settled.forEach((s, i) => {
     const source = jobs[i]!.source;
-    if (s.status === "fulfilled" && Number.isFinite(s.value.price) && s.value.price > 0) quotes.push(s.value);
-    else {
-      failed.push(source);
-      if (s.status === "fulfilled") responseFailures[source] = { code: "INVALID_PRICE" };
-      else if (s.reason instanceof ProviderHttpError) responseFailures[source] = { code: "HTTP_ERROR", status: s.reason.status };
-      else if ((s.reason instanceof Error || s.reason instanceof DOMException) && s.reason.name === "TimeoutError") responseFailures[source] = { code: "TIMEOUT" };
-      else if ((s.reason instanceof Error || s.reason instanceof DOMException) && s.reason.name === "AbortError") responseFailures[source] = { code: "ABORTED" };
-      else responseFailures[source] = { code: "RESPONSE_UNAVAILABLE" };
-    }
+    if (s.status === "fulfilled") {
+      if ("quote" in s.value) { quotes.push(s.value.quote); return; }
+      responseFailures[source] = s.value.failure;
+    } else responseFailures[source] = { code: "RESPONSE_UNAVAILABLE" };
+    failed.push(source);
   });
   return { quotes, failed, responseFailures };
 }

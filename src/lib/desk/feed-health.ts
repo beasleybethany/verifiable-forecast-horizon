@@ -55,6 +55,8 @@ export function hasAgreedPrices(spreadPct: number | null): boolean {
 }
 
 export const RECORDED_EVENT_MAX_AGE_MS = 4_000;
+const RESPONSE_FAILURE_CODES = ["HTTP_ERROR", "TIMEOUT", "ABORTED", "INVALID_PRICE", "RESPONSE_UNAVAILABLE"] as const;
+type RecordedResponseFailureCode = (typeof RESPONSE_FAILURE_CODES)[number];
 export type RecordedFeedFault = {
   venue: "coinbase" | "kraken" | "bitstamp";
   required: boolean;
@@ -62,10 +64,27 @@ export type RecordedFeedFault = {
   ageMs?: number;
   ageAtReceiptMs?: number;
   latencyMs?: number;
+  responseFailureCode?: RecordedResponseFailureCode;
+  httpStatus?: number;
 };
 
+// Only expose validated constants/numbers. Even a legacy or tampered record
+// cannot send arbitrary provider payloads, messages or JSON keys to the browser.
+function recordedFailureDetails(responseFailures: unknown, venue: string): Pick<RecordedFeedFault, "responseFailureCode" | "httpStatus" | "latencyMs"> {
+  if (!responseFailures || typeof responseFailures !== "object" || Array.isArray(responseFailures) || !Object.hasOwn(responseFailures, venue)) return {};
+  const raw = (responseFailures as Record<string, unknown>)[venue];
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
+  const { code, status, latencyMs } = raw as Record<string, unknown>;
+  if (!RESPONSE_FAILURE_CODES.some(value => value === code)) return {};
+  return {
+    responseFailureCode: code as RecordedResponseFailureCode,
+    ...(typeof status === "number" && Number.isInteger(status) && status >= 100 && status <= 599 ? { httpStatus: status } : {}),
+    ...(typeof latencyMs === "number" && Number.isSafeInteger(latencyMs) && latencyMs >= 0 ? { latencyMs } : {}),
+  };
+}
+
 /** Diagnostic only. Use the recorded completion time, not today's time. */
-export function recordedSpotFaults(sources: unknown, observedAt: number): RecordedFeedFault[] {
+export function recordedSpotFaults(sources: unknown, observedAt: number, responseFailures?: unknown): RecordedFeedFault[] {
   if (!Array.isArray(sources) || !Number.isFinite(observedAt)) return [];
   const venues = ["coinbase", "kraken", "bitstamp"] as const;
   const rows = sources.filter((r): r is Record<string, unknown> => !!r && typeof r === "object" && !Array.isArray(r));
@@ -76,7 +95,7 @@ export function recordedSpotFaults(sources: unknown, observedAt: number): Record
     const matches = rows.filter(r=>r["source"]===venue);
     const r = matches.length===1 ? matches[0] : undefined;
     if (!r || typeof r["price"] !== "number" || !Number.isFinite(r["price"]) || r["price"]<=0) {
-      faults.push({venue,required,code:"FEED_RESPONSE_UNAVAILABLE"}); continue;
+      faults.push({venue,required,code:"FEED_RESPONSE_UNAVAILABLE",...recordedFailureDetails(responseFailures,venue)}); continue;
     }
     const event = r["eventAt"], received = r["receivedAt"], latency = r["latencyMs"];
     if (typeof event !== "number" || typeof received !== "number" || typeof latency !== "number" ||
@@ -104,6 +123,9 @@ export function recordedFeedFaultLabel(fault: RecordedFeedFault): string {
     }
     case "FEED_LATENCY": return venue + ": response latency " + ((fault.latencyMs??0)/1000).toFixed(3) + "s (limit 4s)";
     case "FEED_TIMESTAMP_INVALID": return venue + ": event or receipt timestamp could not be verified";
-    case "FEED_RESPONSE_UNAVAILABLE": return venue + ": no usable response recorded; cause unknown";
+    case "FEED_RESPONSE_UNAVAILABLE": return venue + ": no usable response recorded; " + (fault.responseFailureCode
+      ? fault.responseFailureCode + (fault.httpStatus !== undefined ? ` (HTTP ${fault.httpStatus})` : "") +
+        (fault.latencyMs !== undefined ? `; response attempt ${fault.latencyMs}ms` : "")
+      : "cause unknown");
   }
 }
