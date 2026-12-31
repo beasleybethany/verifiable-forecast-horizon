@@ -69,7 +69,11 @@ function latestBitstampTrade(raw: unknown): TimedPrice {
     .filter(v=>Number.isFinite(v.eventAt)&&Number.isFinite(v.price)&&v.price>0).sort((a,b)=>b.eventAt-a.eventAt)[0]??{price:NaN,eventAt:NaN};
 }
 
-export async function restSpot(asset: AssetConfig): Promise<{ quotes: SpotQuote[]; failed: string[] }> {
+export type SpotResponseFailure =
+  | { code: "HTTP_ERROR"; status: number }
+  | { code: "TIMEOUT" | "ABORTED" | "INVALID_PRICE" | "RESPONSE_UNAVAILABLE" };
+
+export async function restSpot(asset: AssetConfig): Promise<{ quotes: SpotQuote[]; failed: string[]; responseFailures: Record<string, SpotResponseFailure> }> {
   const timed = async (source: string, url: string, pick: (d: unknown) => TimedPrice): Promise<SpotQuote> => {
     const t0 = Date.now();
     const d = await j(url);
@@ -83,11 +87,20 @@ export async function restSpot(asset: AssetConfig): Promise<{ quotes: SpotQuote[
   const settled = await Promise.allSettled(jobs.map((x) => x.p));
   const quotes: SpotQuote[] = [];
   const failed: string[] = [];
+  const responseFailures: Record<string, SpotResponseFailure> = {};
   settled.forEach((s, i) => {
+    const source = jobs[i]!.source;
     if (s.status === "fulfilled" && Number.isFinite(s.value.price) && s.value.price > 0) quotes.push(s.value);
-    else failed.push(jobs[i]!.source);
+    else {
+      failed.push(source);
+      if (s.status === "fulfilled") responseFailures[source] = { code: "INVALID_PRICE" };
+      else if (s.reason instanceof ProviderHttpError) responseFailures[source] = { code: "HTTP_ERROR", status: s.reason.status };
+      else if ((s.reason instanceof Error || s.reason instanceof DOMException) && s.reason.name === "TimeoutError") responseFailures[source] = { code: "TIMEOUT" };
+      else if ((s.reason instanceof Error || s.reason instanceof DOMException) && s.reason.name === "AbortError") responseFailures[source] = { code: "ABORTED" };
+      else responseFailures[source] = { code: "RESPONSE_UNAVAILABLE" };
+    }
   });
-  return { quotes, failed };
+  return { quotes, failed, responseFailures };
 }
 
 export function median(xs: number[]): number | null {
@@ -97,7 +110,7 @@ export function median(xs: number[]): number | null {
   return s.length % 2 ? (s[m] ?? null) : ((s[m - 1] ?? 0) + (s[m] ?? 0)) / 2;
 }
 
-export interface Evidence { live: LiveInput; quotes: SpotQuote[]; failed: string[]; filled: number; disagreementPct: number | null; score: number; observedAt: number; barError: string | null }
+export interface Evidence { live: LiveInput; quotes: SpotQuote[]; failed: string[]; filled: number; disagreementPct: number | null; score: number; observedAt: number; barError: string | null; responseFailures?: Record<string, SpotResponseFailure> }
 
 /** A network response time is not a trade timestamp. Both must be verified. */
 export function quoteAgeMs(quote: SpotQuote, observedAt: number): number {
@@ -149,5 +162,6 @@ export async function serverEvidence(asset: AssetConfig, now: number): Promise<E
     disagreementPct,
     score,
     barError: barsResult.error,
+    responseFailures: spot.responseFailures,
   };
 }
