@@ -1,11 +1,19 @@
-// Captures the original Error out-of-band so server.ts can recover the stack
-// when h3 has already swallowed the throw into a generic 500 Response.
+import { AsyncLocalStorage } from "node:async_hooks";
 
-let lastCapturedError: { error: unknown; at: number } | undefined;
+// Recover an h3-swallowed exception only within the originating request.
+// Background and concurrent request logs still reach the console, but cannot
+// be incorrectly attributed to a different response.
+type CaptureScope = { last?: { error: unknown; at: number } };
+const captureScope = new AsyncLocalStorage<CaptureScope>();
 const TTL_MS = 5_000;
 
+export function runWithErrorCapture<T>(handler: () => T): T {
+  return captureScope.run({}, handler);
+}
+
 function record(error: unknown) {
-  lastCapturedError = { error, at: Date.now() };
+  const scope = captureScope.getStore();
+  if (scope) scope.last = { error, at: Date.now() };
 }
 
 // h3's HTTPError serializes to {"status":500,"unhandled":true,"message":"HTTPError"} —
@@ -70,12 +78,9 @@ if (typeof globalThis.addEventListener === "function") {
 }
 
 export function consumeLastCapturedError(): unknown {
-  if (!lastCapturedError) return undefined;
-  if (Date.now() - lastCapturedError.at > TTL_MS) {
-    lastCapturedError = undefined;
-    return undefined;
-  }
-  const { error } = lastCapturedError;
-  lastCapturedError = undefined;
-  return error;
+  const scope = captureScope.getStore();
+  const captured = scope?.last;
+  if (!scope || !captured) return undefined;
+  delete scope.last;
+  return Date.now() - captured.at <= TTL_MS ? captured.error : undefined;
 }
