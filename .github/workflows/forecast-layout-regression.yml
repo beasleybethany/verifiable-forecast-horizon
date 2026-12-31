@@ -3,6 +3,8 @@ on:
   pull_request:
     branches: [main]
     paths:
+      - src/components/desk/ContractsTable.tsx
+      - src/styles.css
       - src/components/desk/FooterPanels.tsx
       - src/hooks/useBackendStream.ts
       - src/components/desk/ExpandedCryptoCoverage.tsx
