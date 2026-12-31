@@ -3,6 +3,7 @@ on:
   pull_request:
     branches: [main]
     paths:
+      - ops/security/verify-critical-security.sql
       - src/components/desk/MarketFavoriteResults.test.tsx
       - src/lib/desk/benchmark-readout.test.ts
       - src/lib/desk/record-gap-coverage.ts
