@@ -9,15 +9,9 @@ import type { LiveInput } from "./desk/forecast";
 import { ProviderHttpError, rateLimitHeaders } from "./desk/history-cooldown";
 
 const T = 6000;
-// Canonical checkpoints have an absolute deadline, shared across queued assets.
-// Historical ingestion and other consumers retain their existing request budget.
-export const CHECKPOINT_VENUE_TIMEOUT_MS = 2200;
-class CheckpointDeadlineError extends Error {}
 
-async function j(url: string, deadlineAt?: number): Promise<unknown> {
-  const timeout = deadlineAt === undefined ? T : Math.min(CHECKPOINT_VENUE_TIMEOUT_MS, Math.floor(deadlineAt - Date.now()));
-  if (!Number.isFinite(timeout) || timeout <= 0) throw new CheckpointDeadlineError("Checkpoint deadline exhausted before request");
-  const r = await fetch(url, { headers: { Accept: "application/json", "User-Agent": "kalshi-edge-desk" }, signal: AbortSignal.timeout(timeout) });
+async function j(url: string): Promise<unknown> {
+  const r = await fetch(url, { headers: { Accept: "application/json", "User-Agent": "kalshi-edge-desk" }, signal: AbortSignal.timeout(T) });
   if (!r.ok) throw new ProviderHttpError(new URL(url).host, r.status, r.status === 429 ? r.headers.get("Retry-After") : null, r.status === 429 ? rateLimitHeaders(r.headers) : {});
   return r.json();
 }
@@ -37,9 +31,9 @@ export async function coinbaseRange(product: string, startMs: number, endMs: num
 }
 
 /** Kraken 1m OHLC (fresh, ~720 bars). Returns closed bars (gap-filled) and the in-progress bar. */
-export async function krakenBars(asset: AssetConfig, now: number, deadlineAt?: number): Promise<{ bars: Bar[]; current: Bar | null; filled: number }> {
+export async function krakenBars(asset: AssetConfig, now: number): Promise<{ bars: Bar[]; current: Bar | null; filled: number }> {
   if (!asset.krakenRest) return { bars: [], current: null, filled: 0 };
-  const d = (await j(`https://api.kraken.com/0/public/OHLC?pair=${asset.krakenRest}&interval=1`, deadlineAt)) as { error?: string[]; result?: Record<string, unknown> };
+  const d = (await j(`https://api.kraken.com/0/public/OHLC?pair=${asset.krakenRest}&interval=1`)) as { error?: string[]; result?: Record<string, unknown> };
   if (d.error?.length) throw new Error(`kraken ${d.error.join(",")}`);
   const key = Object.keys(d.result ?? {}).find((k) => k !== "last");
   const rows = (key ? (d.result![key] as (string | number)[][]) : []).map((r) => ({ t: Number(r[0]) * 1000, o: Number(r[1]), h: Number(r[2]), l: Number(r[3]), c: Number(r[4]), v: Number(r[6]) }));
@@ -50,11 +44,11 @@ export async function krakenBars(asset: AssetConfig, now: number, deadlineAt?: n
   return { bars, current, filled };
 }
 
-export async function krakenBarsResult(asset: AssetConfig, now: number, deadlineAt?: number): Promise<{ value: { bars: Bar[]; current: Bar | null; filled: number }; error: string | null; failure?: SpotResponseFailure }> {
+export async function krakenBarsResult(asset: AssetConfig, now: number): Promise<{ value: { bars: Bar[]; current: Bar | null; filled: number }; error: string | null }> {
   try {
-    return { value: await krakenBars(asset, now, deadlineAt), error: null };
+    return { value: await krakenBars(asset, now), error: null };
   } catch (error) {
-    return { value: { bars: [], current: null, filled: 0 }, error: error instanceof Error ? error.message : String(error), failure: responseFailure(error) };
+    return { value: { bars: [], current: null, filled: 0 }, error: error instanceof Error ? error.message : String(error) };
   }
 }
 
@@ -77,22 +71,12 @@ function latestBitstampTrade(raw: unknown): TimedPrice {
 
 export type SpotResponseFailure =
   | { code: "HTTP_ERROR"; status: number }
-  | { code: "TIMEOUT" | "DEADLINE_EXHAUSTED" | "ABORTED" | "INVALID_PRICE" | "RESPONSE_UNAVAILABLE" };
+  | { code: "TIMEOUT" | "ABORTED" | "INVALID_PRICE" | "RESPONSE_UNAVAILABLE" };
 
-function responseFailure(reason: unknown): SpotResponseFailure {
-  if (reason instanceof CheckpointDeadlineError) return { code: "DEADLINE_EXHAUSTED" };
-  if (reason instanceof ProviderHttpError) return { code: "HTTP_ERROR", status: reason.status };
-  if (reason instanceof Error || reason instanceof DOMException) {
-    if (reason.name === "TimeoutError") return { code: "TIMEOUT" };
-    if (reason.name === "AbortError") return { code: "ABORTED" };
-  }
-  return { code: "RESPONSE_UNAVAILABLE" };
-}
-
-export async function restSpot(asset: AssetConfig, deadlineAt?: number): Promise<{ quotes: SpotQuote[]; failed: string[]; responseFailures: Record<string, SpotResponseFailure> }> {
+export async function restSpot(asset: AssetConfig): Promise<{ quotes: SpotQuote[]; failed: string[]; responseFailures: Record<string, SpotResponseFailure> }> {
   const timed = async (source: string, url: string, pick: (d: unknown) => TimedPrice): Promise<SpotQuote> => {
     const t0 = Date.now();
-    const d = await j(url, deadlineAt);
+    const d = await j(url);
     const receivedAt=Date.now();
     return { source, ...pick(d), receivedAt, latencyMs: receivedAt - t0 };
   };
@@ -110,7 +94,10 @@ export async function restSpot(asset: AssetConfig, deadlineAt?: number): Promise
     else {
       failed.push(source);
       if (s.status === "fulfilled") responseFailures[source] = { code: "INVALID_PRICE" };
-      else responseFailures[source] = responseFailure(s.reason);
+      else if (s.reason instanceof ProviderHttpError) responseFailures[source] = { code: "HTTP_ERROR", status: s.reason.status };
+      else if ((s.reason instanceof Error || s.reason instanceof DOMException) && s.reason.name === "TimeoutError") responseFailures[source] = { code: "TIMEOUT" };
+      else if ((s.reason instanceof Error || s.reason instanceof DOMException) && s.reason.name === "AbortError") responseFailures[source] = { code: "ABORTED" };
+      else responseFailures[source] = { code: "RESPONSE_UNAVAILABLE" };
     }
   });
   return { quotes, failed, responseFailures };
@@ -123,7 +110,7 @@ export function median(xs: number[]): number | null {
   return s.length % 2 ? (s[m] ?? null) : ((s[m - 1] ?? 0) + (s[m] ?? 0)) / 2;
 }
 
-export interface Evidence { live: LiveInput; quotes: SpotQuote[]; failed: string[]; filled: number; disagreementPct: number | null; score: number; observedAt: number; barError: string | null; responseFailures?: Record<string, SpotResponseFailure>; barResponseFailure?: SpotResponseFailure }
+export interface Evidence { live: LiveInput; quotes: SpotQuote[]; failed: string[]; filled: number; disagreementPct: number | null; score: number; observedAt: number; barError: string | null; responseFailures?: Record<string, SpotResponseFailure> }
 
 /** A network response time is not a trade timestamp. Both must be verified. */
 export function quoteAgeMs(quote: SpotQuote, observedAt: number): number {
@@ -153,8 +140,8 @@ export function spotFeedList(
 }
 
 /** Server-side evidence for one crypto asset at a checkpoint: 3-exchange composite + Kraken closed bars. */
-export async function serverEvidence(asset: AssetConfig, now: number, deadlineAt?: number): Promise<Evidence> {
-  const [spot, barsResult] = await Promise.all([restSpot(asset, deadlineAt), krakenBarsResult(asset, now, deadlineAt)]);
+export async function serverEvidence(asset: AssetConfig, now: number): Promise<Evidence> {
+  const [spot, barsResult] = await Promise.all([restSpot(asset), krakenBarsResult(asset, now)]);
   const kb = barsResult.value;
   const observedAt = Date.now();
   const freshQuotes = spot.quotes.filter(q => quoteAgeMs(q, observedAt) <= 4000);
@@ -176,6 +163,5 @@ export async function serverEvidence(asset: AssetConfig, now: number, deadlineAt
     score,
     barError: barsResult.error,
     responseFailures: spot.responseFailures,
-    ...(barsResult.failure ? {barResponseFailure: barsResult.failure} : {}),
   };
 }
