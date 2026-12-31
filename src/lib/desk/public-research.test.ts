@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { projectRecord, projectIncident, projectAudit, auditReceiptDelayMs, type PublicRecord } from "./public-research";
+import { projectRecord, projectIncident, projectAudit, auditReceiptDelayMs, checkpointCorrect, paperObservationCorrect, trackRecordCsv, type PublicRecord } from "./public-research";
 import { recordedFeedFaultLabel } from "./feed-health";
 
 const row: PublicRecord = {
@@ -83,4 +83,22 @@ it("projects recorded response classifications, numeric HTTP status and latency 
   expect(JSON.stringify(projected)).not.toContain("payloadShape");
   const invalidNumbers=projectRecord({...row,gate:"feed",inputs:{sources:[],responseFailures:{bitstamp:{code:"INVALID_PRICE",status:-1,latencyMs:-1}}}});
   expect(invalidNumbers.feed_faults![2]).toEqual({venue:"bitstamp",required:false,code:"FEED_RESPONSE_UNAVAILABLE",responseFailureCode:"INVALID_PRICE"});
+});
+
+it("scores minute-11 paper direction separately without changing canonical accuracy or inventing missing grades",()=>{
+  const paper={...row,kind:"paper",minute:11};
+  expect(checkpointCorrect(paper)).toBeNull();
+  expect(paperObservationCorrect(paper)).toBe(true);
+  expect(paperObservationCorrect({...paper,official_direction:"DOWN"})).toBe(false);
+  for(const invalid of [{missed:true},{direction:null},{official_direction:null},{official_result:"PENDING"},{minute:12},{kind:"prediction"}]) {
+    expect(paperObservationCorrect({...paper,...invalid})).toBeNull();
+  }
+  expect(checkpointCorrect(row)).toBe(true);
+  expect(paperObservationCorrect(row)).toBeNull();
+  const [head,canon,correct,wrong,missing]=trackRecordCsv([row,paper,{...paper,official_direction:"DOWN"},{...paper,missed:true}]).split("\n").map(line=>line.split(","));
+  const at=head!.indexOf("paper_observation_right"),kind=head!.indexOf("record_kind");
+  expect(at).toBeGreaterThan(15);
+  expect(canon?.[15]).toBe('"yes"'); expect(canon?.[at]).toBe('""');
+  expect(correct?.[kind]).toBe('"paper"'); expect(correct?.[15]).toBe('""'); expect(correct?.[at]).toBe('"yes"');
+  expect(wrong?.[at]).toBe('"no"'); expect(missing?.[at]).toBe('""');
 });
