@@ -70,6 +70,14 @@ export function CurrentDecision({ asset, decimals, market, lastObservedMarket, n
     ? Math.max(0, 1 - quoteAge / MAX_MARKET_QUOTE_AGE_MS) : null;
   const quoteText = quoteLabel(quoteStatus, hasQuote) + (quoteStatus === "Stale" ? displayedQuoteAge(now, quoteTime) : quoteStatus === "Cooling down" && cooldownNote ? " · "+cooldownNote : "");
   const target = round?.reference != null && round.reference > 0 ? fmtUsd(round.reference, decimals) : "—";
+  const canShowPrices = !!contract && hasQuote &&
+    [contract.yesAsk,contract.noAsk].every(v=>typeof v==="number"&&Number.isFinite(v)&&v>0&&v<1) &&
+    contract.yesAsk!+contract.noAsk!>=1-1e-9;
+  const inlineQuote = quoteStatus === "Fresh" && !contract ? "Quote unverified"
+    : quoteStatus === "Fresh" && !canShowPrices ? "Quote unavailable"
+    : `Quote ${quoteStatus.toLowerCase()}`;
+  const priceBadge = (label = inlineQuote) => <span data-price-freshness
+    className="inline-block max-w-full break-words rounded border border-border px-1 py-0.5 text-[10px] font-medium leading-tight text-muted-foreground whitespace-normal">{label}</span>;
   return <section className="desk-card decision-home-card" aria-label="Current forecast">
     <div className="decision-home-top">
       <p className="decision-eyebrow">{asset} · 15-minute forecast</p>
@@ -96,20 +104,21 @@ export function CurrentDecision({ asset, decimals, market, lastObservedMarket, n
         : remaining < DEFAULT_CONFIG.targetMinSec ? "Paper-entry window has ended for this round." : "Paper-entry window open; all checks must still pass."}</p>}
     </div>}
     {savedRound && <p className="text-xs text-wa">Last verified round details only. Open status and prices are not current.</p>}
+    <p className="decision-quote" data-quote={quoteStatus}><Clock3 size={14} aria-hidden="true" /><span>Kalshi quote: <strong>{quoteText}</strong>{quoteTime !== null && <> · {fmtCentralTimestamp(quoteTime)}{quoteStatus === "Fresh" && quoteAge !== null && ` · ${(quoteAge / 1000).toFixed(1)}s old`}</>}</span></p>
     <dl className="decision-home-facts" aria-label={savedRound ? "Last verified round" : "Current contract"}>
-      <div><dt>{savedRound ? "Last verified target" : "Target"}</dt><dd>{target}</dd></div>
+      <div><dt>{savedRound ? "Last verified target" : "Target"}</dt><dd data-price-field="target" className="flex min-w-0 flex-wrap items-baseline gap-1"><span>{target}</span>{priceBadge()}</dd></div>
       <div><dt>{savedRound ? "Scheduled close (Central)" : "Closes (Central)"}</dt><dd>{round ? fmtEt(round.windowEnd) : "—"}</dd></div>
-      <div><dt>{forecast.modelValidated ? "Model estimate" : "Unvalidated odds"}</dt><dd>{p === null ? "—" : `YES ${probabilityLabel(p)}`}</dd>
+      <div><dt>{forecast.modelValidated ? "Model estimate" : "Unvalidated odds"}</dt><dd data-price-field="odds" className="flex min-w-0 flex-wrap items-baseline gap-1"><span>{p === null ? "—" : `YES ${probabilityLabel(p)}`}</span>{priceBadge(p === null ? "Estimate unavailable" : inlineQuote)}</dd>
         {p !== null && <span className="decision-muted">NO {probabilityLabel(1 - p)}</span>}</div>
     </dl>
     {!marketOnly && !preview && <section aria-label="Current contract prices" className="space-y-1">
       <p className="desk-label">Current asking prices · before fees</p>
-      {contract && hasQuote && [contract.yesAsk,contract.noAsk].every(v=>typeof v==="number"&&Number.isFinite(v)&&v>0&&v<1) && contract.yesAsk!+contract.noAsk!>=1-1e-9
+      {contract && canShowPrices
         ? <div className="grid grid-cols-2 gap-2">
-          <div className="rounded-lg border border-up/40 bg-up/5 p-2.5"><p className="text-xs font-semibold text-up">▲ UP ({contract.yesDirection==="UP"?"YES":"NO"})</p><p className="desk-num text-xl font-semibold">{fmtUsd(contract.yesDirection==="UP"?contract.yesAsk:contract.noAsk,4)}</p></div>
-          <div className="rounded-lg border border-dn/40 bg-dn/5 p-2.5"><p className="text-xs font-semibold text-dn">▼ DOWN ({contract.yesDirection==="DOWN"?"YES":"NO"})</p><p className="desk-num text-xl font-semibold">{fmtUsd(contract.yesDirection==="DOWN"?contract.yesAsk:contract.noAsk,4)}</p></div>
+          <div className="rounded-lg border border-up/40 bg-up/5 p-2.5"><p className="text-xs font-semibold text-up">▲ UP ({contract.yesDirection==="UP"?"YES":"NO"})</p><p data-price-field="up" className="flex min-w-0 flex-wrap items-baseline gap-1"><span className="desk-num text-xl font-semibold">{fmtUsd(contract.yesDirection==="UP"?contract.yesAsk:contract.noAsk,4)}</span>{priceBadge()}</p></div>
+          <div className="rounded-lg border border-dn/40 bg-dn/5 p-2.5"><p className="text-xs font-semibold text-dn">▼ DOWN ({contract.yesDirection==="DOWN"?"YES":"NO"})</p><p data-price-field="down" className="flex min-w-0 flex-wrap items-baseline gap-1"><span className="desk-num text-xl font-semibold">{fmtUsd(contract.yesDirection==="DOWN"?contract.yesAsk:contract.noAsk,4)}</span>{priceBadge()}</p></div>
         </div>
-        : <p className="text-xs text-muted-foreground">Waiting for a fresh, verified two-sided quote. Old prices are not current prices.</p>}
+        : <p data-price-field="unavailable" className="flex flex-wrap items-baseline gap-1 text-xs text-muted-foreground"><span>Waiting for a fresh, verified two-sided quote. Old prices are not current prices.</span>{priceBadge()}</p>}
       <p className="text-xs text-muted-foreground">Price snapshots, not a recommendation or guaranteed fill.</p>
     </section>}
     {entry ? <div className="decision-cost">
@@ -117,7 +126,6 @@ export function CurrentDecision({ asset, decimals, market, lastObservedMarket, n
       <p>Includes the observed ask, estimated fee, and price movement allowance. This card places no orders.</p>
     </div> : <p className="decision-note">{marketOnly ? "Quotes are separate from the benchmark." : p === null ? "No estimate doesn’t mean 50/50." : forecast.modelValidated ? "An estimate alone isn’t a signal." : "Unvalidated estimate, not a signal."}</p>}
     {freshRemaining !== null && <div className="instrument-freshness" aria-hidden="true"><i style={{ width: `${freshRemaining * 100}%` }} /></div>}
-    <p className="decision-quote" data-quote={quoteStatus}><Clock3 size={14} aria-hidden="true" /><span>Kalshi quote: <strong>{quoteText}</strong>{quoteTime !== null && <> · {fmtCentralTimestamp(quoteTime)}{quoteStatus === "Fresh" && quoteAge !== null && ` · ${(quoteAge / 1000).toFixed(1)}s old`}</>}</span></p>
     <div className="decision-home-actions">
       <details className="forecast-summary-evidence">
         <summary><ChevronDown size={16} aria-hidden="true" /> {marketOnly ? "Market details" : entry ? "Why this signal?" : "Why no signal?"}</summary>
