@@ -8,6 +8,7 @@ import type { Candle } from "@/lib/desk/types";
 
 const LIVE_MS = CRITICAL_FEED_MAX_AGE_SEC * 1000;
 const FLOW_MS = 60000;
+const tradeKey = (t: Tick) => t.source + ":" + t.id;
 const CRYPTO = ASSETS.filter((a) => a.kind === "crypto");
 
 export interface SourceView { source: FeedSource; price: number; ageMs: number; latencyMs: number | null; live: boolean }
@@ -29,6 +30,7 @@ export interface FeedStatus { source: FeedSource; connected: boolean; reconnects
 interface AssetState {
   last: Partial<Record<FeedSource, { price: number; at: number; recvAt: number }>>;
   trades: Tick[];
+  tradeKeys: Set<string>;
   composite: { at: number; price: number }[];
   ema9: number | null;
   ema21: number | null;
@@ -74,7 +76,7 @@ export function useSpotFeeds(candlesByAsset: Partial<Record<AssetId, Candle[]>>,
   const [feeds, setFeeds] = useState<FeedStatus[]>(FEEDS.map((f) => ({ source: f.source, connected: false, reconnects: 0 })));
 
   const get = (id: string): AssetState =>
-    (store.current[id] ??= { last: {}, trades: [], composite: [], ema9: null, ema21: null, emaAt: null, seeded: false });
+    (store.current[id] ??= { last: {}, trades: [], tradeKeys: new Set(), composite: [], ema9: null, ema21: null, emaAt: null, seeded: false });
 
   // Seed time-aware EMAs from 1m candles so they are meaningful before many live ticks arrive.
   useEffect(() => {
@@ -104,9 +106,10 @@ export function useSpotFeeds(candlesByAsset: Partial<Record<AssetId, Candle[]>>,
       const s = get(t.symbol);
       const now = Date.now();
       if (!isFreshExchangeEvent({ ageMs: 0, latencyMs: now - t.eventAt }, LIVE_MS)) return false;
-      if (t.eventAt < (s.last[t.source]?.at ?? -Infinity) || s.trades.some(v => v.source === t.source && v.id === t.id)) return false;
+      if (t.eventAt < (s.last[t.source]?.at ?? -Infinity) || s.tradeKeys.has(tradeKey(t))) return false;
       s.last[t.source] = { price: t.price, at: t.eventAt, recvAt: now };
       s.trades.push(t);
+      s.tradeKeys.add(tradeKey(t));
       const live = Object.values(s.last).filter((x) => x && isFreshExchangeEvent({ ageMs: now - x.recvAt, latencyMs: x.recvAt - x.at }, LIVE_MS)).map((x) => x!.price);
       const med = median(live);
       const spread = med && live.length >= 2 ? ((Math.max(...live) - Math.min(...live)) / med) * 100 : null;
@@ -151,7 +154,11 @@ export function useSpotFeeds(candlesByAsset: Partial<Record<AssetId, Candle[]>>,
       const out: Partial<Record<AssetId, SpotView>> = {};
       for (const a of CRYPTO) {
         const s = get(a.id);
-        s.trades = s.trades.filter((t) => now - t.eventAt >= 0 && now - t.eventAt < FLOW_MS);
+        s.trades = s.trades.filter((t) => {
+          const retained = now - t.eventAt >= 0 && now - t.eventAt < FLOW_MS;
+          if (!retained) s.tradeKeys.delete(tradeKey(t));
+          return retained;
+        });
         s.composite = s.composite.filter((c) => now - c.at < 60000);
         const srcs: SourceView[] = (Object.entries(s.last) as [FeedSource, { price: number; at: number; recvAt: number }][]).map(([source, v]) => ({
           source, price: v.price, ageMs: now - v.recvAt, latencyMs: v.recvAt - v.at,
