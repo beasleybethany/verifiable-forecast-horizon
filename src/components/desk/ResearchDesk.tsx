@@ -256,7 +256,7 @@ export function ResearchDesk({ section, resultAsset = null, onResultAsset, evide
   const currentEstimate = Boolean(verifiedMarket && current && !quoteCooldown);
   const verifiedTarget = verifiedMarket && verifiedMarket.reference != null &&
     Number.isFinite(verifiedMarket.reference) && verifiedMarket.reference > 0 ? verifiedMarket.reference : null;
-  const exchangeChart = <CandleChart candles={chartCandles} reference={verifiedTarget} decimals={cfg.decimals}
+  const exchangeChart = <CandleChart candles={chartCandles} reference={verifiedTarget} targetReference={verifiedMarket?.targetReference} decimals={cfg.decimals}
     compact={section === "home"} note={cfg.kind === "commodity" ? "No exchange price chart is connected for this asset." : null}
     now={now} status={cfg.kind === "commodity" ? "success" : chartQuery?.status ?? "pending"}
     error={chartQuery?.data?.error ?? (chartQuery?.isError ? "1-minute candle request failed." : null)}

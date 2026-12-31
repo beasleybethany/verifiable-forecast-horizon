@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import type { Candle } from "@/lib/desk/types";
+import type { CapturedTargetEvidence } from "@/lib/desk/official-target";
 import { ema } from "@/lib/desk/forecast";
-import { fmtEt, fmtUsd } from "@/lib/desk/format";
+import { fmtEt, fmtUsd, fmtTarget } from "@/lib/desk/format";
 
 const PAD = { l: 4, r: 98, t: 10, b: 22 };
 export function targetLabelY(target: number, ticks: readonly number[], min: number, max: number): number {
@@ -10,9 +11,10 @@ export function targetLabelY(target: number, ticks: readonly number[], min: numb
   return candidates.filter(y=>ticks.every(t=>Math.abs(t-y)>=22)).sort((a,b)=>Math.abs(a-center)-Math.abs(b-center))[0] ?? center;
 }
 
-export function CandleChart({ candles, reference, decimals, note, status = "success", error = null, retrying = false, onRetry, compact = false, now }: {
+export function CandleChart({ candles, reference, targetReference, decimals, note, status = "success", error = null, retrying = false, onRetry, compact = false, now }: {
   candles: Candle[];
   reference: number | null;
+  targetReference?: CapturedTargetEvidence | undefined;
   decimals: number;
   note: string | null;
   status?: "pending" | "error" | "success";
@@ -140,7 +142,7 @@ export function CandleChart({ candles, reference, decimals, note, status = "succ
               <path d={`M${plotRight},${y(reference)} L${plotRight+3},${labelY} L${plotRight+5},${labelY}`} className="stroke-foreground" fill="none" strokeWidth={1} />
               <rect x={plotRight+5} y={labelY-13} width={PAD.r-9} height={26} rx={4} className="instrument-target-pill" />
               <text x={plotRight+10} y={labelY-2} fontSize={9} className="instrument-target-text desk-num">TARGET</text>
-              <text x={plotRight+10} y={labelY+9} fontSize={10} className="instrument-target-text desk-num">{fmtUsd(reference, decimals)}</text>
+              <text x={plotRight+10} y={labelY+9} fontSize={10} className="instrument-target-text desk-num">{fmtTarget(reference, decimals, targetReference)}</text>
             </g>}
           </g>
         )}

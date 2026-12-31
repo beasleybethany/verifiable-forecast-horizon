@@ -438,3 +438,23 @@ it("does not cache a listing which started before a minute boundary and arrived 
   expect((await readMarkets(path)).fetchedAt).toBe(mark+101);
   expect(get).toHaveBeenCalledTimes(2);
 });
+
+it("uses verified DOGE 7-decimal target, and fails closed on conflicting metadata",async()=>{
+  vi.useFakeTimers({toFake:["Date"]});vi.setSystemTime(now);
+  const {loadMarkets}=await import("./markets.server");
+  const valid=response("KXDOGE15M-WINDOW");
+  Object.assign(valid.body.markets[0]!,{
+    strike_type:"greater_or_equal",floor_strike:0.046034,
+    rules_primary:"If the index is at least the reference, the market resolves to Yes.",
+    yes_sub_title:"Target Price: $0.0460346",no_sub_title:"Target price: TBD",
+    custom_strike:{strike_type:"greater_or_equal",floor_strike:"0.0460346",round_digits:"7"},
+  });
+  get.mockImplementation(async (path:string)=>path===listing("KXDOGE15M")?valid:empty);
+  const first=await loadMarkets(now,[],"DOGE");
+  expect(first.views[0]).toMatchObject({reference:0.0460346,targetReference:{version:1,exact:"0.0460346",decimals:7,source:"CUSTOM_VERIFIED"}});
+  vi.setSystemTime(now+2000);
+  get.mockImplementation(async (path:string)=>path.includes("KXDOGE15M")?{...valid,body:{markets:[{...valid.body.markets[0],yes_sub_title:"Target Price: $0.0460345"}]}}:empty);
+  const next=await loadMarkets(now+2000,[],"DOGE");
+  expect(next.views[0]).toMatchObject({reference:null});
+  expect(next.views[0]?.targetReference).toBeUndefined();
+});

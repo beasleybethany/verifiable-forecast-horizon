@@ -1,7 +1,10 @@
 import { DEFAULT_CONFIG } from "./forecast";
+import { exactTargetLabel, type CapturedTargetEvidence } from "./official-target";
 
 export const fmtUsd = (v: number | null | undefined, d = 2) =>
   v == null || !Number.isFinite(v) ? "—" : `$${v.toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d })}`;
+export const fmtTarget = (v: number | null | undefined, d: number, evidence?: CapturedTargetEvidence) =>
+  evidence ? (Number(evidence.exact) === v ? exactTargetLabel(evidence) ?? "—" : "—") : fmtUsd(v,d);
 export const fmtPct = (v: number | null | undefined, d = 1, sign = false) =>
   v == null || !Number.isFinite(v) ? "—" : `${sign && v >= 0 ? "+" : ""}${v.toFixed(d)}%`;
 export const fmtCents = (v: number | null | undefined) =>

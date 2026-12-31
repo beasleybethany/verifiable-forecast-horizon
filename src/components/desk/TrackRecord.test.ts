@@ -42,8 +42,8 @@ function row(overrides: Partial<RecordRow> = {}): RecordRow {
 describe("track-record timing export", () => {
   it("appends recorded timestamps and derives the delay from the scheduled mark", () => {
     const [header, recorded] = trackRecordCsv([row({ spot: 100, captured_at: "2026-11-26T12:03:01.250Z" })]).split("\n");
-    expect(header).toMatch(/,captured_at,scheduled_at,capture_delay_ms,settled_at$/);
-    expect(recorded).toMatch(/,"2026-11-26T12:03:01.250Z","2026-11-26T12:03:00.000Z","1250","2026-11-26T12:17:00.000Z"$/);
+    expect(header).toMatch(/,captured_at,scheduled_at,capture_delay_ms,settled_at,reference_exact,reference_precision,reference_source$/);
+    expect(recorded).toMatch(/,"2026-11-26T12:03:01.250Z","2026-11-26T12:03:00.000Z","1250","2026-11-26T12:17:00.000Z","","",""$/);
   });
 
   it("leaves the delay blank for missed, unavailable or inconsistent captures", () => {
@@ -54,8 +54,8 @@ describe("track-record timing export", () => {
       row({ spot: 100, scheduled_at: "invalid", settled_at: null }),
       row({ spot: 100, settled_at: null }),
     ]).split("\n");
-    for (const unavailable of [missed, noSpot, beforeMark, invalidTime]) expect(unavailable).toMatch(/,"",""$/);
-    expect(onTime).toMatch(/,"0",""$/);
+    for (const unavailable of [missed, noSpot, beforeMark, invalidTime]) expect(unavailable).toMatch(/,"","","","",""$/);
+    expect(onTime).toMatch(/,"0","","","",""$/);
   });
 });
 

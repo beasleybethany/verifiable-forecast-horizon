@@ -188,3 +188,16 @@ it("persists diagnosed INVALID_PRICE evidence without creating a usable quote or
     inputs:expect.objectContaining({sources:[],responseFailures:{bitstamp:failure},feedFaults:expect.arrayContaining([fault])}),
   })]);
 });
+
+it("records immutable exact target evidence even on a missed capture without a probability",async()=>{
+  const {admin,upsert}=mockAdmin({data:[],error:null});upsert.mockResolvedValue({error:null});
+  const now=start+186000;
+  const clock=vi.spyOn(Date,"now").mockReturnValue(now);
+  const target={version:1,exact:"0.0460346",units:"460346",decimals:7,source:"CUSTOM_VERIFIED",comparator:"greater_or_equal"} as const;
+  try {
+    await recordCheckpoints(admin,[{...market,asset:"DOGE",series:"KXDOGE15M",ticker:"KXDOGE15M-PRECISION-MISSED",reference:0.0460346,targetReference:target}],now,{});
+    expect(upsert.mock.calls[0]?.[0]).toEqual(expect.arrayContaining([expect.objectContaining({missed:true,reference:0.0460346,inputs:{targetReference:target},model_validated:false})]));
+    expect(upsert.mock.calls[0]?.[1]).toMatchObject({ignoreDuplicates:true});
+    expect(upsert.mock.calls[0]?.[0][0].p_up_baseline).toBeUndefined();
+  } finally {clock.mockRestore();}
+});

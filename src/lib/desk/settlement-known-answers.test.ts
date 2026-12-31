@@ -184,3 +184,51 @@ it("makes both capped settlement lanes deterministic across equal close times",a
   expect(kalshiGet).toHaveBeenCalledWith("/markets?tickers=KXBTC15M-recent,KXSOL15M-history");
   expect(rpc).not.toHaveBeenCalled();
 });
+
+describe("prospective DOGE exact target settlement",()=>{
+ const date=(v:number)=>new Date(v).toISOString(), close=now-900000,open=close-900000;
+ const hash="a".repeat(64), ticker="KXDOGE15M-26DEC311245-45";
+ const target={version:1,exact:"0.0460346",units:"460346",decimals:7,source:"CUSTOM_VERIFIED",comparator:"greater_or_equal"} as const;
+ function fixture(expiration:string,result:string,payout:string,customFloor="0.0460346"){
+  vi.clearAllMocks();
+  const common={ticker,asset:"DOGE",window_start:date(open),window_end:date(close),rules_sha256:hash,signal:"NO SIGNAL",direction:null,missed:true,p_up_baseline:null,p_up_calibrated:null};
+  const old={...common,id:"legacy",minute:3,reference:0.046034,inputs:null};
+  const current={...common,id:"exact",minute:6,reference:0.0460346,inputs:{targetReference:target}};
+  const response=[{data:[old,current],error:null},{data:[],error:null}];
+  const windowUpsert=vi.fn().mockResolvedValue({error:null});
+  const from=vi.fn((table:string)=>{
+   const chain={select:vi.fn().mockReturnThis(),eq:vi.fn().mockReturnThis(),lt:vi.fn().mockReturnThis(),gte:vi.fn().mockReturnThis(),order:vi.fn().mockReturnThis(),limit:vi.fn().mockReturnThis(),abortSignal:vi.fn().mockImplementation(async()=>response.shift()),not:vi.fn().mockReturnThis(),insert:vi.fn().mockResolvedValue({error:null}),upsert:table==="kalshi_windows"?windowUpsert:vi.fn().mockResolvedValue({error:null})};
+   if(table==="records"&&!response.length)chain.limit.mockResolvedValue({data:[],error:null});
+   return chain;
+  });
+  const rpc=vi.fn().mockResolvedValue({data:1,error:null});
+  vi.mocked(sha256Hex).mockResolvedValue(hash);
+  vi.mocked(kalshiGet).mockResolvedValue({body:{markets:[{
+    ticker,market_type:"binary",strike_type:"greater_or_equal",rules_primary:"If the index is at least the reference, the market resolves to Yes.",status:"finalized",
+    floor_strike:0.046034,custom_strike:{strike_type:"greater_or_equal",floor_strike:customFloor,round_digits:"7"},yes_sub_title:"Target Price: $0.0460346",
+    no_sub_title:"Target price: TBD",expiration_value:expiration,result,settlement_value_dollars:payout,open_time:date(open),close_time:date(close),
+  }]},url:"https://example.invalid/markets",signed:true} as Awaited<ReturnType<typeof kalshiGet>>);
+  return {admin:{from,rpc} as unknown as Admin,rpc,windowUpsert,old,current};
+ }
+ it("grades only prospective exact inclusive YES and does not rewrite legacy targets or missed data",async()=>{
+  const {admin,rpc,windowUpsert,old,current}=fixture("0.0460346","yes","1.0000");
+  const out=await settlePending(admin,now);
+  expect(out.settled).toBe(1);
+  expect(rpc).toHaveBeenCalledWith("apply_settlements",{p:[expect.objectContaining({id:"exact",official_result:"YES"})]});
+  expect(rpc.mock.calls[0]?.[1].p[0]).not.toHaveProperty("reference");
+  expect(rpc.mock.calls[0]?.[1].p[0]).not.toHaveProperty("missed");
+  expect(windowUpsert.mock.calls[0]?.[1]).toMatchObject({ignoreDuplicates:true});
+  expect(old.reference).toBe(0.046034);expect(current.reference).toBe(0.0460346);
+  expect(out.checks.some(c=>c.category==="settlement_tie")).toBe(true);
+ });
+ it("does not grade an unequal near-tie or contradiction between old and true target",async()=>{
+  const {admin,rpc}=fixture("0.0460345","no","0.0000");
+  expect((await settlePending(admin,now)).settled).toBe(0);
+  expect(rpc).not.toHaveBeenCalled();
+ });
+ it("leaves both cohorts ungraded if official custom target and subtitle conflict",async()=>{
+  const {admin,rpc}=fixture("0.0460346","yes","1.0000","0.0460345");
+  expect((await settlePending(admin,now)).settled).toBe(0);
+  expect(rpc).not.toHaveBeenCalled();
+ });
+});

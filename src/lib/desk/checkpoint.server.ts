@@ -156,6 +156,7 @@ export async function recordCheckpoints(admin: Admin, views: MarketView[], now: 
         yes_ask: v.yesAsk, no_ask: v.noAsk, reference: v.reference, rules_sha256: v.rulesSha256,
         // Every row in a bulk upsert must supply the NOT NULL validation flag.
         model_validated: false,
+        ...(v.targetReference ? { inputs: { targetReference: v.targetReference } } : {}),
       };
       const g = guards[v.asset];
       const captureIssue = classifyCheckpointCapture(missed, !!e, !!g);
@@ -184,7 +185,7 @@ export async function recordCheckpoints(admin: Admin, views: MarketView[], now: 
         model_id: f.modelId, model_version: f.modelVersion, model_validated: f.modelValidated === true,
         features: f.features ? { ...f.features, contrib: f.contrib } : null,
         regime_vol: f.regimeVol, regime_liq: f.regimeLiq, would_side: f.side, would_edge: f.netEdge,
-        inputs: { sources: e.quotes, ...(e.responseFailures && Object.keys(e.responseFailures).length ? { responseFailures: e.responseFailures } : {}), feedFaults: recordedSpotFaults(e.quotes, capturedAt, e.responseFailures), secondsLeft: f.secondsLeft, pUp: f.pUp, bars: e.live.bars.length, lastBarT: e.live.bars.at(-1)?.t ?? null, feeSource: f.feeSource, slippageAllowance: f.extraCost },
+        inputs: { ...(v.targetReference ? { targetReference: v.targetReference } : {}), sources: e.quotes, ...(e.responseFailures && Object.keys(e.responseFailures).length ? { responseFailures: e.responseFailures } : {}), feedFaults: recordedSpotFaults(e.quotes, capturedAt, e.responseFailures), secondsLeft: f.secondsLeft, pUp: f.pUp, bars: e.live.bars.length, lastBarT: e.live.bars.at(-1)?.t ?? null, feeSource: f.feeSource, slippageAllowance: f.extraCost },
       });
     }
   }

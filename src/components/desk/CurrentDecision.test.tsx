@@ -227,3 +227,14 @@ it("puts contract target and closing information before the research explanation
   expect(screen.getByText("WAIT · No paper entry")).toBeVisible();
   expect(screen.getByText("Research guess only")).toBeVisible();
 });
+
+it("displays a verified DOGE target with seven fractional digits and retains WAIT",()=>{
+  const target={version:1,exact:"0.0460346",units:"460346",decimals:7,source:"CUSTOM_VERIFIED",comparator:"greater_or_equal"} as const;
+  render(<CurrentDecision {...props} asset="DOGE" decimals={5}
+    market={{...market,asset:"DOGE",series:"KXDOGE15M",reference:0.0460346,targetReference:target}}
+    quoteStatus="Stale" live={false} />);
+  expect(screen.getByText("$0.0460346")).toBeVisible();
+  expect(screen.getByText("Last verified target")).toBeVisible();
+  expect(screen.getByRole("heading",{name:"No signal"})).toBeVisible();
+  expect(screen.queryByText(/estimated total/)).not.toBeInTheDocument();
+});

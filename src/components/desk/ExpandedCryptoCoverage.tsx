@@ -5,7 +5,7 @@ import { ASSETS, type AssetId } from "@/lib/desk/assets";
 import { COVERAGE_GROUP_IDS, COVERAGE_GROUPS, expandedReadsPaused, type CoverageGroup } from "@/lib/desk/expanded-coverage";
 import { type ForecastResult } from "@/lib/desk/forecast";
 import type { MarketView } from "@/lib/desk/types";
-import { fmtCentralTimestamp, fmtClock, fmtUsd } from "@/lib/desk/format";
+import { fmtCentralTimestamp, fmtClock, fmtTarget } from "@/lib/desk/format";
 import { displayProbability, probabilityLabel, marketImpliedLean } from "@/lib/desk/observatory-display";
 import { currentContract } from "./CurrentDecision";
 
@@ -40,7 +40,7 @@ export function CoreAssetForecasts({markets, forecasts, quotesUsable, now, onSel
           <p className="text-sm font-semibold">{label}</p>
           <p className="text-xs text-muted-foreground">{asset.kind === "commodity" ? "Market data only · No independent Horizon model" : p === null ? "No signal · Waiting for verified inputs" : f?.modelValidated ? "Model estimate · Not a trade instruction" : "Research guess only · Model not validated"}</p>
           {lean && <p className="text-xs text-muted-foreground">Kalshi-implied (not a model): {lean}</p>}
-          {current && m && <><p className="text-xs break-all">{m.ticker}</p><p className="text-xs">Official target: {fmtUsd(m.reference,asset.decimals)} · {fmtClock(m.windowEnd-now)} left</p></>}
+          {current && m && <><p className="text-xs break-all">{m.ticker}</p><p className="text-xs">Official target: {fmtTarget(m.reference,asset.decimals,m.targetReference)} · {fmtClock(m.windowEnd-now)} left</p></>}
         </article>;
       })}
     </div>

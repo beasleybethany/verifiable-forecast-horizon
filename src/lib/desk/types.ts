@@ -1,4 +1,5 @@
 import type { AssetId } from "./assets";
+import type { CapturedTargetEvidence } from "./official-target";
 import type { Direction, Guards } from "./forecast";
 import type { KalshiAuthStatus } from "./auth-status";
 
@@ -11,6 +12,7 @@ export interface MarketView {
   windowStart: number;
   windowEnd: number;
   reference: number | null;
+  targetReference?: CapturedTargetEvidence;
   yesAsk: number | null;
   noAsk: number | null;
   yesBid: number | null;

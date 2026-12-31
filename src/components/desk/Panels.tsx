@@ -2,7 +2,7 @@ import type { AssetConfig } from "@/lib/desk/assets";
 import { signalLabel, type ForecastResult } from "@/lib/desk/forecast";
 import type { MarketView } from "@/lib/desk/types";
 import type { SpotView } from "@/hooks/useSpotFeeds";
-import { fmtCents, fmtClock, fmtPct, fmtUsd, windowPhase } from "@/lib/desk/format";
+import { fmtCents, fmtClock, fmtPct, fmtUsd, fmtTarget, windowPhase } from "@/lib/desk/format";
 import { cn } from "@/lib/utils";
 import { liveFeedSummary } from "@/lib/desk/live-display-diagnostics";
 
@@ -45,7 +45,7 @@ export function TelemetryGrid({ asset, spot, market, now }: { asset: AssetConfig
       </div>
       <div className="desk-card">
         <div className="desk-label">Reference &amp; delta</div>
-        <div className="desk-num mt-1 text-2xl font-semibold">{fmtUsd(market?.reference ?? null, d)}</div>
+        <div className="desk-num mt-1 text-2xl font-semibold">{fmtTarget(market?.reference ?? null, d, market?.targetReference)}</div>
         <div className={cn("desk-num mt-1 text-xs", delta == null ? "text-muted-foreground" : delta >= 0 ? "text-up" : "text-dn")}>
           {delta == null ? "Distance unavailable" : `${delta >= 0 ? "+" : "−"}${fmtUsd(Math.abs(delta), d)} · ${fmtPct(deltaPct, 3, true)}`}
         </div>

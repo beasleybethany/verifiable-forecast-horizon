@@ -5,6 +5,7 @@ import { verifyRules } from "./forecast";
 import { assertPublicAvailable, kalshiGet, sha256Hex } from "../kalshi.server";
 import { pool } from "./pool";
 import { selectCurrentMarket } from "./market-identity";
+import { captureTarget, resolveOfficialTarget } from "./official-target";
 
 export interface RawMarket {
   ticker: string;
@@ -15,6 +16,7 @@ export interface RawMarket {
   open_time: string;
   close_time: string;
   floor_strike?: number | null;
+  custom_strike?: unknown;
   yes_ask_dollars?: string;
   no_ask_dollars?: string;
   yes_bid_dollars?: string;
@@ -201,13 +203,18 @@ function readMarketsInternal(path: string, allowPendingSubset: boolean): Promise
 
 async function toView(m: RawMarket, asset: AssetConfig, url: string, fetchedAt: number): Promise<MarketView> {
   const v = verifyRules(m, asset.series);
+  const official = resolveOfficialTarget(m, asset.series);
+  const targetReference = captureTarget(official);
+  // DOGE never falls back to the known-truncated top-level strike. Other series retain their
+  // pre-existing target path when optional precision metadata was not corroborated.
+  const reference = targetReference ? Number(targetReference.exact) : asset.id === "DOGE" ? null : num(m.floor_strike);
   return {
     asset: asset.id, series: asset.series, ticker: m.ticker, title: m.title ?? m.ticker, status: m.status,
-    windowStart: Date.parse(m.open_time), windowEnd: Date.parse(m.close_time), reference: num(m.floor_strike),
+    windowStart: Date.parse(m.open_time), windowEnd: Date.parse(m.close_time), reference, ...(targetReference ? { targetReference } : {}),
     yesAsk: ask(m.yes_ask_dollars), noAsk: ask(m.no_ask_dollars), yesBid: ask(m.yes_bid_dollars), noBid: ask(m.no_bid_dollars),
     yesAskSize: num(m.yes_ask_size_fp), volume: num(m.volume_fp), rulesPrimary: m.rules_primary ?? "", rulesSha256: await rulesHash(m),
     yesDirection: v.yesDirection, mappingVerified: v.yesDirection != null && (m.status === "active" || m.status === "open"),
-    verificationNote: v.note, settlementIndex: asset.settlementIndex, settlementAvgSec: asset.settlementAvgSec, sourceUrl: url, fetchedAt,
+    verificationNote: asset.id === "DOGE" && !official.ok ? v.note + "; exact target unavailable (" + official.reason + ")" : v.note, settlementIndex: asset.settlementIndex, settlementAvgSec: asset.settlementAvgSec, sourceUrl: url, fetchedAt,
   };
 }
 
