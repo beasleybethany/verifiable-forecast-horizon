@@ -14,6 +14,7 @@ on:
       - src/components/desk/MarketFavoriteResults.tsx
       - src/routes/api.health.ts
       - ops/smoke/five_route_mobile.mjs
+      - ops/smoke/axe_mobile.mjs
       - src/components/desk/CurrentDecision.tsx
       - src/components/desk/CurrentDecision.test.tsx
       - src/components/desk/PracticeTrades.tsx
@@ -115,7 +116,7 @@ jobs:
       - name: Five-route mobile release gate (actual built app)
         run: |
           set -eu
-          npm install --prefix "$RUNNER_TEMP/horizon-playwright" --no-audit --no-fund playwright@1.62.1
+          npm install --prefix "$RUNNER_TEMP/horizon-playwright" --no-audit --no-fund playwright@1.62.1 @axe-core/playwright@4.14.1
           PORT=4186 HOST=127.0.0.1 node .output/server/index.mjs >/tmp/horizon-mobile-release.log 2>&1 &
           server=$!
           trap 'kill "$server" 2>/dev/null || true' EXIT
@@ -127,6 +128,7 @@ jobs:
           printf 'Unauthenticated worker HTTP %s\n' "$auth_status"
           test "$auth_status" = 401
           HORIZON_SMOKE_BASE=http://127.0.0.1:4186 HORIZON_PLAYWRIGHT_MODULE="$RUNNER_TEMP/horizon-playwright/node_modules/playwright/index.mjs" node ops/smoke/five_route_mobile.mjs
+          HORIZON_SMOKE_BASE=http://127.0.0.1:4186 HORIZON_PLAYWRIGHT_MODULE="$RUNNER_TEMP/horizon-playwright/node_modules/playwright/index.mjs" HORIZON_AXE_MODULE="$RUNNER_TEMP/horizon-playwright/node_modules/@axe-core/playwright/dist/index.mjs" node ops/smoke/axe_mobile.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:
