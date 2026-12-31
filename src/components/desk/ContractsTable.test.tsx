@@ -42,3 +42,9 @@ it("does not imply contracts are absent when still connecting",()=>{
  expect(screen.getByText(/Connecting to Kalshi/)).toBeVisible();
  expect(screen.queryByText("No verified active contracts returned.")).not.toBeInTheDocument();
 });
+
+it("provides a full mobile touch target on the contract audit disclosure",()=>{
+  render(<ContractsTable markets={[market]} forecasts={{BTC:f}} quotesUsable={true} now={now} selected="BTC" onSelect={()=>{}}/>);
+  const summary=screen.getByText("Audit details");
+  expect(summary).toHaveClass("min-h-11","min-w-11");
+});
