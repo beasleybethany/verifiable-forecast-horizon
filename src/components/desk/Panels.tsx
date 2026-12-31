@@ -178,7 +178,11 @@ export function MarketSizingCard(props: {
 export function IndicatorsCard({ asset, spot, market, pUp }: { asset: AssetConfig; spot: SpotView | undefined; market: MarketView | undefined; pUp: number | null }) {
   const d = asset.decimals;
   const trend = spot?.ema9 != null && spot?.ema21 != null ? (spot.ema9 >= spot.ema21 ? "up" : "down") : null;
-  const imb = spot?.flow.imbalance ?? null;
+  const buy = spot?.flow.buyQty;
+  const sell = spot?.flow.sellQty;
+  const total = (buy ?? 0) + (sell ?? 0);
+  const tradeShare = buy != null && sell != null && Number.isFinite(total) && buy >= 0 && sell >= 0 && total > 0
+    ? Math.round(buy / total * 100) : null;
   const mid = market?.yesBid != null && market?.yesAsk != null ? (market.yesBid + market.yesAsk) / 2 : null;
   return (
     <div className="desk-card">
@@ -191,10 +195,10 @@ export function IndicatorsCard({ asset, spot, market, pUp }: { asset: AssetConfi
           <span className={trend === "up" ? "text-up" : trend === "down" ? "text-dn" : ""}>{trend === "up" ? "EMA9 ≥ EMA21" : trend === "down" ? "EMA9 < EMA21" : "—"}</span>
         </li>
         <li className="flex justify-between gap-2">
-          <span className="text-muted-foreground">Taker flow 60s</span>
-          <span className={imb == null ? "" : imb >= 0 ? "text-up" : "text-dn"}>{imb == null ? "—" : `${imb >= 0 ? "buy" : "sell"} ${fmtPct(Math.abs(imb) * 100, 0)}`}</span>
+          <span className="text-muted-foreground">Known-side trade volume · 60s</span>
+          <span className={tradeShare == null || tradeShare === 50 ? "" : tradeShare > 50 ? "text-up" : "text-dn"}>{tradeShare == null ? "—" : `Buy ${tradeShare}% · Sell ${100-tradeShare}%`}</span>
         </li>
-        <li className="flex justify-between gap-2"><span className="text-muted-foreground">Exchange 60s avg (not settlement)</span><span>{fmtUsd(spot?.settleAvg60 ?? null, d)}</span></li>
+        <li className="flex justify-between gap-2"><span className="text-muted-foreground">60s observation avg (not settlement)</span><span>{fmtUsd(spot?.settleAvg60 ?? null, d)}</span></li>
         <li className="flex justify-between gap-2"><span className="text-muted-foreground">Kalshi YES midpoint (not a model estimate)</span><span>{mid == null ? "—" : `${(mid * 100).toFixed(1)}%`}</span></li>
         <li className="flex justify-between gap-2"><span className="text-muted-foreground">Model P(UP)</span><span>{pUp == null || !Number.isFinite(pUp) || pUp < 0 || pUp > 1 ? "—" : `${(pUp * 100).toFixed(1)}%`}</span></li>
       </ul>
