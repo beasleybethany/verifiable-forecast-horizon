@@ -19,6 +19,7 @@ on:
       - src/lib/desk/practice-exit.ts
       - src/components/desk/ValidationEvidencePanel.tsx
       - src/lib/desk/settled-history.server.ts
+      - src/lib/desk/settle.server.ts
       - .github/workflows/forecast-layout-regression.yml
 permissions:
   contents: read
