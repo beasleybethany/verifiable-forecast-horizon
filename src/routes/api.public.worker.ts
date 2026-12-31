@@ -10,7 +10,7 @@ export const Route = createFileRoute("/api/public/worker")({
 
         try {
           const { runDeskWorker } = await import("@/lib/desk/worker.server");
-          const result = await runDeskWorker("scheduled-http");
+          const result = await runDeskWorker("scheduled-http-paper", "paper");
           return Response.json(result, {
             status: result.status === "partial" ? 207 : 200,
             headers: { "Cache-Control": "no-store" },

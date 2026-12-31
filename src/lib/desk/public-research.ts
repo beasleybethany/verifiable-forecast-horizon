@@ -1,4 +1,5 @@
 import { MARKS } from "./forecast";
+import { PAPER_ENTRY_MINUTE } from "./paper-schedule";
 import { recordedSpotFaults, type RecordedFeedFault } from "./feed-health";
 import type { Tables } from "@/integrations/supabase/types";
 
@@ -95,6 +96,16 @@ export function checkpointCorrect(row: PublicRecord): boolean | null {
   return row.direction === row.official_direction;
 }
 
+// Minute-11 paper observations are graded separately, never pooled into
+// canonical checkpoint accuracy or used to imply a profitable/qualified entry.
+export function paperObservationCorrect(row: PublicRecord): boolean | null {
+  if (row.kind !== "paper" || row.minute !== PAPER_ENTRY_MINUTE || row.missed ||
+      (row.official_result !== "YES" && row.official_result !== "NO") ||
+      (row.direction !== "UP" && row.direction !== "DOWN") ||
+      (row.official_direction !== "UP" && row.official_direction !== "DOWN")) return null;
+  return row.direction === row.official_direction;
+}
+
 export function recordedPaperPnl(row: Parameters<typeof hasRecordedPosition>[0] & Pick<PublicRecord, "official_result" | "net_pnl">): number | null {
   if (!hasRecordedPosition(row) || (row.official_result !== "YES" && row.official_result !== "NO") ||
       row.net_pnl == null || !Number.isFinite(row.net_pnl)) return null;
@@ -105,18 +116,20 @@ export function trackRecordCsv(rows: PublicRecord[]): string {
   const head = [
     "window_end", "ticker", "minute", "asset", "missed", "called", "signal", "p_up", "p_yes",
     "edge", "yes_ask", "no_ask", "spot", "reference", "official_result", "right", "paper_cents",
-    "rules_sha256", "model_version", "captured_at", "scheduled_at", "capture_delay_ms", "settled_at",
+    "rules_sha256", "model_version", "record_kind", "paper_observation_right", "captured_at", "scheduled_at", "capture_delay_ms", "settled_at",
   ];
   const lines = rows.map((row) => {
     const correct = checkpointCorrect(row);
     const right = correct == null ? "" : correct ? "yes" : "no";
+    const paperCorrect = paperObservationCorrect(row);
+    const paperRight = paperCorrect == null ? "" : paperCorrect ? "yes" : "no";
     const pnl = recordedPaperPnl(row);
     const paperCents = pnl == null ? "" : (pnl * 100).toFixed(1);
     return [
       row.window_end, row.ticker, row.minute, row.asset, row.missed, row.direction ?? "", row.signal,
       recordPUp(row) ?? "", row.probability ?? "", row.edge ?? "", row.yes_ask ?? "", row.no_ask ?? "",
       row.spot ?? "", row.reference ?? "", row.official_result, right, paperCents,
-      row.rules_sha256 ?? "", row.model_version, row.captured_at,
+      row.rules_sha256 ?? "", row.model_version, row.kind, paperRight, row.captured_at,
       row.scheduled_at, captureDelayMs(row) ?? "", row.settled_at ?? "",
     ]
       .map((value) => `"${String(value).replace(/"/g, '""')}"`)

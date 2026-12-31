@@ -8,6 +8,14 @@ type BenchmarkCheck = {
 
 const knownReasons: Record<string,string> = {
   "Kalshi quote unavailable or cooling down": "Kalshi quote unavailable or rate-limited",
+  "Kalshi HTTP 429 or active rate-limit cooldown": "Kalshi rate limit (HTTP 429 / cooldown)",
+  "Kalshi network unavailable or transport cooldown": "Kalshi network unavailable / cooldown",
+  "Kalshi provider HTTP 5xx": "Kalshi server response (HTTP 5xx)",
+  "Kalshi provider HTTP 4xx other than 429": "Kalshi rejected request (HTTP 4xx, not 429)",
+  "Kalshi market read timed out": "Kalshi market read timed out",
+  "Kalshi market read aborted": "Kalshi read aborted",
+  "Kalshi response parse failed": "Kalshi response could not be parsed",
+  "Benchmark capture failed: unclassified": "Capture failed — unclassified",
   "No capture within the paper decision window": "Decision window missed",
   "No unique active 15-minute contract for this window": "No verified active contract",
   "Contract rules or reference price were not verified": "Rules or target not verified",
@@ -87,6 +95,58 @@ export function benchmarkRecordState(row: BenchmarkCheck) {
     if ((row.official_result === "YES" || row.official_result === "NO") && Number.isSafeInteger(row.pnl_units)) return "settled_simulation";
   }
   return "incomplete_record";
+}
+
+// Hypothetical single fill under the standard 1× quadratic taker fee for a
+// direct member. Documentation: https://docs.kalshi.com/getting_started/fee_rounding
+// First round the trade fee up to $0.000001, then align the total debit up to
+// $0.0001. Prices are already represented as integer centicents.
+const ceilDiv = (n: bigint, d: bigint) => (n + d - 1n) / d;
+export function directMemberTakerFeeUnits(askUnits: number | null): number | null {
+  if (askUnits === null || !Number.isSafeInteger(askUnits) || askUnits <= 0 || askUnits >= 10_000) return null;
+  const ask = BigInt(askUnits);
+  const tradeFeeMicros = ceilDiv(7n * ask * (10_000n - ask), 10_000n);
+  return Number(ceilDiv(100n * ask + tradeFeeMicros, 100n) - ask);
+}
+
+// Only the series whose standard quadratic multiplier was verified as 1× in
+// the catalog review; unknown/changed series must not silently inherit it.
+const directMemberSeries = new Map([
+  ["BTC", "KXBTC15M"], ["ETH", "KXETH15M"], ["SOL", "KXSOL15M"], ["XRP", "KXXRP15M"],
+  ["DOGE", "KXDOGE15M"], ["GOLD", "KXGOLD15M"], ["SILVER", "KXSILVER15M"], ["OIL", "KXWTI15M"],
+  ["ZEC", "KXZEC15M"], ["HYPE", "KXHYPE15M"], ["BNB", "KXBNB15M"], ["NEAR", "KXNEAR15M"],
+]);
+
+/** Display-only fee sensitivity, using exactly the same reconciled cohort,
+ * without altering stored prices, outcomes, fees, or the eligibility cap.
+ * This is a schedule assumption, not an assertion of actual account charges.
+ */
+export function benchmarkDirectMemberCounterfactual(rows: readonly BenchmarkExportRow[], expectedSettled: number) {
+  if (!benchmarkCashflow(rows, expectedSettled)) return null;
+  let settled = 0, fees = 0n, net = 0n;
+  const seen = new Set<string>();
+  const seenTickers = new Set<string>();
+  for (const row of rows) {
+    const state = benchmarkRecordState(row);
+    if (state === "incomplete_record") return null;
+    if (state !== "settled_simulation") continue;
+    const flow = settledCashflow(row);
+    const close = Date.parse(row.window_end);
+    const key = `${row.series}:${close}`;
+    const fee = directMemberTakerFeeUnits(row.ask_units);
+    if (!flow || flow.net !== row.pnl_units || fee === null ||
+        directMemberSeries.get(row.asset) !== row.series ||
+        !row.ticker?.startsWith(`${row.series}-`) ||
+        !Number.isFinite(close) || seen.has(key) || seenTickers.has(row.ticker)) return null;
+    seen.add(key);
+    seenTickers.add(row.ticker);
+    settled++;
+    fees += BigInt(fee);
+    net += BigInt(flow.payout) - BigInt(row.ask_units!) - BigInt(fee);
+  }
+  const max = BigInt(Number.MAX_SAFE_INTEGER);
+  if (settled !== expectedSettled || fees > max || net > max || net < -max) return null;
+  return { settled, feeUnits: Number(fees), netUnits: Number(net) };
 }
 
 export function benchmarkAssetCoverage(rows: readonly BenchmarkExportRow[]) {

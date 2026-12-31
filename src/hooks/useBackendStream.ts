@@ -103,18 +103,20 @@ export function useBackendStream(enabled = true, selectedAsset?: AssetId) {
   useEffect(() => {
     const updateClock = () => setSnapshot(previous => ({ ...previous, clientNow: Date.now() }));
     updateClock();
-    const id = setInterval(updateClock, 250);
+    // Read-only historical screens have no ticking prediction or active alert.
+    // Avoid rendering the whole workspace four times per second when paused.
+    const id = enabled ? setInterval(updateClock, 250) : undefined;
     // Mobile browsers can suspend timers or restore a page from back/forward
     // cache. Recompute wall time immediately, without refreshing receipt time
     // or initiating another upstream request (including during cooldown).
     document.addEventListener("visibilitychange", updateClock);
     window.addEventListener("pageshow", updateClock);
     return () => {
-      clearInterval(id);
+      if (id !== undefined) clearInterval(id);
       document.removeEventListener("visibilitychange", updateClock);
       window.removeEventListener("pageshow", updateClock);
     };
-  }, []);
+  }, [enabled]);
 
   const receiptAge = lastReceived === null ? Infinity : clientNow - lastReceived;
   const backendHealthy = enabled && receiptAge >= 0 && receiptAge < STALE_MS;
