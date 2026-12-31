@@ -3,6 +3,7 @@ on:
   pull_request:
     branches: [main]
     paths:
+      - src/test/server-health-fast-path.test.ts
       - src/lib/desk/public-research.ts
       - src/lib/desk/public-research.test.ts
       - src/components/desk/TrackRecord.tsx

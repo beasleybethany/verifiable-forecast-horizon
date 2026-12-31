@@ -2,6 +2,7 @@ import "./lib/error-capture";
 
 import { consumeLastCapturedError, runWithErrorCapture } from "./lib/error-capture";
 import { renderErrorPage } from "./lib/error-page";
+import { databaseHealthResponse } from "./lib/desk/server/health.server";
 
 type ServerEntry = {
   fetch: (request: Request, env: unknown, ctx: unknown) => Promise<Response> | Response;
@@ -90,6 +91,12 @@ export default {
   async fetch(request: Request, env: unknown, ctx: unknown) {
     return runWithErrorCapture(async () => {
       try {
+        // Readiness only: use the existing 350ms bounded singleton probe
+        // before loading the SSR/router/session path. Keep the same status and
+        // security/cache headers; never invoke market feeds from readiness.
+        if (request.method === "GET" && new URL(request.url).pathname === "/api/health") {
+          return withSecurityHeaders(await databaseHealthResponse(), request);
+        }
         const handler = await getServerEntry();
         const response = await handler.fetch(request, env, ctx);
         return withSecurityHeaders(await normalizeCatastrophicSsrResponse(response), request);
