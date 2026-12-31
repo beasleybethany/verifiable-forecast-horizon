@@ -1,7 +1,8 @@
 import "./lib/error-capture";
 
-import { consumeLastCapturedError } from "./lib/error-capture";
+import { consumeLastCapturedError, runWithErrorCapture } from "./lib/error-capture";
 import { renderErrorPage } from "./lib/error-page";
+import { databaseHealthResponse } from "./lib/desk/server/health.server";
 
 type ServerEntry = {
   fetch: (request: Request, env: unknown, ctx: unknown) => Promise<Response> | Response;
@@ -31,9 +32,16 @@ export const SECURITY_HEADERS: Record<string, string> = {
   "permissions-policy": "camera=(), microphone=(), geolocation=(), payment=()",
 };
 
-function withSecurityHeaders(response: Response): Response {
+export function withSecurityHeaders(response: Response, request: Request): Response {
   const headers = new Headers(response.headers);
   for (const [name, value] of Object.entries(SECURITY_HEADERS)) headers.set(name, value);
+  const path = new URL(request.url).pathname;
+  // HTML snapshots carry time-sensitive predictions and potentially user-specific views.
+  // Never permit reuse of a dynamic page/API response; preserve static asset caching.
+  if ((headers.get("content-type") ?? "").toLowerCase().includes("text/html") ||
+      path === "/api" || path.startsWith("/api/") || path.startsWith("/_serverFn/")) {
+    headers.set("cache-control", "no-store");
+  }
   return new Response(response.body, {
     status: response.status,
     statusText: response.statusText,
@@ -81,16 +89,24 @@ function isH3SwallowedErrorBody(body: string): boolean {
 // twice and renders garbled.
 export default {
   async fetch(request: Request, env: unknown, ctx: unknown) {
-    try {
-      const handler = await getServerEntry();
-      const response = await handler.fetch(request, env, ctx);
-      return withSecurityHeaders(await normalizeCatastrophicSsrResponse(response));
-    } catch (error) {
-      console.error(error);
-      return withSecurityHeaders(new Response(renderErrorPage(), {
-        status: 500,
-        headers: { "content-type": "text/html; charset=utf-8" },
-      }));
-    }
+    return runWithErrorCapture(async () => {
+      try {
+        // Readiness only: use the existing 350ms bounded singleton probe
+        // before loading the SSR/router/session path. Keep the same status and
+        // security/cache headers; never invoke market feeds from readiness.
+        if (request.method === "GET" && new URL(request.url).pathname === "/api/health") {
+          return withSecurityHeaders(await databaseHealthResponse(), request);
+        }
+        const handler = await getServerEntry();
+        const response = await handler.fetch(request, env, ctx);
+        return withSecurityHeaders(await normalizeCatastrophicSsrResponse(response), request);
+      } catch (error) {
+        console.error(error);
+        return withSecurityHeaders(new Response(renderErrorPage(), {
+          status: 500,
+          headers: { "content-type": "text/html; charset=utf-8" },
+        }), request);
+      }
+    });
   },
 };

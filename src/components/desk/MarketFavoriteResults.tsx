@@ -1,9 +1,14 @@
-import { type BenchmarkExportRow, benchmarkAssetCoverage, benchmarkAttribution, benchmarkCashflow, benchmarkCsv, benchmarkReadout, benchmarkSkipLabel } from "@/lib/desk/benchmark-readout";
+import { type BenchmarkExportRow, benchmarkAssetCoverage, benchmarkAttribution, benchmarkCashflow, benchmarkCsv, benchmarkDirectMemberCounterfactual, benchmarkReadout, benchmarkSkipLabel } from "@/lib/desk/benchmark-readout";
 import { useQuery } from "@tanstack/react-query";
 import { getPublicMarketFavorite } from "@/lib/desk-data.functions";
 import { BenchmarkVisuals } from "./BenchmarkVisuals";
 import { NetPaperResult, ResultReadout } from "./ResultReadout";
 import { fmtCentralTimestamp, fmtEt } from "@/lib/desk/format";
+import { ASSETS } from "@/lib/desk/assets";
+import { EXPANDED_SERIES, ADDITIONAL_SERIES } from "@/lib/desk/expanded-coverage";
+
+const benchmarkSeries = ASSETS.length + EXPANDED_SERIES.length;
+const catalogSeries = benchmarkSeries + ADDITIONAL_SERIES.length;
 
 function dollars(units: number | null) {
   return units == null ? "—" : new Intl.NumberFormat("en-US",{style:"currency",currency:"USD",maximumFractionDigits:4}).format(units/10_000);
@@ -47,6 +52,7 @@ export function MarketFavoriteResults({ compact = false, asset = null }: { compa
   const net = settled ? netUnits/10_000 : null;
   const flow = !compact ? benchmarkCashflow(rows,settled) : null;
   const attribution = !compact ? benchmarkAttribution(rows,settled) : null;
+  const counterfactual = !compact ? benchmarkDirectMemberCounterfactual(rows, settled) : null;
   const coverage = !compact ? benchmarkAssetCoverage(rows) : [];
   const exportBenchmark = () => {
     const url = URL.createObjectURL(new Blob([benchmarkCsv(rows)],{type:"text/csv;charset=utf-8"}));
@@ -58,18 +64,31 @@ export function MarketFavoriteResults({ compact = false, asset = null }: { compa
   };
   if (compact) return <section aria-label="Market-favorite results">
     <h3>Market favorite</h3>
-    <p className="decision-muted">A separate baseline based on Kalshi prices. Up to 500 checks.</p>
+    <p className="decision-muted">A separate simulated baseline based on Kalshi prices. {benchmarkSeries} scheduled series, up to 500 recent checks.</p>
     {q.isPending ? <p role="status">Loading benchmark…</p> : q.isError ? <p role="alert">Benchmark unavailable.</p>
       : q.data?.active === false ? <p>Benchmark isn’t active.</p>
       : <ResultReadout settled={settled} waiting={pending} skipped={skipped} net={net} precision={4} />}
   </section>;
   return <section className="terminal-panel p-4 space-y-3" aria-label="Market-favorite paper benchmark">
     <h3 className="text-lg font-semibold">Market-favorite paper benchmark</h3>
-    <p className="text-sm font-medium">{asset ?? "All assets"}</p>
+    <p className="text-sm font-medium">{asset ?? `All ${benchmarkSeries} benchmark assets`}</p>
+    <p className="text-sm text-muted-foreground">{benchmarkSeries} of {catalogSeries} listed series have scheduled benchmark checks. The remaining {catalogSeries-benchmarkSeries} are market observations only; absent results are not losses.</p>
     <p>One simulated contract per eligible window, picked by the higher midpoint between the bid and ask. Entry uses the observed asking price and estimated fees, never more than $1 total. This is separate from Horizon’s model, and does not prove a real order would have filled.</p>
     {q.isPending ? <p>Loading benchmark results…</p> : q.isError ? <p>Benchmark unavailable. <button type="button" onClick={()=>void q.refetch()}>Retry</button></p> : rows.length === 0 ? <p>No benchmark checks for {asset ?? "any asset"} in the loaded history.</p> : <>
-      <p>{rows.length} latest recorded checks · {wins} won · {losses} lost · {settled-wins-losses} break-even · {pending} waiting · {skipped} skipped.</p>
+      <p>{rows.length} latest recorded checks · {settled} settled · {pending} waiting · {skipped} skipped.</p>
       <NetPaperResult net={net} precision={4} />
+      <p className="text-sm">{wins} positive net · {losses} negative net · {settled-wins-losses} break-even after estimated fees.</p>
+      {attribution && <p className="text-sm">Correct favorite direction: {attribution.total.correct}/{attribution.total.n} ({(100*attribution.total.correct/attribution.total.n).toFixed(1)}%). Directional correctness is not profitability.</p>}
+      {flow && <p className="text-xs text-muted-foreground">{settled}/{settled} settled records independently reconciled from saved asks, fees and official outcomes.</p>}
+      {settled > 0 && !flow && <p role="alert" className="text-sm text-wa">Stored ledger total only — independent reconciliation failed. Do not rely on this as verified performance.</p>}
+      {settled > 0 && <section className="rounded-md border border-border p-3 space-y-1" aria-label="Hypothetical direct-member rounding">
+        <h4 className="text-sm font-semibold">Hypothetical direct-member rounding</h4>
+        {counterfactual ? <>
+          <p className="desk-num">Parallel simulated net: <strong>{counterfactual.netUnits < 0 ? "−" : counterfactual.netUnits > 0 ? "+" : ""}${(Math.abs(counterfactual.netUnits)/10_000).toFixed(4)}</strong></p>
+          <p className="text-sm">Hypothetical fees: ${(counterfactual.feeUnits/10_000).toFixed(4)} · {counterfactual.settled} reconciled settled simulations.</p>
+        </> : <p className="text-sm">Unavailable: settlement records or supported fee assumptions could not be reconciled.</p>}
+        <p className="decision-muted">Same saved asking prices and outcomes, with the standard 7% quadratic taker fee (1× multiplier) and $0.0001 direct-member balance rounding, assuming one fill of one contract. Not actual fills or account charges. Recorded estimated costs, results and eligibility above are unchanged.</p>
+      </section>}
       {attribution && <dl className="instrument-payoff" aria-label="Average simulated result after costs">
         <div><dt>Average gain</dt><dd className="desk-num text-up">{attribution.avgGain !== null ? `+${dollars(attribution.avgGain)}` : "—"}</dd></div>
         <div><dt>Average loss</dt><dd className="desk-num text-dn">{attribution.avgLoss !== null ? `−${dollars(-attribution.avgLoss)}` : "—"}</dd></div>

@@ -17,12 +17,12 @@ export async function settlePending(admin: Admin, now: number): Promise<{ settle
   const checks: Check[] = [];
   const cutoff = now - 3_600_000;
   const [recent, oldest] = await Promise.all([
-    admin.from("records").select(COLS).eq("official_result", "PENDING").gte("window_end", iso(cutoff)).lt("window_end", iso(now - 20_000)).order("window_end", { ascending: false }).limit(200).abortSignal(AbortSignal.timeout(4000)),
+    admin.from("records").select(COLS).eq("official_result", "PENDING").gte("window_end", iso(cutoff)).lt("window_end", iso(now - 20_000)).order("window_end", { ascending: false }).order("ticker", { ascending: true }).order("minute", { ascending: true }).order("id", { ascending: true }).limit(200).abortSignal(AbortSignal.timeout(4000)),
     admin.from("records").select("window_end").eq("official_result", "PENDING").lt("window_end", iso(cutoff)).order("window_end", { ascending: true }).limit(1).abortSignal(AbortSignal.timeout(4000)),
   ]);
   if (recent.error || oldest.error) throw new Error("Pending settlement queue lookup failed");
   const range = settlementHistoryRange(now, oldest.data?.[0] ? Date.parse(oldest.data[0].window_end) : null);
-  const older = range ? await admin.from("records").select(COLS).eq("official_result", "PENDING").gte("window_end", iso(range.start)).lt("window_end", iso(range.end)).order("window_end", { ascending: true }).limit(200).abortSignal(AbortSignal.timeout(4000)) : null;
+  const older = range ? await admin.from("records").select(COLS).eq("official_result", "PENDING").gte("window_end", iso(range.start)).lt("window_end", iso(range.end)).order("window_end", { ascending: true }).order("ticker", { ascending: true }).order("minute", { ascending: true }).order("id", { ascending: true }).limit(200).abortSignal(AbortSignal.timeout(4000)) : null;
   if (older?.error) throw new Error("Historical settlement queue lookup failed");
   const pending = [...(recent.data ?? []), ...(older?.data ?? [])];
   if (!pending.length) return { settled: 0, posts: 0, checks };

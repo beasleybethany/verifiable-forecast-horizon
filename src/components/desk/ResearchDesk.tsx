@@ -1,3 +1,4 @@
+import { RecordGapCoverage } from "@/components/desk/RecordGapCoverage";
 import { KalshiMarketReview } from "./KalshiMarketReview";
 import { EXPANDED_SERIES } from "@/lib/desk/expanded-coverage";
 import { CurrentDecision, currentContract } from "@/components/desk/CurrentDecision";
@@ -23,7 +24,7 @@ import { MarketFavoriteResults } from "@/components/desk/MarketFavoriteResults";
 import { OfflineValidationReadout } from "@/components/desk/OfflineValidationReadout";
 import { ValidationEvidencePanel } from "@/components/desk/ValidationEvidencePanel";
 import { HistoricalCoveragePanel } from "@/components/desk/HistoricalCoveragePanel";
-import { ExpandedCryptoCoverage } from "@/components/desk/ExpandedCryptoCoverage";
+import { CoreAssetForecasts, ExpandedCryptoCoverage } from "@/components/desk/ExpandedCryptoCoverage";
 import { CalibrationReadout } from "@/components/desk/LiveCalibrationPanel";
 import { PracticeTrades } from "@/components/desk/PracticeTrades";
 import { OwnerResearchConsole } from "@/components/desk/OwnerResearchConsole";
@@ -293,6 +294,7 @@ export function ResearchDesk({ section, resultAsset = null, onResultAsset, evide
           <div className="decision-hero">{forecastSummary}{exchangeChart}</div>
           {cfg.kind !== "commodity" && !preview && manualYes === null && <div className="home-market-review"><KalshiMarketReview contract={verifiedMarket ?? null} now={now} /></div>}
           <p className="observatory-strip"><span>Read-only research</span><span>Official Kalshi settlement</span><span>No live or demo orders</span></p>
+          <a href="/desk/markets" className="decision-result-link min-h-11">All 21 individual 15-minute markets</a>
           <PaperResultsPreview summary={homePaper.data} status={homePaper.status} />
           <details className="desk-card decision-research" onToggle={event=>setExpandedOpen(event.currentTarget.open)}>
             <summary>Forecast evidence and comparison</summary>
@@ -326,6 +328,9 @@ export function ResearchDesk({ section, resultAsset = null, onResultAsset, evide
             {stream.status !== "healthy" && markets.length > 0 && <p className="text-muted-foreground">Last received snapshot only; not live quotes.</p>}
             {stream.state?.errors.length ? <p className="text-muted-foreground">Some data sources reported errors. See System Health for details.</p> : null}
           </section>
+          <p className="text-sm px-2 font-semibold">21 listed single-asset series · 12 crypto · 9 commodities</p>
+          <CoreAssetForecasts markets={markets} forecasts={canonicalForecasts} quotesUsable={stream.status === "healthy" && !quoteCooldown} now={now} onSelect={chooseAsset} />
+          <ExpandedCryptoCoverage now={now} open={true} primaryPaused={quoteCooldown || stream.status !== "healthy"} />
           {telemetry}
           <ContractsTable markets={markets} forecasts={canonicalForecasts} quotesUsable={stream.status === "healthy" && !quoteCooldown} now={now} onSelect={chooseAsset} selected={asset} spots={spots} liveInputs={liveInputs} emptyMessage={stream.status === "connecting" ? "Connecting to Kalshi — waiting for verified contracts." : quoteCooldown ? "Kalshi quote requests are paused. Waiting for a verified quote." : stream.status === "stale" ? "Market feed delayed — waiting for verified contracts." : stream.state?.errors.length ? "No verified contracts available; one or more market reads failed." : "No verified active contracts returned."} />
           {exchangeChart}
@@ -336,7 +341,7 @@ export function ResearchDesk({ section, resultAsset = null, onResultAsset, evide
               <IndicatorsCard asset={cfg} spot={spots[asset]} market={verifiedMarket} pUp={currentEstimate ? f.pUp : null} />
             </div>
           </details>
-          <p className="text-xs text-muted-foreground">Gold, silver and WTI have no Horizon model forecast. Where quotes qualify, their market-favorite simulations are tracked separately in Results. These snapshots aren’t a continuous order book.</p>
+          <p className="text-xs text-muted-foreground">Commodities and additional crypto have no Horizon model forecast. Where quotes qualify, their market-favorite simulations are tracked separately in Results. These snapshots aren’t a continuous order book.</p>
         </>}
         {section === "prediction-engine" && <>
           {forecastSummary}
@@ -390,12 +395,19 @@ export function ResearchDesk({ section, resultAsset = null, onResultAsset, evide
         </section></>}
         {section === "paper-trading-ev" && <>
           <PracticeTrades market={cfg.kind === "crypto" ? market : undefined} now={now} enabled={stream.status === "healthy" && !preview && manualYes === null} feeVerified={guards[asset]?.feeVerified === true} records={records.data ?? []} recordsStatus={records.status} {...(practicePauseReason ? { blockedReason: practicePauseReason } : {})} />
-          <details className="desk-card"><summary className="cursor-pointer py-2 font-medium">Forecast and cost details</summary><div className="mt-2 grid gap-3">{decision}{sizing}</div></details>
+          <details className="desk-card"><summary className="min-h-11 min-w-11 cursor-pointer py-2 font-medium">Forecast and cost details</summary><div className="mt-2 grid gap-3">{decision}{sizing}</div></details>
           <p className="text-sm text-muted-foreground">The <a className="underline" href="/desk/track-record">Results page</a> shows Horizon’s model record, not your practice entries.</p>
         </>}
         {section === "evidence-archive" && <SettlementEvidence tickerFilter={evidenceTicker} onTickerFilter={ticker=>onEvidenceTicker?.(ticker.trim())} rows={evidence.data ?? []} status={evidence.status} retrying={evidence.isFetching} onRetry={()=>void evidence.refetch()}/>}
         {section === "system-health" && <>
           <PaperHealth />
+          {records.isSuccess && !records.isError ? <RecordGapCoverage rows={records.data ?? []} asOf={now} /> :
+            <section className="desk-card space-y-2 text-sm" aria-label="Saved prediction window gaps">
+              <h3 className="desk-label">Saved prediction window gaps</h3>
+              <p>{records.isFetching ? "Checking saved history…" : "Coverage not checked in this session or unavailable."}</p>
+              <button type="button" className="min-h-11 underline" disabled={records.isFetching} onClick={()=>void records.refetch()}>Check saved window gaps</button>
+            </section>}
+          {records.isSuccess && <button type="button" className="min-h-11 underline" disabled={records.isFetching} onClick={()=>void records.refetch()}>Refresh saved window gaps</button>}
           <section className="desk-card space-y-2 text-sm" aria-label="Pipeline health">
             <h3 className="desk-label">Dashboard connection</h3>
             <p role="status" className="font-medium">{backendSnapshotLabel(stream.status,stream.state!=null,stream.state?.errors.length??0)}</p>
