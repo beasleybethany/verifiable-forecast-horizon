@@ -139,7 +139,12 @@ function readMarketsInternal(path: string, allowPendingSubset: boolean): Promise
   }
   pruneCompleted(Date.now());
   const existing = inFlightMarketReads.get(path);
-  if (existing) return existing.promise;
+  const now = Date.now();
+  // A request started before the checkpoint boundary is not evidence of a
+  // post-boundary quote, even if the provider responds afterward. Exact paths
+  // obey the same minute rule as pending explicit supersets.
+  if (existing && now >= existing.startedAt &&
+      Math.floor(now / 60_000) === Math.floor(existing.startedAt / 60_000)) return existing.promise;
   const saved = completedMarketReads.get(path);
   const subset = completedTickerSubset(path);
   if (subset && (!saved || subset.fetchedAt > saved.result.fetchedAt)) return Promise.resolve(subset);
@@ -149,7 +154,8 @@ function readMarketsInternal(path: string, allowPendingSubset: boolean): Promise
     assertPublicAvailable();
     const expiresAt = cacheExpiry(result), now = Date.now();
     const projected = projectTickerSubset(path, pending.priorPath, result);
-    if (projected && expiresAt !== null && now >= result.fetchedAt && now < expiresAt) return projected;
+    if (projected && expiresAt !== null && now >= result.fetchedAt && now < expiresAt &&
+        Math.floor(pending.startedAt / 60_000) === Math.floor(result.fetchedAt / 60_000)) return projected;
     // Malformed or expired batch: the original narrow request is still needed.
     // No retry after a provider failure, no chain of superset waits.
     return readMarketsInternal(path, false);
@@ -169,7 +175,9 @@ function readMarketsInternal(path: string, allowPendingSubset: boolean): Promise
       assertPublicAvailable();
       const now = Date.now();
       const expiresAt = cacheExpiry(result);
-      if (expiresAt !== null && now >= result.fetchedAt && now < expiresAt) {
+      if (expiresAt !== null && now >= result.fetchedAt && now < expiresAt &&
+          Math.floor(startedAt / 60_000) === Math.floor(result.fetchedAt / 60_000) &&
+          inFlightMarketReads.get(path)?.promise === request) {
         pruneCompleted(now);
         while (completedMarketReads.size >= COMPLETED_QUOTE_MAX_KEYS) {
           const oldest = completedMarketReads.keys().next().value;
