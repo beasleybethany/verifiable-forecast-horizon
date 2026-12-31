@@ -8,9 +8,6 @@ on:
       - src/components/desk/FooterPanels.tsx
       - src/hooks/useBackendStream.ts
       - src/components/desk/ExpandedCryptoCoverage.tsx
-      - src/lib/desk/expanded-coverage.ts
-      - src/lib/desk/expanded-coverage.server.ts
-      - src/lib/desk/expanded-coverage.server.test.ts
       - src/components/desk/ResearchDesk.tsx
       - src/components/desk/MarketFavoriteResults.tsx
       - src/routes/api.health.ts
@@ -22,6 +19,13 @@ on:
       - src/lib/desk/practice-exit.ts
       - src/components/desk/ValidationEvidencePanel.tsx
       - src/lib/desk/settled-history.server.ts
+      - src/lib/desk/settle.server.ts
+      - src/lib/desk/ingest.server.ts
+      - src/lib/desk/worker.server.ts
+      - src/lib/desk/ingest-timing.ts
+      - src/lib/desk/expanded-coverage.ts
+      - src/lib/desk/expanded-coverage.server.ts
+      - src/lib/desk/expanded-coverage.server.test.ts
       - .github/workflows/forecast-layout-regression.yml
 permissions:
   contents: read
@@ -117,6 +121,9 @@ jobs:
             if curl --silent --fail --max-time 2 http://127.0.0.1:4186/ >/dev/null; then break; fi
             sleep 1
           done
+          auth_status=$(curl --silent --show-error --max-time 8 --output /dev/null --write-out '%{http_code}' -X POST http://127.0.0.1:4186/api/public/worker)
+          printf 'Unauthenticated worker HTTP %s\n' "$auth_status"
+          test "$auth_status" = 401
           HORIZON_SMOKE_BASE=http://127.0.0.1:4186 HORIZON_PLAYWRIGHT_MODULE="$RUNNER_TEMP/horizon-playwright/node_modules/playwright/index.mjs" node ops/smoke/five_route_mobile.mjs
       - uses: actions/upload-artifact@v4
         if: always()
