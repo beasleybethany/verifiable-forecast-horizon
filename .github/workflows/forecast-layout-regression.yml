@@ -3,6 +3,22 @@ on:
   pull_request:
     branches: [main]
     paths:
+      - src/lib/desk/settlement-known-answers.test.ts
+      - src/lib/desk/paper-worker.server.test.ts
+      - src/routes/api.public.worker.ts
+      - src/routes/api.worker.ts
+      - ops/smoke/all_routes_mobile.mjs
+      - src/components/desk/Panels.tsx
+      - src/components/desk/Panels.test.tsx
+      - ops/smoke/observed_mobile_controls.mjs
+      - src/components/desk/ExperiencePanel.test.tsx
+      - src/components/desk/ExperiencePanel.tsx
+      - src/components/desk/OwnerResearchConsole.tsx
+      - src/routes/methodology.tsx
+      - src/lib/error-capture.ts
+      - src/lib/error-capture.test.ts
+      - src/server.ts
+      - src/test/server-security.test.ts
       - docs/HORIZON_PROJECT_INTELLIGENCE.md
       - docs/PROJECT_STATE.md
       - src/components/desk/ContractsTable.tsx
@@ -25,6 +41,9 @@ on:
       - src/lib/desk/ingest.server.ts
       - src/lib/desk/worker.server.ts
       - src/lib/desk/ingest-timing.ts
+      - src/lib/desk/market-favorite.server.ts
+      - src/lib/desk/market-favorite.server.test.ts
+      - src/lib/desk/benchmark-readout.ts
       - src/lib/desk/expanded-coverage.ts
       - src/lib/desk/expanded-coverage.server.ts
       - src/lib/desk/expanded-coverage.server.test.ts
@@ -127,6 +146,8 @@ jobs:
           printf 'Unauthenticated worker HTTP %s\n' "$auth_status"
           test "$auth_status" = 401
           HORIZON_SMOKE_BASE=http://127.0.0.1:4186 HORIZON_PLAYWRIGHT_MODULE="$RUNNER_TEMP/horizon-playwright/node_modules/playwright/index.mjs" node ops/smoke/five_route_mobile.mjs
+          HORIZON_SMOKE_BASE=http://127.0.0.1:4186 HORIZON_PLAYWRIGHT_MODULE="$RUNNER_TEMP/horizon-playwright/node_modules/playwright/index.mjs" node ops/smoke/observed_mobile_controls.mjs
+          HORIZON_SMOKE_BASE=http://127.0.0.1:4186 HORIZON_PLAYWRIGHT_MODULE="$RUNNER_TEMP/horizon-playwright/node_modules/playwright/index.mjs" node ops/smoke/all_routes_mobile.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:

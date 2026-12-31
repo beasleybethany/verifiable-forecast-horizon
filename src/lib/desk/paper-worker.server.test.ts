@@ -5,6 +5,7 @@ import { loadGuards } from "./guards.server";
 import { loadMarkets } from "./markets.server";
 import { settlePending } from "./settle.server";
 import { monitorProtectionPlans } from "./protection.server";
+import { runTrain } from "./train.server";
 import { maybeDispatchTelegramAlerts } from "./telegram.server";
 import { runIngest } from "./ingest.server";
 import { ASSETS } from "./assets";
@@ -170,4 +171,15 @@ it("retains timing evidence on fatal spot ingestion and fails closed", async () 
   expect(result).toMatchObject({ status: "partial", failedTasks: ["spot_ingest"] });
   expect(result.tasks[0]).toMatchObject({ task: "spot_ingest", ok: false, result: { timing: { wallMs: expect.any(Number) } } });
   expect(monitorProtectionPlans).not.toHaveBeenCalled();
+});
+
+it("defaults an unspecified worker mode to paper and never enters legacy full stages",async()=>{
+  vi.spyOn(Date,"now").mockReturnValue(Date.parse("2026-12-21T02:10:01Z"));
+  const result=await runDeskWorker("test");
+  expect(result).toMatchObject({status:"ok",scope:"paper",protectiveExitsSkipped:true});
+  expect(settlePending).toHaveBeenCalledOnce();
+  expect(runIngest).toHaveBeenCalledOnce();
+  expect(monitorProtectionPlans).not.toHaveBeenCalled();
+  expect(runTrain).not.toHaveBeenCalled();
+  expect(maybeDispatchTelegramAlerts).not.toHaveBeenCalled();
 });
