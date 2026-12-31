@@ -3,6 +3,13 @@ on:
   pull_request:
     branches: [main]
     paths:
+      - src/components/desk/FooterPanels.tsx
+      - src/hooks/useBackendStream.ts
+      - src/components/desk/ExpandedCryptoCoverage.tsx
+      - src/components/desk/ResearchDesk.tsx
+      - src/components/desk/MarketFavoriteResults.tsx
+      - src/routes/api.health.ts
+      - ops/smoke/five_route_mobile.mjs
       - src/components/desk/CurrentDecision.tsx
       - src/components/desk/CurrentDecision.test.tsx
       - src/components/desk/PracticeTrades.tsx
@@ -94,6 +101,18 @@ jobs:
             }
           } finally {ws?.close();chrome.kill();await sleep(300);await rm(profile,{recursive:true,force:true});}
           JS
+      - name: Five-route mobile release gate (actual built app)
+        run: |
+          set -eu
+          npm install --prefix "$RUNNER_TEMP/horizon-playwright" --no-audit --no-fund playwright@1.62.1
+          PORT=4186 HOST=127.0.0.1 node .output/server/index.mjs >/tmp/horizon-mobile-release.log 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          for i in $(seq 1 30); do
+            if curl --silent --fail --max-time 2 http://127.0.0.1:4186/ >/dev/null; then break; fi
+            sleep 1
+          done
+          HORIZON_SMOKE_BASE=http://127.0.0.1:4186 HORIZON_PLAYWRIGHT_MODULE="$RUNNER_TEMP/horizon-playwright/node_modules/playwright/index.mjs" node ops/smoke/five_route_mobile.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:

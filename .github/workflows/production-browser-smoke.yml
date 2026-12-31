@@ -25,3 +25,8 @@ jobs:
       - run: google-chrome --version
       - name: Check desktop and mobile research desk
         run: node ops/smoke/production_browser_probe.mjs
+      - name: Five-route live mobile release gate (manual release check only)
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          npm install --prefix "$RUNNER_TEMP/horizon-playwright" --no-audit --no-fund playwright@1.62.1
+          HORIZON_SMOKE_BASE=https://horizon-observatory.onrender.com HORIZON_PLAYWRIGHT_MODULE="$RUNNER_TEMP/horizon-playwright/node_modules/playwright/index.mjs" node ops/smoke/five_route_mobile.mjs
