@@ -59,7 +59,7 @@ describe("SOL four-decimal settlement known answers", () => {
     expect(out.posts).toBe(0);
     expect(out.checks).toHaveLength(1);
     expect(out.checks[0]).toMatchObject({category,ok:false,blocks:category==="settlement_mismatch"});
-    if (category === "settlement_mismatch") expect(out.checks[0].message).toContain(" inconsistent with settlement value ");
+    if (category === "settlement_mismatch") expect(out.checks[0]?.message).toContain(" inconsistent with settlement value ");
     expect(rpc).not.toHaveBeenCalled();
     expect(from).toHaveBeenCalledTimes(2);
   });
