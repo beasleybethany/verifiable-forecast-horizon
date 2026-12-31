@@ -187,12 +187,17 @@ export function forecast(input: { market: MarketInput | null; config: ForecastCo
   };
   const no = (r: ForecastResult, gate: Gate, reason: string): ForecastResult => ({ ...r, signal: "NO SIGNAL", gate, reason });
   if (!market) return no(base, "rules", base.reason);
+  // Preserve the exact 15-minute contract identity in every caller,
+  // including worker and research preview. Invalid timing is not a forecast.
+  if (![market.windowStart, market.windowEnd, now].every(Number.isFinite) ||
+      market.windowEnd-market.windowStart!==900_000 || market.windowEnd%900_000!==0 ||
+      now<market.windowStart) return no(base,"rules","Contract window timing unverified");
   const secondsLeft = Math.max(0, (market.windowEnd - now) / 1000);
   const inTargetWindow = secondsLeft >= config.targetMinSec && secondsLeft <= config.targetMaxSec;
   const out: ForecastResult = { ...base, secondsLeft, inTargetWindow };
 
-  if (!market.mappingVerified || !market.yesDirection) return no(out, "rules", "Contract rules SHA-256 / YES mapping unverified");
-  if (market.reference == null || !Number.isFinite(market.reference)) return no(out, "reference", "Official window strike not published yet");
+  if (!market.mappingVerified || (market.yesDirection !== "UP" && market.yesDirection !== "DOWN")) return no(out, "rules", "Contract rules SHA-256 / YES mapping unverified");
+  if (market.reference == null || !Number.isFinite(market.reference) || market.reference <= 0) return no(out, "reference", "Official window strike not published yet");
   if (secondsLeft <= 0) return no(out, "closed", "Window closed — awaiting official settlement");
   if (guards.modelRejected === true || (model && !isValidModelParams(model.params))) return no(out, "validation", "Stored model or calibration invalid — awaiting retrain");
   if (!live.healthy || live.median == null) return no(out, "feed", "Spot feed stale or incomplete");
