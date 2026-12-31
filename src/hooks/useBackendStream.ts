@@ -104,7 +104,16 @@ export function useBackendStream(enabled = true, selectedAsset?: AssetId) {
     const updateClock = () => setSnapshot(previous => ({ ...previous, clientNow: Date.now() }));
     updateClock();
     const id = setInterval(updateClock, 250);
-    return () => clearInterval(id);
+    // Mobile browsers can suspend timers or restore a page from back/forward
+    // cache. Recompute wall time immediately, without refreshing receipt time
+    // or initiating another upstream request (including during cooldown).
+    document.addEventListener("visibilitychange", updateClock);
+    window.addEventListener("pageshow", updateClock);
+    return () => {
+      clearInterval(id);
+      document.removeEventListener("visibilitychange", updateClock);
+      window.removeEventListener("pageshow", updateClock);
+    };
   }, []);
 
   const receiptAge = lastReceived === null ? Infinity : clientNow - lastReceived;
