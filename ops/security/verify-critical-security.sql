@@ -17,7 +17,7 @@ BEGIN
   END IF;
 END $$;
 -- Protect future additive public tables and views; verification only, never schema mutation.
-DO $
+DO $$
 DECLARE obj record; role_name text;
 BEGIN
   FOR obj IN SELECT c.oid, c.relname, c.relkind, c.relrowsecurity, c.reloptions
@@ -41,7 +41,7 @@ BEGIN
     END LOOP;
   END LOOP;
   RAISE NOTICE 'Public RLS, table/column write grants and invoker view invariants passed';
-END $;
+END $$;
 
 SET LOCAL ROLE service_role;
 DO $$
