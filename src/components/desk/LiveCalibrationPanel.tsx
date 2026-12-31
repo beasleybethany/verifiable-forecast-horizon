@@ -1,3 +1,4 @@
+import { DESCRIPTIVE_SAMPLE_WARNING_N } from "@/lib/desk/record-gap-coverage";
 import {useMemo,useState} from "react";
 import { liveCalibration, matchedBrierSkill, CALIBRATION_MARKS, type CalibrationMark, type CalibrationRecord } from "@/lib/desk/live-calibration";
 
@@ -6,6 +7,7 @@ export function FairMarketComparison({paired,baseline}:{paired:ReturnType<typeof
   return <div className="rounded-md border border-border p-3 text-sm" aria-label="Same-checkpoint market comparison">
     <h4 className="font-semibold">Does the forecast beat Kalshi’s prices?</h4>
     <p className="mt-1 text-muted-foreground">{paired.n} matched {paired.n===1?"window":"windows"} · {paired.missing} without usable quotes.</p>
+    {paired.n < DESCRIPTIVE_SAMPLE_WARNING_N && <p className="text-xs text-wa">SAMPLE_TOO_SMALL · N={paired.n}; fewer than 200 matched windows. Descriptive only.</p>}
     {!paired.n ? <p className="mt-1">No matched forecasts and quotes yet.</p> :
       paired.n<30 ? <p className="mt-1">Not enough matches to compare yet.</p> :
       <dl className="mt-2 grid grid-cols-2 gap-2 desk-num">
@@ -71,6 +73,7 @@ export function CalibrationReadout({statsByMark,asset}:{statsByMark:CalibrationB
     </label>
     <p className="text-xs text-muted-foreground">One on-time minute-{minute} forecast per settled window; up to 500 recent windows with the latest recorded model version. Includes non-entry forecasts. Separate checkpoint samples cannot be combined into independent rounds. Not a guarantee of future accuracy.</p>
     <p className="text-sm">Model {stats.version??"—"} · {stats.n} eligible windows {stats.n<30?"· insufficient sample":""}</p>
+    {stats.n < DESCRIPTIVE_SAMPLE_WARNING_N && <p className="text-xs text-wa">SAMPLE_TOO_SMALL · N={stats.n}; fewer than 200 eligible windows. Descriptive only; existing validation and score gates unchanged.</p>}
     {stats.n < 30 ? <p className="text-sm font-medium">Too early to judge calibration. Insufficient sample (N={stats.n}; 30 required for descriptive scores).</p> : <div className="grid grid-cols-2 gap-2 text-sm"><div>Brier score (lower is better)<p className="text-xl desk-num">{stats.brier?.toFixed(4)??"—"}</p></div><div>Direction accuracy<p className="text-xl desk-num">{pct(stats.accuracy)}</p></div><div>Expected calibration error<p className="text-xl desk-num">{pct(stats.ece)}</p></div><p className="text-xs text-muted-foreground">Lower is better; bin-based error depends on sample size. This is descriptive, not model validation.</p></div>}
     <FairMarketComparison paired={stats.paired} baseline={stats.version==="baseline-gauss"} />
     {stats.n<20 && <p className="text-sm text-muted-foreground">Calibration bins are locked: insufficient sample (N={stats.n}; 20 required).</p>}

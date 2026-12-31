@@ -58,7 +58,7 @@ export function ExperiencePanel({ preferences, onChange, summary }: {
           </label>
         ))}
         <label className="flex min-h-11 flex-wrap items-center gap-3 text-sm">Appearance
-          <select className="rounded border border-border bg-background p-2" value={preferences.theme} onChange={e => onChange({ ...preferences, theme: e.target.value as DeskTheme })}>
+          <select className="min-h-11 min-w-11 rounded border border-border bg-background p-2" value={preferences.theme} onChange={e => onChange({ ...preferences, theme: e.target.value as DeskTheme })}>
             <option value="system">Match device</option><option value="paper">Observatory Paper</option><option value="night">Night Desk</option>
           </select>
         </label>

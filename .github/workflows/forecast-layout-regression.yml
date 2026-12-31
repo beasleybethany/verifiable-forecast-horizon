@@ -4,6 +4,32 @@ on:
     branches: [main]
     paths:
       - README.md
+      - command-center-recovery-update.zip
+      - ops/security/verify-critical-security.sql
+      - src/components/desk/MarketFavoriteResults.test.tsx
+      - src/lib/desk/benchmark-readout.test.ts
+      - src/lib/desk/record-gap-coverage.ts
+      - src/lib/desk/record-gap-coverage.test.ts
+      - src/components/desk/RecordGapCoverage.tsx
+      - src/components/desk/RecordGapCoverage.test.tsx
+      - src/components/desk/LiveCalibrationPanel.tsx
+      - src/components/desk/LiveCalibrationPanel.test.tsx
+      - src/test/server-health-fast-path.test.ts
+      - src/lib/desk/public-research.ts
+      - src/lib/desk/public-research.test.ts
+      - src/components/desk/TrackRecord.tsx
+      - src/lib/desk/settlement-known-answers.test.ts
+      - src/lib/desk/paper-worker.server.test.ts
+      - src/routes/api.public.worker.ts
+      - src/routes/api.worker.ts
+      - ops/smoke/all_routes_mobile.mjs
+      - src/components/desk/Panels.tsx
+      - src/components/desk/Panels.test.tsx
+      - ops/smoke/observed_mobile_controls.mjs
+      - src/components/desk/ExperiencePanel.test.tsx
+      - src/components/desk/ExperiencePanel.tsx
+      - src/components/desk/OwnerResearchConsole.tsx
+      - src/routes/methodology.tsx
       - src/lib/error-capture.ts
       - src/lib/error-capture.test.ts
       - src/server.ts
@@ -19,6 +45,7 @@ on:
       - src/components/desk/MarketFavoriteResults.tsx
       - src/routes/api.health.ts
       - ops/smoke/five_route_mobile.mjs
+      - ops/smoke/axe_mobile.mjs
       - src/components/desk/CurrentDecision.tsx
       - src/components/desk/CurrentDecision.test.tsx
       - src/components/desk/PracticeTrades.tsx
@@ -123,7 +150,7 @@ jobs:
       - name: Five-route mobile release gate (actual built app)
         run: |
           set -eu
-          npm install --prefix "$RUNNER_TEMP/horizon-playwright" --no-audit --no-fund playwright@1.62.1
+          npm install --prefix "$RUNNER_TEMP/horizon-playwright" --no-audit --no-fund playwright@1.62.1 @axe-core/playwright@4.14.1
           PORT=4186 HOST=127.0.0.1 node .output/server/index.mjs >/tmp/horizon-mobile-release.log 2>&1 &
           server=$!
           trap 'kill "$server" 2>/dev/null || true' EXIT
@@ -135,6 +162,9 @@ jobs:
           printf 'Unauthenticated worker HTTP %s\n' "$auth_status"
           test "$auth_status" = 401
           HORIZON_SMOKE_BASE=http://127.0.0.1:4186 HORIZON_PLAYWRIGHT_MODULE="$RUNNER_TEMP/horizon-playwright/node_modules/playwright/index.mjs" node ops/smoke/five_route_mobile.mjs
+          HORIZON_SMOKE_BASE=http://127.0.0.1:4186 HORIZON_PLAYWRIGHT_MODULE="$RUNNER_TEMP/horizon-playwright/node_modules/playwright/index.mjs" node ops/smoke/observed_mobile_controls.mjs
+          HORIZON_SMOKE_BASE=http://127.0.0.1:4186 HORIZON_PLAYWRIGHT_MODULE="$RUNNER_TEMP/horizon-playwright/node_modules/playwright/index.mjs" node ops/smoke/all_routes_mobile.mjs
+          HORIZON_SMOKE_BASE=http://127.0.0.1:4186 HORIZON_PLAYWRIGHT_MODULE="$RUNNER_TEMP/horizon-playwright/node_modules/playwright/index.mjs" HORIZON_AXE_MODULE="$RUNNER_TEMP/horizon-playwright/node_modules/@axe-core/playwright/dist/index.mjs" node ops/smoke/axe_mobile.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:

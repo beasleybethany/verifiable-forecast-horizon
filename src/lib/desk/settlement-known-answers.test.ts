@@ -167,3 +167,20 @@ describe("exact finalized strike equality", () => {
     expect(rpc).not.toHaveBeenCalled();
   });
 });
+
+it("makes both capped settlement lanes deterministic across equal close times",async()=>{
+  vi.clearAllMocks();
+  const recentOrder=vi.fn().mockReturnThis(),oldestOrder=vi.fn().mockReturnThis(),historicalOrder=vi.fn().mockReturnThis();
+  const historicClose=new Date(now-7200000).toISOString();
+  const chain=(order:ReturnType<typeof vi.fn>,data:unknown[])=>({select:vi.fn().mockReturnThis(),eq:vi.fn().mockReturnThis(),lt:vi.fn().mockReturnThis(),gte:vi.fn().mockReturnThis(),order,limit:vi.fn().mockReturnThis(),abortSignal:vi.fn().mockResolvedValue({data,error:null})});
+  const calls=[chain(recentOrder,[{ticker:"KXBTC15M-recent"},{ticker:"KXBTC15M-recent"}]),chain(oldestOrder,[{window_end:historicClose}]),chain(historicalOrder,[{ticker:"KXSOL15M-history"}])];
+  const from=vi.fn(()=>calls.shift());
+  vi.mocked(kalshiGet).mockResolvedValue({body:{markets:[]},url:"https://example.invalid/markets",signed:false} as Awaited<ReturnType<typeof kalshiGet>>);
+  const rpc=vi.fn();
+  await settlePending({from,rpc} as unknown as Admin,now);
+  expect(recentOrder.mock.calls).toEqual([["window_end",{ascending:false}],["ticker",{ascending:true}],["minute",{ascending:true}],["id",{ascending:true}]]);
+  expect(historicalOrder.mock.calls).toEqual([["window_end",{ascending:true}],["ticker",{ascending:true}],["minute",{ascending:true}],["id",{ascending:true}]]);
+  expect(kalshiGet).toHaveBeenCalledOnce();
+  expect(kalshiGet).toHaveBeenCalledWith("/markets?tickers=KXBTC15M-recent,KXSOL15M-history");
+  expect(rpc).not.toHaveBeenCalled();
+});

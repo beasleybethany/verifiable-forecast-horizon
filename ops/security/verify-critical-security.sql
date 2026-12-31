@@ -16,6 +16,33 @@ BEGIN
     RAISE EXCEPTION 'Unexpected quota function privilege';
   END IF;
 END $$;
+-- Protect future additive public tables and views; verification only, never schema mutation.
+DO $$
+DECLARE obj record; role_name text;
+BEGIN
+  FOR obj IN SELECT c.oid, c.relname, c.relkind, c.relrowsecurity, c.reloptions
+       FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace
+      WHERE n.nspname='public' AND c.relkind IN ('r','p','v','m')
+  LOOP
+    IF obj.relkind IN ('r','p') AND NOT obj.relrowsecurity THEN
+      RAISE EXCEPTION 'Public table lacks RLS: %',obj.relname;
+    END IF;
+    IF obj.relkind='v' AND NOT COALESCE('security_invoker=true'=ANY(obj.reloptions),false) THEN
+      RAISE EXCEPTION 'Public view must preserve underlying RLS with security_invoker=true: %',obj.relname;
+    END IF;
+    FOREACH role_name IN ARRAY ARRAY['anon','authenticated'] LOOP
+      IF has_table_privilege(role_name,obj.oid,'INSERT,UPDATE,DELETE,TRUNCATE,TRIGGER,REFERENCES')
+          OR has_any_column_privilege(role_name,obj.oid,'INSERT,UPDATE,REFERENCES') THEN
+        RAISE EXCEPTION 'Unexpected public write privilege on % for %',obj.relname,role_name;
+      END IF;
+      IF obj.relkind='m' AND has_table_privilege(role_name,obj.oid,'SELECT') THEN
+        RAISE EXCEPTION 'Public materialized view must not bypass underlying RLS: %',obj.relname;
+      END IF;
+    END LOOP;
+  END LOOP;
+  RAISE NOTICE 'Public RLS, table/column write grants and invoker view invariants passed';
+END $$;
+
 SET LOCAL ROLE service_role;
 DO $$
 DECLARE a uuid := '00000000-0000-4000-8000-000000000001';

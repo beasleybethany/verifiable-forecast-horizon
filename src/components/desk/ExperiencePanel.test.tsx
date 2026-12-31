@@ -40,3 +40,8 @@ it("allows a deliberate test during quiet hours but leaves quiet hours and sound
   expect(screen.getByRole("checkbox",{name:"Notification sounds"})).not.toBeChecked();
   expect(screen.getByText("Test chime played on this device.")).toBeVisible();
 });
+
+it("gives the Appearance selector a minimum 44px touch target",()=>{
+  render(<ExperiencePanel preferences={DEFAULT_PREFERENCES} onChange={()=>{}} summary="Research only."/>);
+  expect(screen.getByRole("combobox",{name:"Appearance"})).toHaveClass("min-h-11","min-w-11");
+});
