@@ -1,0 +1,4 @@
+# Offline mock-fund exit study — isolated research
+This is an offline, deterministic synthetic data experiment. It cannot connect to any exchange, load API secrets, submit or cancel orders, or send Telegram messages. It has no production or Demo execution path and does not run continuously. There is no external market data, no expectation of returns and no authorization to trade. The fee model is illustrative and unverified against market-specific schedules. Outputs describe hypothetical depth and arithmetic, not recommended trades. The 100-round study is a mock fixture exercise, not a live Demo soak or forecast validation.
+ 
+Node 22.18+, npm ci, npm run typecheck, npm test, npm run study. The study prints NDJSON with SIMULATED provenance. Replay tests use an in-memory journal with serialization, not a live order ledger.
