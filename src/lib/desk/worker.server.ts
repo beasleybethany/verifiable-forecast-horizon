@@ -3,8 +3,9 @@
 import { loadMarkets, type MarketSnapshot } from "./markets.server";
 import { loadGuards } from "./guards.server";
 import { ASSETS } from "./assets";
-import { isPreciseCheckpointRequest, paperSchedule } from "./paper-schedule";
+import { captureGraceMs, isPreciseCheckpointRequest, paperSchedule, PAPER_ENTRY_MINUTE } from "./paper-schedule";
 import { recordCheckpoints } from "./checkpoint.server";
+import { MARKS } from "./forecast";
 import { minuteBucket } from "./minute-signals";
 import { settlePending } from "./settle.server";
 import { runIngest } from "./ingest.server";
@@ -12,7 +13,7 @@ import { historyPlan, repairSettledHistory } from "./settled-history.server";
 import { runAudit } from "./audit.server";
 import { runTrain } from "./train.server";
 import { maybeDispatchTelegramAlerts } from "./telegram.server";
-import { getAdmin, iso, logChecks } from "./server/admin";
+import { getAdmin, iso, logChecks, type Admin } from "./server/admin";
 import { runWorkerTask, WorkerStageFailure, type TaskResult } from "./worker-task.server";
 import { hasBlockingFailedChecks, hasFailedChecks, shouldDispatchWorkerAlerts } from "./worker-gates";
 import { monitorProtectionPlans } from "./protection.server";
@@ -25,6 +26,48 @@ const LEASE_NAME = "kalshi-desk-minute-worker";
 const LEASE_SECONDS = 180;
 const AUDIT_EVERY_MINUTES = 5;
 const TRAIN_EVERY_MINUTES = 5;
+
+// The ordinary worker also records missing earlier marks. Do not suppress it
+// just because the newest mark exists: prove every due record is durable.
+async function confirmedCaptureCount(admin: Admin, startedAt: number): Promise<number> {
+  const scheduled = minuteBucket(startedAt);
+  const windowStart = Math.floor(scheduled / 900_000) * 900_000;
+  const minute = (scheduled - windowStart) / 60_000;
+  if (!MARKS.some(mark => mark === minute) || startedAt - scheduled <= captureGraceMs(false)) return 0;
+  const due = [...MARKS, PAPER_ENTRY_MINUTE].filter(mark => mark <= minute);
+  const crypto = ASSETS.filter(asset => asset.kind === "crypto");
+  const expected = due.length * crypto.length;
+  try {
+    const { data, error } = await admin.from("records")
+      .select("asset,ticker,kind,minute,window_start,window_end,scheduled_at,captured_at,missed,reference,rules_sha256")
+      .eq("window_start", iso(windowStart)).in("kind", ["prediction", "paper"])
+      .lte("minute", minute).limit(expected + 1).abortSignal(AbortSignal.timeout(1500));
+    if (error || !data || data.length !== expected) return 0;
+    const seen = new Set<string>();
+    const tickers = new Map<string, string>();
+    for (const row of data) {
+      const asset = crypto.find(a => a.id === row.asset);
+      const captured = Date.parse(row.captured_at);
+      const dueAt = windowStart + row.minute * 60_000;
+      const key = row.asset + ":" + row.minute;
+      if (!asset || !due.includes(row.minute) || seen.has(key) ||
+          row.kind !== (row.minute === PAPER_ENTRY_MINUTE ? "paper" : "prediction") ||
+          Date.parse(row.window_start) !== windowStart || Date.parse(row.window_end) !== windowStart + 900_000 ||
+          Date.parse(row.scheduled_at) !== dueAt || !Number.isFinite(captured) || captured < dueAt || captured > startedAt ||
+          !row.ticker.startsWith(asset.series + "-") || row.ticker.length <= asset.series.length + 1 ||
+          (tickers.has(row.asset) && tickers.get(row.asset) !== row.ticker) ||
+          !row.rules_sha256 || !/^[a-f0-9]{64}$/i.test(row.rules_sha256) ||
+          row.reference === null || !Number.isFinite(row.reference) || row.reference <= 0 ||
+          (row.minute === minute && (row.missed !== false || captured - dueAt > captureGraceMs(false)))) return 0;
+      seen.add(key);
+      tickers.set(row.asset, row.ticker);
+    }
+    return seen.size === expected ? expected : 0;
+  } catch {
+    // A failed/slow receipt lookup is not proof of capture; retain normal recovery.
+    return 0;
+  }
+}
 
 /** Called only by the authenticated cron route; it may submit reducing-only exits for armed protection plans. */
 export async function runDeskWorker(trigger = "cron", scope: "full" | "spot" | "paper" | "precise" = "full", targetAt?: number) {
@@ -57,6 +100,10 @@ export async function runDeskWorker(trigger = "cron", scope: "full" | "spot" | "
         ? new Map<string,MarketSnapshot>() : undefined;
       if (precise || plan.capture) await run("paper_checkpoint", async () => {
         if (precise && !isPreciseCheckpointRequest(targetAt ?? NaN, Date.now())) throw new Error("Precise run started after the checkpoint grace period");
+        if (!precise) {
+          const confirmed = await confirmedCaptureCount(admin, startedAt);
+          if (confirmed) return { markets: CRYPTO_FEE_SCOPE.length, written: 0, marketErrors: [], alreadyCaptured: true, confirmed };
+        }
         const errors: string[] = [];
         const [loaded, guards] = await Promise.all([loadMarkets(Date.now(), errors, "crypto",
           benchmarkSnapshots ? (series,snapshot)=>benchmarkSnapshots.set(series,snapshot) : undefined), loadGuards(admin, 0, undefined, CRYPTO_FEE_SCOPE)]);
