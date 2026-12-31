@@ -98,7 +98,18 @@ export async function recordCheckpoints(admin: Admin, views: MarketView[], now: 
   for (const v of candidates) {
     const e = ev.get(v.asset);
     if (e) {
-      dq.push({ asset: v.asset, at: iso(e.observedAt), providers: e.quotes.map((q) => ({ ...q, devPct: e.live.median ? ((q.price - e.live.median) / e.live.median) * 100 : null })).concat(e.failed.map((s) => ({ source: s, price: null, latencyMs: null, devPct: null })) as never).concat(e.barError ? [{ source: "kraken_ohlc", price: null, latencyMs: null, devPct: null, error: e.barError }] as never : []), disagreement_pct: e.disagreementPct, missing_candles_60: e.filled, score: e.score });
+      // A stale response is still a real observation, not a second missing
+      // provider. Keep the raw price/timestamps once, explicitly flag usability,
+      // and never compute disagreement from a price excluded from the composite.
+      const unavailable = new Set(e.failed);
+      const received = new Set(e.quotes.map(q => q.source));
+      const providers: Record<string, unknown>[] = e.quotes.map(q => ({
+        ...q, usable: !unavailable.has(q.source),
+        devPct: !unavailable.has(q.source) && e.live.median ? ((q.price - e.live.median) / e.live.median) * 100 : null,
+      }));
+      for (const source of unavailable) if (!received.has(source)) providers.push({ source, price: null, latencyMs: null, devPct: null, usable: false });
+      if (e.barError) providers.push({ source: "kraken_ohlc", price: null, latencyMs: null, devPct: null, usable: false, error: e.barError });
+      dq.push({ asset: v.asset, at: iso(e.observedAt), providers, disagreement_pct: e.disagreementPct, missing_candles_60: e.filled, score: e.score });
       for (const s of ["coinbase", "kraken", "bitstamp"]) {
         checks.push({ fingerprint: `provider:${s}:${v.asset}`, ok: !e.failed.includes(s), category: "provider_drop", severity: "low", asset: v.asset, message: `${s} REST quote failed for ${v.asset}`, repair: "Retried automatically at the next checkpoint", evidence: { at: iso(e.observedAt), quotes: e.quotes.length } });
       }
