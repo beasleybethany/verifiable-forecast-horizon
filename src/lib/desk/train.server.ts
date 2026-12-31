@@ -1,12 +1,11 @@
 // Trains, walk-forward validates and (only if the promotion gate passes) promotes one asset's model per run.
 import { ASSETS } from "./assets";
-import { MARKS } from "./forecast";
-import { buildFeatures, fillGaps, FEATURE_VERSION, LOOKBACK_BARS, type Bar } from "./features";
-import { walkForward, MODEL_CONFIG, type Sample } from "./model";
+import { FEATURE_VERSION, LOOKBACK_BARS, type Bar } from "./features";
+import { walkForward, MODEL_CONFIG } from "./model";
 import { HISTORY_DAYS } from "./ingest.server";
 import { closedMinuteEnd, hasFreshClosedCandle } from "./history-recovery";
 import { pool } from "./pool";
-import { completeTrainingRows } from "./training-read-integrity";
+import { completeTrainingRows, verifiedTrainingSamples } from "./training-read-integrity";
 import { asJson, iso, type Admin } from "./server/admin";
 
 const RETRAIN_MS = 6 * 3600_000;
@@ -25,35 +24,18 @@ async function loadCandles(admin: Admin, asset: string, from: number, to: number
   });
   const rows = completeTrainingRows(res, count, 1000, (row) => Date.parse(row.t));
   const bars = rows.map((r) => ({ t: Date.parse(r.t), o: r.o, h: r.h, l: r.l, c: r.c, v: r.v })).sort((a, b) => a.t - b.t);
-  const dedup = bars.filter((b, i) => i === 0 || b.t !== bars[i - 1]!.t);
-  return fillGaps(dedup).bars;
+  return bars;
 }
 
 export async function buildSamples(admin: Admin, asset: string, now: number) {
   const from = now - HISTORY_DAYS * 86400_000;
-  const { data: wins, error } = await admin.from("kalshi_windows").select("ticker, open_time, close_time, strike, result, yes_direction").eq("asset", asset).gte("close_time", iso(from)).lt("close_time", iso(now)).order("close_time").limit(1000);
+  const { data: wins, error } = await admin.from("kalshi_windows").select("ticker, asset, series, open_time, close_time, strike, expiration_value, result, yes_direction, rules_sha256").eq("asset", asset).gte("close_time", iso(from)).lt("close_time", iso(now)).order("close_time").limit(1000);
   if (error) throw new Error(error.message);
   const bars = await loadCandles(admin, asset, from - (LOOKBACK_BARS + 20) * 60_000, closedMinuteEnd(now));
   if (!hasFreshClosedCandle(bars.at(-1)?.t, now)) throw new Error(`Training blocked: stale or unavailable closed Coinbase candles for ${asset}`);
-  const idx = new Map(bars.map((b, i) => [b.t, i]));
-  const samples: Sample[] = [];
-  let excluded = 0;
-  for (const w of wins ?? []) {
-    if (w.strike == null || !w.yes_direction || (w.result !== "yes" && w.result !== "no")) { excluded += MARKS.length; continue; }
-    const open = Date.parse(w.open_time);
-    const close = Date.parse(w.close_time);
-    const up = (w.result === "yes") === (w.yes_direction === "UP") ? 1 : 0;
-    for (const m of MARKS) {
-      const lastBar = open + m * 60_000 - 60_000;
-      const i = idx.get(lastBar);
-      if (i == null || i + 1 < LOOKBACK_BARS) { excluded++; continue; }
-      const slice = bars.slice(i + 1 - LOOKBACK_BARS, i + 1);
-      const fr = buildFeatures({ bars: slice, price: slice[slice.length - 1]!.c, strike: w.strike, remMin: 15 - m });
-      if (!fr.ok) { excluded++; continue; }
-      samples.push({ key: close, t: open + m * 60_000, x: fr.f.x, y: up as 0 | 1, baseP: fr.f.baseP, sigma: fr.f.sigma, vol30: fr.f.vol30 });
-    }
-  }
-  return { samples, excluded, windows: wins?.length ?? 0, from, bars: bars.length };
+  if (!wins) throw new Error("Historical settlement rows unavailable");
+  const built = verifiedTrainingSamples(asset, wins, bars, now);
+  return { ...built, windows: wins.length, from };
 }
 
 export async function runTrain(admin: Admin, now: number, force?: string) {
