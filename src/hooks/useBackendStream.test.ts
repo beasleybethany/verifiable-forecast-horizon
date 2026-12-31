@@ -161,3 +161,29 @@ describe("mobile foreground clock recovery", () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 });
+
+it("does not tick the live clock on a paused historical workspace, and still resyncs on foreground or resume", async () => {
+  vi.useFakeTimers();
+  const start = 1_800_000_000_000;
+  vi.setSystemTime(start);
+  vi.mocked(getDeskState).mockResolvedValue({serverNow:start+10_000,markets:[],marketCooldownMs:30_000} as unknown as DeskState);
+  const {result,rerender}=renderHook(({enabled})=>useBackendStream(enabled),{initialProps:{enabled:false}});
+  const pausedClock=result.current.now;
+  await act(async()=>{await vi.advanceTimersByTimeAsync(5_000);});
+  expect(result.current.now).toBe(pausedClock);
+  expect(getDeskState).not.toHaveBeenCalled();
+  await act(async()=>{window.dispatchEvent(new Event("pageshow"));});
+  expect(result.current.now).toBe(start+5_000);
+  await act(async()=>{await vi.advanceTimersByTimeAsync(5_000);});
+  expect(result.current.now).toBe(start+5_000);
+  rerender({enabled:true});
+  await act(async()=>{await Promise.resolve();});
+  expect(getDeskState).toHaveBeenCalledTimes(1);
+  await act(async()=>{await vi.advanceTimersByTimeAsync(250);});
+  expect(result.current.now).toBe(start+10_250);
+  rerender({enabled:false});
+  expect(result.current.status).toBe("paused");
+  const stopped=result.current.now;
+  await act(async()=>{await vi.advanceTimersByTimeAsync(1_000);});
+  expect(result.current.now).toBe(stopped);
+});
