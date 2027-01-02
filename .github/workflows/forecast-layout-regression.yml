@@ -21,6 +21,9 @@ on:
       - src/lib/desk/public-research.ts
       - src/lib/desk/public-research.test.ts
       - src/components/desk/TrackRecord.tsx
+      - src/components/desk/TrackRecord.test.ts
+      - src/components/desk/CheckpointTimeline.tsx
+      - src/components/desk/CheckpointTimeline.test.tsx
       - src/lib/desk/settlement-known-answers.test.ts
       - src/lib/desk/paper-worker.server.test.ts
       - src/routes/api.public.worker.ts

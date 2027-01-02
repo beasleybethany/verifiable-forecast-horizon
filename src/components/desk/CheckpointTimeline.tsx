@@ -116,7 +116,7 @@ function WindowMarks({asset,window,rows,now,closed,source,historical=false}:{ass
         const delay = row ? captureDelayMs(row) : null;
         const settlement = !direction || row?.missed ? null : correct !== null
           ? (correct ? "Correct direction" : "Incorrect direction")
-          : row?.official_result === "PENDING" ? "Awaiting official result"
+          : row?.official_result === "PENDING" ? "Outcome not recorded; result may be awaiting verification or grading withheld"
           : row?.official_result === "YES" || row?.official_result === "NO" ? "Official result recorded; direction not scorable"
           : "No scorable official result";
         const label = row?.missed ? "Missed: outside 5s grace" : direction ? (correct !== null ? "Scored" : "Forecast recorded")
