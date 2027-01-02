@@ -28,22 +28,55 @@ const LEASE_SECONDS = 180;
 const AUDIT_EVERY_MINUTES = 5;
 const TRAIN_EVERY_MINUTES = 5;
 
+type ReceiptConfirmationReason = "confirmed" | "timely_fallback" | "not_prediction_mark" |
+  "lookup_error" | "lookup_aborted" | "lookup_rejected" | "lookup_no_data" |
+  "receipt_count_mismatch" | "invalid_receipt" | "validation_exception";
+type ReceiptConfirmation = {
+  reason: ReceiptConfirmationReason;
+  confirmed: number;
+  expected: number | null;
+  returned: number | null;
+  validated: number;
+  lookupMs: number | null;
+  errorCode?: string;
+};
+
 // The ordinary worker also records missing earlier marks. Do not suppress it
 // just because the newest mark exists: prove every due record is durable.
-async function confirmedCaptureCount(admin: Admin, startedAt: number): Promise<number> {
+// Record bounded diagnostic metadata, not row values or DB/provider bodies.
+async function confirmCapture(admin: Admin, startedAt: number): Promise<ReceiptConfirmation> {
   const scheduled = minuteBucket(startedAt);
   const windowStart = Math.floor(scheduled / 900_000) * 900_000;
   const minute = (scheduled - windowStart) / 60_000;
-  if (!MARKS.some(mark => mark === minute) || startedAt - scheduled <= captureGraceMs(false)) return 0;
+  if (!MARKS.some(mark => mark === minute) || startedAt - scheduled <= captureGraceMs(false)) {
+    return { reason: MARKS.some(mark => mark === minute) ? "timely_fallback" : "not_prediction_mark",
+      confirmed: 0, expected: null, returned: null, validated: 0, lookupMs: null };
+  }
   const due = [...MARKS, PAPER_ENTRY_MINUTE].filter(mark => mark <= minute);
   const crypto = ASSETS.filter(asset => asset.kind === "crypto");
   const expected = due.length * crypto.length;
+  const lookupStarted = performance.now();
+  let signal: AbortSignal | undefined;
+  let lookupMs: number | null = null;
+  let returned: number | null = null;
+  let validated = 0;
+  const report = (reason: ReceiptConfirmationReason, error?: unknown): ReceiptConfirmation => {
+    const code = typeof error === "object" && error !== null && "code" in error ? error.code : null;
+    return {reason, confirmed: reason === "confirmed" ? expected : 0, expected, returned, validated,
+      lookupMs: lookupMs ?? Math.max(0, Math.round(performance.now() - lookupStarted)),
+      ...(typeof code === "string" && /^[a-z0-9_]{1,32}$/i.test(code) ? {errorCode:code} : {})};
+  };
   try {
+    signal = AbortSignal.timeout(1500);
     const { data, error } = await admin.from("records")
       .select("asset,ticker,kind,minute,window_start,window_end,scheduled_at,captured_at,missed,reference,rules_sha256")
       .eq("window_start", iso(windowStart)).in("kind", ["prediction", "paper"])
-      .lte("minute", minute).limit(expected + 1).abortSignal(AbortSignal.timeout(1500));
-    if (error || !data || data.length !== expected) return 0;
+      .lte("minute", minute).limit(expected + 1).abortSignal(signal);
+    lookupMs = Math.max(0, Math.round(performance.now() - lookupStarted));
+    if (error) return report(signal.aborted ? "lookup_aborted" : "lookup_error", error);
+    if (!data) return report(signal.aborted ? "lookup_aborted" : "lookup_no_data");
+    returned = data.length;
+    if (data.length !== expected) return report("receipt_count_mismatch");
     const seen = new Set<string>();
     const tickers = new Map<string, string>();
     for (const row of data) {
@@ -59,14 +92,15 @@ async function confirmedCaptureCount(admin: Admin, startedAt: number): Promise<n
           (tickers.has(row.asset) && tickers.get(row.asset) !== row.ticker) ||
           !row.rules_sha256 || !/^[a-f0-9]{64}$/i.test(row.rules_sha256) ||
           row.reference === null || !Number.isFinite(row.reference) || row.reference <= 0 ||
-          (row.minute === minute && (row.missed !== false || captured - dueAt > captureGraceMs(false)))) return 0;
+          (row.minute === minute && (row.missed !== false || captured - dueAt > captureGraceMs(false)))) return report("invalid_receipt");
       seen.add(key);
       tickers.set(row.asset, row.ticker);
+      validated = seen.size;
     }
-    return seen.size === expected ? expected : 0;
-  } catch {
+    return report(seen.size === expected ? "confirmed" : "invalid_receipt");
+  } catch (error) {
     // A failed/slow receipt lookup is not proof of capture; retain normal recovery.
-    return 0;
+    return report(returned !== null ? "validation_exception" : signal?.aborted ? "lookup_aborted" : "lookup_rejected", error);
   }
 }
 
@@ -101,19 +135,28 @@ export async function runDeskWorker(trigger = "cron", scope: "full" | "spot" | "
         ? new Map<string,MarketSnapshot>() : undefined;
       if (precise || plan.capture) await run("paper_checkpoint", async () => {
         if (precise && !isPreciseCheckpointRequest(targetAt ?? NaN, Date.now())) throw new Error("Precise run started after the checkpoint grace period");
-        if (!precise) {
-          const confirmed = await confirmedCaptureCount(admin, startedAt);
-          if (confirmed) return { markets: CRYPTO_FEE_SCOPE.length, written: 0, marketErrors: [], alreadyCaptured: true, confirmed };
-        }
+        const receiptConfirmation = precise ? undefined : await confirmCapture(admin, startedAt);
+        const receiptEvidence = receiptConfirmation ? {receiptConfirmation} : {};
+        if (receiptConfirmation?.confirmed) return { markets: CRYPTO_FEE_SCOPE.length, written: 0, marketErrors: [], alreadyCaptured: true, confirmed: receiptConfirmation.confirmed, ...receiptEvidence };
         const errors: string[] = [];
-        const [loaded, guards] = await Promise.all([loadMarkets(Date.now(), errors, "crypto",
-          benchmarkSnapshots ? (series,snapshot)=>benchmarkSnapshots.set(series,snapshot) : undefined), loadGuards(admin, 0, undefined, CRYPTO_FEE_SCOPE)]);
-        if (!loaded.views.length) throw new Error(errors.join("; ") || "No active Kalshi crypto contracts");
-        const cp = await recordCheckpoints(admin, loaded.views, Date.now(), guards, undefined, true, targetAt);
-        await logChecks(admin, cp.checks);
-        const evidence = { markets: loaded.views.length, written: cp.written, marketErrors: errors };
-        if (errors.length || hasBlockingFailedChecks(cp.checks)) throw new WorkerStageFailure("Paper capture incomplete; unusable contracts were not entered", evidence);
-        return evidence;
+        try {
+          const [loaded, guards] = await Promise.all([loadMarkets(Date.now(), errors, "crypto",
+            benchmarkSnapshots ? (series,snapshot)=>benchmarkSnapshots.set(series,snapshot) : undefined), loadGuards(admin, 0, undefined, CRYPTO_FEE_SCOPE)]);
+          if (!loaded.views.length) {
+            const message = errors.join("; ") || "No active Kalshi crypto contracts";
+            if (receiptConfirmation) throw new WorkerStageFailure(message, { markets: 0, written: 0, marketErrorCount: errors.length, ...receiptEvidence });
+            throw new Error(message);
+          }
+          const cp = await recordCheckpoints(admin, loaded.views, Date.now(), guards, undefined, true, targetAt);
+          await logChecks(admin, cp.checks);
+          const evidence = { markets: loaded.views.length, written: cp.written, marketErrors: errors, ...receiptEvidence };
+          if (errors.length || hasBlockingFailedChecks(cp.checks)) throw new WorkerStageFailure("Paper capture incomplete; unusable contracts were not entered", evidence);
+          return evidence;
+        } catch (cause) {
+          if (!receiptConfirmation || cause instanceof WorkerStageFailure) throw cause;
+          // Keep the existing task failure; attach only the bounded receipt diagnosis.
+          throw new WorkerStageFailure(cause instanceof Error ? cause.message : String(cause), receiptEvidence);
+        }
       });
       if (!precise && plan.settle) await run("paper_settle", async () => {
         const settled = await settlePending(admin, Date.now());
