@@ -56,6 +56,8 @@ on:
       - src/lib/desk/settle.server.ts
       - src/lib/desk/ingest.server.ts
       - src/lib/desk/worker.server.ts
+      - src/lib/desk/train.server.ts
+      - src/lib/desk/train.server.test.ts
       - src/lib/desk/ingest-timing.ts
       - src/lib/desk/market-favorite.server.ts
       - src/lib/desk/market-favorite.server.test.ts

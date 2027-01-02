@@ -1,4 +1,4 @@
-// Trains, walk-forward validates and (only if the promotion gate passes) promotes one asset's model per run.
+// Trains and walk-forward validates one asset's model per run; candidates stay research-only.
 import { ASSETS } from "./assets";
 import { FEATURE_VERSION, LOOKBACK_BARS, type Bar } from "./features";
 import { walkForward, MODEL_CONFIG } from "./model";
@@ -67,17 +67,14 @@ export async function runTrain(admin: Admin, now: number, force?: string) {
     falseSignal: wf.falseSignal, gateReasons: wf.gateReasons, paperPnl: "not evaluated out-of-sample: historical Kalshi asks are not stored; checked live by the accuracy breaker",
     C: MODEL_CONFIG.C, folds: MODEL_CONFIG.folds,
   };
-  const prod = (models ?? []).find((m) => m.asset === pick.id && m.status === "current_production");
-  const prev = (models ?? []).find((m) => m.asset === pick.id && m.status === "previous_production");
-  const prodImprovement = (prod?.metrics as { brierImprovement?: number } | null)?.brierImprovement ?? -Infinity;
-  const prodFresh = prod && now - Date.parse(prod.trained_at) < 24 * 3600_000 && !driftAssets.has(pick.id);
-  const promote = wf.passed && (!prodFresh || wf.brierImprovement >= prodImprovement);
-  const status = !wf.passed ? "rejected" : promote ? "experimental" : "experimental";
+  // A passing offline validation is evidence for review, not authorization to
+  // replace a live model. Keep current/previous production pointers untouched.
+  const status = wf.passed ? "experimental" : "rejected";
   const { data: ins, error } = await admin.from("models").insert({
     asset: pick.id, version, feature_version: FEATURE_VERSION, status, validated: wf.passed,
     train_start: iso(built.samples[0]?.t ?? built.from), train_end: iso(built.samples.at(-1)?.t ?? now), n_samples: built.samples.length,
     params: asJson(wf.final), metrics: asJson(metrics),
-    notes: wf.passed ? (promote ? "Passed gate; promoted" : "Passed gate; kept as experimental shadow (current production is fresher and stronger)") : `Rejected: ${wf.gateReasons.join("; ")}`,
+    notes: wf.passed ? "Passed offline gate; experimental shadow pending explicit per-asset review" : `Rejected: ${wf.gateReasons.join("; ")}`,
   }).select("id").single();
   if (error || !ins) throw new Error(`model insert: ${error?.message}`);
   await admin.from("validation_runs").insert({
@@ -87,13 +84,6 @@ export async function runTrain(admin: Admin, now: number, force?: string) {
     passed: wf.passed, gate_reasons: wf.gateReasons,
   });
   const events: Record<string, unknown>[] = [{ asset: pick.id, model_id: ins.id, event: wf.passed ? "validated" : "rejected", reason: wf.passed ? `Beat Φ(z) baseline by ${wf.brierImprovement.toFixed(4)} Brier out-of-sample` : wf.gateReasons.join("; "), evidence: asJson(metrics) }];
-  if (promote) {
-    const t = iso(now);
-    if (prev) { await admin.from("models").update({ status: "retired", status_changed_at: t }).eq("id", prev.id); events.push({ asset: pick.id, model_id: prev.id, event: "retired", reason: `Replaced as rollback target by ${prod?.version ?? "new model"}` }); }
-    if (prod) { await admin.from("models").update({ status: "previous_production", status_changed_at: t }).eq("id", prod.id); events.push({ asset: pick.id, model_id: prod.id, event: "demoted", reason: `Kept as rollback target; superseded by ${version}` }); }
-    await admin.from("models").update({ status: "current_production", promoted_at: t, status_changed_at: t }).eq("id", ins.id);
-    events.push({ asset: pick.id, model_id: ins.id, event: "promoted", reason: `${version} is now production${prod ? ` (previous: ${prod.version})` : ""}` });
-  }
   await admin.from("model_events").insert(events as never);
-  return { trained: pick.id, version, passed: wf.passed, promoted: promote, samples: built.samples.length, improvement: wf.brierImprovement };
+  return { trained: pick.id, version, passed: wf.passed, promoted: false, samples: built.samples.length, improvement: wf.brierImprovement };
 }
