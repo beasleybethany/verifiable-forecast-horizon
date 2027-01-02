@@ -96,22 +96,64 @@ try {
       });
       const denied = [],
         pageErrors = [];
+      let intentionalRpcUnavailable = 0;
+      const intentionalSpotSockets = { coinbase: 0, kraken: 0, bitstamp: 0 };
+      // Exact existing read-only spot subscriptions from useSpotFeeds.ts.
+      // A URL with another host, path, query, credentials, or protocol is unexpected.
+      const knownSpotSockets = new Map([
+        ["wss://ws-feed.exchange.coinbase.com/", "coinbase"],
+        ["wss://ws.kraken.com/v2", "kraken"],
+        ["wss://ws.bitstamp.net/", "bitstamp"],
+      ]);
       await context.route("**/*", (route) => {
         const request = route.request(),
           url = new URL(request.url());
-        if (
-          url.origin === base.origin &&
-          request.method() === "GET" &&
-          !url.pathname.startsWith("/api/")
-        )
-          return route.continue();
+        if (url.origin === base.origin && request.method() === "GET") {
+          // This education test has no dependency on live research RPCs. Fulfill
+          // read-only TanStack calls locally, before the server could access
+          // its real public market providers. Plain text + 503 deliberately
+          // takes the ordinary failed-response path, not a fabricated result.
+          if (/^\/_serverFn\/[a-f0-9]{64}$/.test(url.pathname)) {
+            intentionalRpcUnavailable++;
+            return route.fulfill({
+              status: 503,
+              contentType: "text/plain",
+              body: "Educational CI fixture: research data unavailable",
+              headers: { "Cache-Control": "no-store" },
+            });
+          }
+          if (
+            [
+              "/desk/paper-trading-ev",
+              "/methodology",
+              "/favicon.ico",
+              "/manifest.webmanifest",
+            ].includes(url.pathname) ||
+            url.pathname.startsWith("/assets/") ||
+            url.pathname.startsWith("/icons/")
+          )
+            return route.continue();
+        }
         denied.push({
           method: request.method(),
-          category: url.origin === base.origin ? "non-read/protected" : "external",
+          category: url.origin === base.origin ? "non-read/protected/unexpected-route" : "external",
         });
         return route.abort();
       });
-      await context.routeWebSocket(/wss?:\/\//, (socket) => socket.close());
+      await context.routeWebSocket(/wss?:\/\//, (socket) => {
+        // Do not connectToServer(): every fixture WebSocket is closed before
+        // reaching a provider. Count only these exact pre-existing spot URLs
+        // as intentional offline inputs; anything else fails the denied gate.
+        let venue;
+        try {
+          venue = knownSpotSockets.get(new URL(socket.url()).href);
+        } catch {
+          /* Unexpected malformed URL. */
+        }
+        if (venue) intentionalSpotSockets[venue]++;
+        else denied.push({ method: "WEBSOCKET", category: "unexpected-websocket" });
+        socket.close();
+      });
       await context.addInitScript(
         ({ theme }) => {
           localStorage.setItem(
@@ -263,6 +305,15 @@ try {
       } catch (error) {
         state.error = String(error.message).slice(0, 240);
       } finally {
+        state.intentionalRpcUnavailable = {
+          category: "LOCAL_RESEARCH_RPC_UNAVAILABLE",
+          status: 503,
+          count: intentionalRpcUnavailable,
+        };
+        state.intentionalSpotSocketsUnavailable = {
+          category: "LOCAL_EXISTING_SPOT_SOCKETS_CLOSED",
+          counts: intentionalSpotSockets,
+        };
         state.denied = denied;
         state.pageErrors = pageErrors;
         results.push(state);
