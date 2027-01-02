@@ -22,7 +22,9 @@ describe("standalone action target sizing", () => {
       const controls = [...source.matchAll(new RegExp(`className="([^"]+)"\\s*>\\s*${escaped}\\s*</(?:a|Link|button)>`, "g"))];
       assert.equal(controls.length, count, `Expected standalone control(s) in ${file}`);
       for (const control of controls) {
-        const classes = control[1].split(/\s+/);
+        const className = control[1];
+        assert.ok(className, `${label}: a class attribute must be present`);
+        const classes = className.split(/\s+/);
         assert.ok(classes.includes("min-h-11"), `${label}: must declare 44px minimum height`);
         assert.ok(classes.includes("min-w-11"), `${label}: must declare 44px minimum width`);
         assert.ok(classes.includes("inline-flex") || classes.includes("flex"), `${label}: min-size must apply to a flex box`);

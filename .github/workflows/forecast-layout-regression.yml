@@ -4,6 +4,9 @@ on:
     branches: [main]
     paths:
       - README.md
+      - vite.independent.config.ts
+      - src/lib/build-revision.ts
+      - src/lib/build-revision.test.ts
       - command-center-recovery-update.zip
       - ops/security/verify-critical-security.sql
       - src/components/desk/MarketFavoriteResults.test.tsx
@@ -129,6 +132,10 @@ jobs:
             if curl --silent --fail --max-time 2 http://127.0.0.1:4186/ >/dev/null; then break; fi
             sleep 1
           done
+          expected_revision=$(git rev-parse --verify HEAD^{commit})
+          actual_revision=$(curl --silent --fail --max-time 8 http://127.0.0.1:4186/ | grep -ao 'name="forecast-build-revision" content="[a-f0-9]*"' | cut -d'"' -f4)
+          printf 'Build revision actual=%s expected=%s\n' "$actual_revision" "$expected_revision"
+          test "$actual_revision" = "$expected_revision"
           mkdir -p layout-screenshots
           node --input-type=module <<'JS'
           import { spawn } from "node:child_process";
