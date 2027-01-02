@@ -4,11 +4,7 @@ on:
   pull_request:
     branches: [main]
     paths:
-      - ops/smoke/extended_audit_plan.mjs
-      - ops/smoke/extended_audit_plan.test.mjs
-      - ops/smoke/extended_browser_audit.mjs
-      - ops/smoke/run_extended_browser_audit.sh
-      - ops/smoke/extended-browser-audit.md
+      - ops/qa/extended-browser/**
       - .github/workflows/extended-browser-audit.yml
 permissions:
   contents: read
@@ -43,11 +39,17 @@ jobs:
           # Dependencies are installed above. The app build, server and browser all
           # run as the runner user inside a new network namespace with only loopback.
           # If namespace creation fails the job fails, with no unrestricted fallback.
+          outer_namespace=$(readlink /proc/self/ns/net)
+          test -n "$outer_namespace"
           sudo unshare --net -- bash -c '
             set -euo pipefail
+            current_namespace=$(readlink /proc/self/ns/net)
+            if [[ -z "$current_namespace" || "$current_namespace" == "$9" ]]; then
+              echo "NETWORK ISOLATION FAILED: task namespace was not distinct" >&2; exit 2
+            fi
             ip link set lo up
-            exec setpriv --reuid "$1" --regid "$2" --init-groups env -i HOME="$3" PATH="$4" bash "$5" "$6" "$7" "$8"
-          ' _ "$(id -u)" "$(id -g)" "$HOME" "$PATH" "$PWD/ops/smoke/run_extended_browser_audit.sh" '${{ matrix.browser }}' "$RUNNER_TEMP/horizon-extended-tools" "$RUNNER_TEMP/horizon-extended-browsers"
+            exec setpriv --reuid "$1" --regid "$2" --init-groups env -i HOME="$3" PATH="$4" bash "$5" "$6" "$7" "$8" "$9"
+          ' _ "$(id -u)" "$(id -g)" "$HOME" "$PATH" "$PWD/ops/qa/extended-browser/run_extended_browser_audit.sh" '${{ matrix.browser }}' "$RUNNER_TEMP/horizon-extended-tools" "$RUNNER_TEMP/horizon-extended-browsers" "$outer_namespace"
       - uses: actions/upload-artifact@v4
         if: always()
         with:

@@ -1,6 +1,5 @@
 // Layout and safe interactions on the actual built, signed-out app, with no Internet
 // connection. Do not run on production or equate engine emulation with real devices.
-import { networkInterfaces } from "node:os";
 import { pathToFileURL } from "node:url";
 import { createRequire } from "node:module";
 import {
@@ -12,21 +11,9 @@ import {
   AXE_TAGS,
 } from "./extended_audit_plan.mjs";
 
-let interfaces;
-try {
-  interfaces = Object.entries(networkInterfaces()).filter(([, addresses]) => addresses?.length);
-} catch {
-  throw Error("Network namespace cannot be verified; extended browser audit is blocked");
-}
-if (
-  process.platform !== "linux" ||
-  !interfaces.some(([name]) => name === "lo") ||
-  interfaces.some(
-    ([name, addresses]) => name !== "lo" || addresses.some((address) => !address.internal),
-  )
-) {
-  throw Error("Extended audit requires an isolated Linux network namespace with loopback only");
-}
+import { verifyNetworkIsolation } from "./network_isolation.mjs";
+
+const isolationProof = verifyNetworkIsolation(process.env.HORIZON_OUTER_NETNS);
 const engine = process.env.HORIZON_EXTENDED_ENGINE ?? "chromium";
 const plan = auditPlan(engine);
 const base = isolatedBase(process.env.HORIZON_SMOKE_BASE ?? "http://127.0.0.1:4186/");
@@ -309,8 +296,9 @@ console.log(
     engine,
     browserVersion,
     cases: plan.length,
-    isolation:
-      "Linux network namespace, loopback only; local GET/HEAD allowed, protected paths and all external origins denied; no settings, auth, trade or alerts interactions",
+    networkIsolation: isolationProof,
+    requestIsolation:
+      "Local GET/HEAD allowed, protected paths and all external origins denied; no settings, auth, trade or alerts interactions",
     note: "Offline signed-out shells. No real device/Safari, production latency, model, alerts, authenticated accessibility or full WCAG certification claim.",
   }),
 );
