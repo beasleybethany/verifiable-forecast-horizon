@@ -10,8 +10,9 @@ const base=new URL(process.env.HORIZON_SMOKE_BASE??"http://127.0.0.1:3000");
 if(base.protocol!=="http:"||base.hostname!=="127.0.0.1"||base.username||base.password)
   throw new Error("BTC fixture requires a loopback-only built application");
 // Frozen TanStack build IDs are SHA256 of filename--extracted handler name.
-const readRpcNames=["getSelectedDeskState","getCandles"];
-const readRpcs=new Map(readRpcNames.map(name=>["/_serverFn/"+createHash("sha256").update("src/lib/desk.functions.ts--"+name+"_createServerFn_handler").digest("hex"),name]));
+const readRpcFunctions=[["src/lib/desk.functions.ts","getSelectedDeskState"],["src/lib/desk.functions.ts","getCandles"],["src/lib/desk-data.functions.ts","getPublicHistoricalCoverage"]];
+const readRpcNames=readRpcFunctions.map(([,name])=>name);
+const readRpcs=new Map(readRpcFunctions.map(([file,name])=>["/_serverFn/"+createHash("sha256").update(file+"--"+name+"_createServerFn_handler").digest("hex"),name]));
 const expectedSockets=["wss://ws-feed.exchange.coinbase.com","wss://ws.kraken.com/v2","wss://ws.bitstamp.net"].sort();
 const isStaticPath=path=>path==="/desk/prediction-engine"||path==="/favicon.ico"||path==="/manifest.webmanifest"||path==="/sw.js"||
   /^\/assets\/[A-Za-z0-9._-]+$/.test(path)||/^\/icons\/[A-Za-z0-9._-]+$/.test(path);
