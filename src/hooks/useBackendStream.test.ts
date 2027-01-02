@@ -187,3 +187,92 @@ it("does not tick the live clock on a paused historical workspace, and still res
   await act(async()=>{await vi.advanceTimersByTimeAsync(1_000);});
   expect(result.current.now).toBe(stopped);
 });
+
+describe("serializing an abandoned market request", () => {
+  const emptyState = (serverNow:number, marketCooldownMs?:number):DeskState => ({
+    type:"state",serverNow,kalshiAuth:"not_configured",signedRequests:false,markets:[],guards:{},
+    errors:[],...(marketCooldownMs === undefined ? {} : {marketCooldownMs}),latencyMs:0,checkpointsWritten:0,settlementsWritten:0,
+  });
+  it("does not overlap an unanswered request even across several asset switches", async () => {
+    vi.useFakeTimers();
+    const start = Date.now();
+    let finish!: (state: DeskState) => void;
+    vi.mocked(getSelectedDeskState).mockReturnValueOnce(new Promise<DeskState>(r => { finish = r; }))
+      .mockResolvedValue(emptyState(start+2_000));
+    const {result,rerender} = renderHook(({asset}:{asset:"BTC"|"ETH"|"SOL"}) => useBackendStream(true,asset), {initialProps:{asset:"BTC"}});
+    rerender({asset:"ETH"});
+    rerender({asset:"SOL"});
+    expect(getSelectedDeskState).toHaveBeenCalledTimes(1);
+    await act(async()=>{finish(emptyState(start));});
+    expect(result.current.state).toBeNull();
+    await act(async()=>{await vi.advanceTimersByTimeAsync(1_999);});
+    expect(getSelectedDeskState).toHaveBeenCalledTimes(1);
+    await act(async()=>{await vi.advanceTimersByTimeAsync(1);});
+    expect(getSelectedDeskState).toHaveBeenCalledTimes(2);
+    expect(getSelectedDeskState).toHaveBeenLastCalledWith({data:{asset:"SOL"}});
+  });
+  it("honors a cooldown received by the old selection without publishing that market",async()=>{
+    vi.useFakeTimers();
+    const start=Date.now();
+    let finish!: (state:DeskState)=>void;
+    vi.mocked(getSelectedDeskState).mockReturnValueOnce(new Promise<DeskState>(r=>{finish=r;}))
+      .mockResolvedValue(emptyState(start+30_250));
+    const {result,rerender}=renderHook(({asset}:{asset:"BTC"|"ETH"})=>useBackendStream(true,asset),{initialProps:{asset:"BTC"}});
+    rerender({asset:"ETH"});
+    await act(async()=>{finish(emptyState(start, 30_000));});
+    expect(result.current.state).toBeNull();
+    expect(result.current.lastReceived).toBeNull();
+    await act(async()=>{await vi.advanceTimersByTimeAsync(30_249);});
+    expect(getSelectedDeskState).toHaveBeenCalledTimes(1);
+    await act(async()=>{await vi.advanceTimersByTimeAsync(1);});
+    expect(getSelectedDeskState).toHaveBeenCalledTimes(2);
+    expect(getSelectedDeskState).toHaveBeenLastCalledWith({data:{asset:"ETH"}});
+  });
+  it("keeps the in-flight deadline through pause and resume without publishing paused data",async()=>{
+    vi.useFakeTimers();
+    const start=Date.now();
+    let finish!: (state:DeskState)=>void;
+    vi.mocked(getDeskState).mockReturnValueOnce(new Promise<DeskState>(r=>{finish=r;}))
+      .mockResolvedValue(emptyState(start+30_250));
+    const {result,rerender}=renderHook(({enabled})=>useBackendStream(enabled),{initialProps:{enabled:true}});
+    rerender({enabled:false});
+    rerender({enabled:true});
+    await act(async()=>{finish(emptyState(start, 30_000));});
+    expect(result.current.state).toBeNull();
+    await act(async()=>{await vi.advanceTimersByTimeAsync(30_249);});
+    expect(getDeskState).toHaveBeenCalledTimes(1);
+    await act(async()=>{await vi.advanceTimersByTimeAsync(1);});
+    expect(getDeskState).toHaveBeenCalledTimes(2);
+  });
+  it("backs off after an abandoned transport failure without publishing that error",async()=>{
+    vi.useFakeTimers();
+    const start=Date.now();
+    let fail!: (error:Error)=>void;
+    vi.mocked(getSelectedDeskState).mockReturnValueOnce(new Promise<DeskState>((_,reject)=>{fail=reject;}))
+      .mockResolvedValue(emptyState(start+1000));
+    const {result,rerender}=renderHook(({asset}:{asset:"BTC"|"ETH"})=>useBackendStream(true,asset),{initialProps:{asset:"BTC"}});
+    rerender({asset:"ETH"});
+    await act(async()=>{fail(new Error("old request failed"));});
+    expect(result.current.lastError).toBeNull();
+    expect(result.current.lastReceived).toBeNull();
+    await act(async()=>{await vi.advanceTimersByTimeAsync(999);});
+    expect(getSelectedDeskState).toHaveBeenCalledTimes(1);
+    await act(async()=>{await vi.advanceTimersByTimeAsync(1);});
+    expect(getSelectedDeskState).toHaveBeenCalledTimes(2);
+    expect(getSelectedDeskState).toHaveBeenLastCalledWith({data:{asset:"ETH"}});
+  });
+  it("does not start a waiting request after the workspace is unmounted",async()=>{
+    vi.useFakeTimers();
+    const start=Date.now();
+    let finish!: (state:DeskState)=>void;
+    vi.mocked(getSelectedDeskState).mockReturnValueOnce(new Promise<DeskState>(r=>{finish=r;}));
+    const {rerender,unmount}=renderHook(({asset}:{asset:"BTC"|"ETH"})=>useBackendStream(true,asset),{initialProps:{asset:"BTC"}});
+    rerender({asset:"ETH"});
+    unmount();
+    await act(async()=>{finish(emptyState(start, 30_000));});
+    await act(async()=>{await vi.advanceTimersByTimeAsync(40_000);});
+    expect(getSelectedDeskState).toHaveBeenCalledTimes(1);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+});

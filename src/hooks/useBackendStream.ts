@@ -28,7 +28,7 @@ export function marketPollDelay(cooldownMs: number | undefined): number {
 }
 
 /**
- * Backend heartbeat: polls the server snapshot (live Kalshi data, signed with the account key).
+ * Backend heartbeat: polls the server snapshot (public Kalshi market data and guard evidence).
  * Marks the stream stale when no snapshot arrives within 4s and backs off exponentially on failures.
  */
 export function useBackendStream(enabled = true, selectedAsset?: AssetId) {
@@ -39,6 +39,7 @@ export function useBackendStream(enabled = true, selectedAsset?: AssetId) {
   const retryRef = useRef(0);
   const acceptedRef = useRef<DeskState | null>(null);
   const nextAllowedAt = useRef(0);
+  const inFlight = useRef<Promise<void> | null>(null);
   const [rejectedSnapshots, setRejectedSnapshots] = useState(0);
 
   useEffect(() => {
@@ -53,50 +54,73 @@ export function useBackendStream(enabled = true, selectedAsset?: AssetId) {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const schedule = (delay: number) => {
       nextAllowedAt.current = Date.now() + delay;
-      timer = setTimeout(tick, delay);
+      if (!cancelled) timer = setTimeout(tick, delay);
     };
     const tick = async () => {
-      const sent = Date.now();
-      try {
-        const s = await (selectedAsset ? getSelectedDeskState({ data: {asset:selectedAsset} }) : getDeskState());
-        if (cancelled) return;
-        const recv = Date.now();
-        if (isOlderDeskSnapshot(acceptedRef.current, s)) {
-          setRejectedSnapshots(count => count + 1);
-          setLastError("Older market snapshot ignored; waiting for newer evidence.");
-          // Do not reset receipt time, refresh stale quote ages, or add requests
-          // beyond the normal cadence. Honor either reported cooldown.
-          schedule(Math.max(marketPollDelay(s.marketCooldownMs),
-            marketPollDelay(acceptedRef.current?.marketCooldownMs)));
-          return;
-        }
-        acceptedRef.current = s;
-        // Apply quote, receipt clock and offset together. An older interval tick
-        // must not temporarily classify the new quote as future-dated.
-        setSnapshot(previous => ({
-          state: s, lastReceived: recv, clockOffset: s.serverNow - (sent + recv) / 2, clientNow: recv,
-          // Kept outside state.markets, so a failed read never recycles old
-          // prices into the forecast engine. The display separately verifies
-          // the round identity and expires the retained metadata at close.
-          lastObservedMarkets: { ...previous.lastObservedMarkets, ...Object.fromEntries((s.markets ?? []).map(m => [m.asset,m])) },
-        }));
-        setLastError(null);
-        retryRef.current = 0;
-        setRetry(0);
-        schedule(marketPollDelay(s.marketCooldownMs));
-      } catch (e) {
-        if (cancelled) return;
-        setLastError((e as Error).message);
-        const wait = Math.min(30000, 1000 * 2 ** retryRef.current);
-        retryRef.current += 1;
-        setRetry(retryRef.current);
-        schedule(wait);
+      if (cancelled) return;
+      // A selection change or pause cannot cancel an already dispatched
+      // upstream read. Wait for that request (and its actual cooldown) rather
+      // than starting another request from the new effect.
+      if (inFlight.current) await inFlight.current;
+      if (cancelled) return;
+      const remaining = nextAllowedAt.current - Date.now();
+      if (remaining > 0) {
+        timer = setTimeout(tick, remaining);
+        return;
       }
+      const sent = Date.now();
+      const request = (async () => {
+        try {
+          const s = await (selectedAsset ? getSelectedDeskState({ data: {asset:selectedAsset} }) : getDeskState());
+          if (cancelled) {
+            // Its market data belongs to the abandoned effect, but a provider
+            // cooldown applies to every selection. Keep the real deadline.
+            schedule(marketPollDelay(s.marketCooldownMs));
+            return;
+          }
+          const recv = Date.now();
+          if (isOlderDeskSnapshot(acceptedRef.current, s)) {
+            setRejectedSnapshots(count => count + 1);
+            setLastError("Older market snapshot ignored; waiting for newer evidence.");
+            // Do not reset receipt time, refresh stale quote ages, or add requests
+            // beyond the normal cadence. Honor either reported cooldown.
+            schedule(Math.max(marketPollDelay(s.marketCooldownMs),
+              marketPollDelay(acceptedRef.current?.marketCooldownMs)));
+            return;
+          }
+          acceptedRef.current = s;
+          // Apply quote, receipt clock and offset together. An older interval tick
+          // must not temporarily classify the new quote as future-dated.
+          setSnapshot(previous => ({
+            state: s, lastReceived: recv, clockOffset: s.serverNow - (sent + recv) / 2, clientNow: recv,
+            // Kept outside state.markets, so a failed read never recycles old
+            // prices into the forecast engine. The display separately verifies
+            // the round identity and expires the retained metadata at close.
+            lastObservedMarkets: { ...previous.lastObservedMarkets, ...Object.fromEntries((s.markets ?? []).map(m => [m.asset,m])) },
+          }));
+          setLastError(null);
+          retryRef.current = 0;
+          setRetry(0);
+          schedule(marketPollDelay(s.marketCooldownMs));
+        } catch (e) {
+          const wait = Math.min(30000, 1000 * 2 ** retryRef.current);
+          // Preserve the retry delay even when the view changed mid-request.
+          // Don't publish errors or update React state on a cancelled effect.
+          if (!cancelled) {
+            setLastError((e as Error).message);
+            retryRef.current += 1;
+            setRetry(retryRef.current);
+          }
+          schedule(wait);
+        }
+      })();
+      inFlight.current = request;
+      try { await request; }
+      finally { if (inFlight.current === request) inFlight.current = null; }
     };
-    // Pausing and resuming this hook does not reset a known cooldown.
-    const remaining = nextAllowedAt.current - Date.now();
-    if (remaining > 0) timer = setTimeout(tick, remaining);
-    else void tick();
+    // Re-enabling or switching scope waits for both the existing request and
+    // the existing next-allowed time. It must never reset provider pacing.
+    void tick();
     return () => { cancelled = true; if (timer) clearTimeout(timer); };
   }, [enabled, selectedAsset]);
 
