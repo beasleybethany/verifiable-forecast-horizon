@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createMemoryHistory, createRootRoute, createRoute, createRouter, RouterProvider } from "@tanstack/react-router";
 import { parseResultsAsset } from "@/lib/desk/results-scope";
 import { ResearchDesk } from "@/components/desk/ResearchDesk";
+import type { TradingEnvSnapshot } from "@/lib/desk/trading-env";
 import { isDeskSection, workspacePath, type Workspace } from "@/lib/desk/workspaces";
 
 const mocks = vi.hoisted(() => ({
@@ -11,6 +12,8 @@ const mocks = vi.hoisted(() => ({
   ownerStatus: vi.fn(),
   signOut: vi.fn(),
   signIn: vi.fn(),
+  tradingStatus: vi.fn(),
+  placeTradingOrder: vi.fn(),
 }));
 vi.mock("@/integrations/supabase/client", () => ({
   supabase: { auth: {
@@ -24,6 +27,7 @@ vi.mock("@/integrations/supabase/client", () => ({
   } },
 }));
 vi.mock("@/lib/owner-research.functions", () => ({ getOwnerResearchStatus: mocks.ownerStatus }));
+vi.mock("@/lib/trading.functions", () => ({ getTradingStatus: mocks.tradingStatus, placeTradingOrder: mocks.placeTradingOrder }));
 vi.mock("@/lib/desk.functions", () => ({ getCandles: vi.fn() }));
 // Public research reads are server RPCs, not part of this browser-only test.
 vi.mock("@/lib/desk-data.functions", () => ({
@@ -109,12 +113,20 @@ async function dashboard(workspace: Exclude<Workspace, "methodology"> = "home", 
   await router.load();
   return { ...render(<RouterProvider router={router} />), router };
 }
+const tradingFixture = (demo: TradingEnvSnapshot["demo"]["status"] = "not_configured", live: TradingEnvSnapshot["live"]["status"] = "not_configured"): TradingEnvSnapshot => ({
+  mode: "research", researchOnly: true, paperAvailable: true,
+  demo: { status: demo, host: "https://external-api.demo.kalshi.co", orderPathEnabled: false },
+  live: { status: live, host: "https://external-api.kalshi.com", armed: false, orderPathEnabled: false },
+  notes: [],
+});
 beforeEach(() => {
   mocks.authListener = null;
   mocks.status = "success";
   mocks.ownerStatus.mockReset().mockResolvedValue({mode:"Off",demoAvailable:false,liveAvailable:false,executionEnabled:false,accountAvailable:false});
   mocks.signOut.mockReset().mockResolvedValue({error:null});
   mocks.signIn.mockReset().mockResolvedValue({error:null});
+  mocks.tradingStatus.mockReset().mockResolvedValue(tradingFixture());
+  mocks.placeTradingOrder.mockReset();
   vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
   HTMLElement.prototype.scrollTo = vi.fn();
   localStorage.clear();
@@ -218,10 +230,60 @@ describe("dashboard button accessible names", () => {
     checkAllButtons();
     fireEvent.click(tab);
     expect(screen.getByRole("heading",{name:"Private trading research console"})).toBeInTheDocument();
+    const owner = screen.getByRole("region", {name:"Owner access"});
+    expect(within(owner).getByRole("group", {name:"Research and paper"})).toHaveTextContent("Active");
+    expect(within(owner).getByRole("group", {name:"Demo"})).toHaveTextContent("Locked");
+    expect(within(owner).getByRole("group", {name:"Live"})).toHaveTextContent("Locked");
+    expect(within(owner).queryByRole("alert")).not.toBeInTheDocument();
+    expect(owner.querySelector("form, input, select")).toBeNull();
+    expect(mocks.placeTradingOrder).not.toHaveBeenCalled();
     checkAllButtons();
     fireEvent.click(screen.getByRole("button",{name:"Sign out"}));
     await waitFor(() => expect(screen.queryByRole("button",{name:"Trading · research only"})).not.toBeInTheDocument());
     checkAllButtons();
+  });
+  it.each([
+    ["not_configured", "Not configured"],
+    ["configured", "Configured (status only)"],
+    ["rejected_same_as_production", "Rejected — environment mismatch"],
+    ["invalid", "Invalid configuration"],
+  ] as const)("keeps owner mode cards nonselectable even with connection state %s", async (status, label) => {
+    // Contradictory capability flags must not turn this status-only panel into an order form.
+    const fixture = tradingFixture(status, status);
+    mocks.tradingStatus.mockResolvedValue({
+      ...fixture,
+      mode: "live", researchOnly: false,
+      demo: {...fixture.demo, orderPathEnabled: true},
+      live: {...fixture.live, armed: true, orderPathEnabled: true},
+    });
+    await dashboard("owner-administration");
+    act(() => mocks.authListener?.("SIGNED_IN", {user:{id:"fixture-owner"}}));
+    fireEvent.click(await screen.findByRole("button", {name:"Trading · research only"}));
+    const owner = screen.getByRole("region", {name:"Owner access"});
+    const research = within(owner).getByRole("group", {name:"Research and paper"});
+    expect(research).toHaveTextContent("Active");
+    const demo = within(owner).getByRole("group", {name:"Demo"});
+    const live = within(owner).getByRole("group", {name:"Live"});
+    expect(demo).toHaveTextContent("Locked");
+    expect(live).toHaveTextContent("Locked");
+    expect(await within(demo).findByText(label)).toBeInTheDocument();
+    expect(await within(live).findByText(label)).toBeInTheDocument();
+    expect(within(owner).getByRole("alert")).toHaveTextContent("status-only panel stays locked");
+    expect(owner.querySelector("form, input, select, [role=radio], [role=switch]")).toBeNull();
+    expect(within(owner).getAllByRole("button")).toHaveLength(2);
+    expect(mocks.placeTradingOrder).not.toHaveBeenCalled();
+  });
+  it("keeps cards locked when read-only capability status cannot be loaded", async () => {
+    mocks.tradingStatus.mockRejectedValueOnce(new Error("fixture unavailable"));
+    await dashboard("owner-administration");
+    act(() => mocks.authListener?.("SIGNED_IN", {user:{id:"fixture-owner"}}));
+    fireEvent.click(await screen.findByRole("button", {name:"Trading · research only"}));
+    const owner = screen.getByRole("region", {name:"Owner access"});
+    expect(await within(owner).findByText("Trading capability status unavailable.")).toBeInTheDocument();
+    expect(within(owner).getByRole("group", {name:"Demo"})).toHaveTextContent("Not verified");
+    expect(within(owner).getByRole("group", {name:"Live"})).toHaveTextContent("Not verified");
+    expect(owner.querySelector("form, input, select")).toBeNull();
+    expect(mocks.placeTradingOrder).not.toHaveBeenCalled();
   });
   it("does not expose the owner control to a rejected authenticated subject", async () => {
     mocks.ownerStatus.mockRejectedValueOnce(new Error("Owner access required"));
