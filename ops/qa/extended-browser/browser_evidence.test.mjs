@@ -95,3 +95,127 @@ test("only a matching recorded external resource denial is non-actionable, never
     true,
   );
 });
+
+// CSP and cancellation instrumentation never stores raw policy, samples, tokens,
+// or exception bodies and never turns a temporal correlation into an exemption.
+import {
+  securityPolicyEvidence,
+  safeEventLocation,
+  pageErrorEvidence,
+  correlateCancelledRequests,
+} from "./browser_evidence.mjs";
+const origin = "https://127.0.0.1:4443";
+test("CSP evidence preserves only safe directive and blocked/source classifications", () => {
+  const evidence = securityPolicyEvidence(
+    {
+      effectiveDirective: "frame-src",
+      violatedDirective: "frame-src 'self' private-token",
+      blockedURI: "https://outside.invalid/private-body?secret=x",
+      documentURI: origin + "/methodology?token=x",
+      sourceFile: origin + "/assets/app.js?token=y",
+      originalPolicy: "private-policy",
+      sample: "private-code",
+      referrer: "private-referrer",
+      disposition: "enforce",
+      statusCode: 200,
+      lineNumber: 3,
+      columnNumber: 4,
+    },
+    { origin, phase: "axe", elapsedMs: 522, frameUrl: origin + "/" },
+  );
+  assert.equal(evidence.effectiveDirective, "frame-src");
+  assert.equal(evidence.violatedDirective, "frame-src");
+  assert.deepEqual(evidence.blocked, { kind: "EXTERNAL_ORIGIN", value: "https://outside.invalid" });
+  assert.equal(evidence.source.value, origin + "/assets/app.js");
+  assert.equal(evidence.document.value, origin + "/methodology");
+  assert.equal(evidence.phase, "axe");
+  assert.equal(evidence.disposition, "enforce");
+  assert.ok(!/private|token|secret/.test(JSON.stringify(evidence)));
+  assert.deepEqual(safeEventLocation("inline", origin), { kind: "CSP_KEYWORD", value: "inline" });
+  assert.deepEqual(safeEventLocation("data:text/html,private", origin), {
+    kind: "NON_NETWORK_SCHEME",
+    value: "data:",
+  });
+});
+test("pageerror evidence classifies fetch and preserves safe same-origin paths and cause hashes, still actionable", () => {
+  const evidence = pageErrorEvidence(
+    {
+      name: "Fetch API cannot load https",
+      message: `Fetch API cannot load ${origin}/_serverFn/abc?secret=x`,
+      stack: `private text at ${origin}/assets/app.js:1:2`,
+      cause: { name: "AbortError", message: "private cause" },
+    },
+    { origin, phase: "interaction:history-back", elapsedMs: 900 },
+  );
+  assert.equal(evidence.name, "UNCLASSIFIED_ERROR_NAME");
+  assert.equal(evidence.category, "FETCH_FAILURE");
+  assert.equal(evidence.actionable, true);
+  assert.equal(evidence.locations[0].value, origin + "/_serverFn/abc");
+  assert.equal(evidence.stackLocations[0].value, origin + "/assets/app.js");
+  assert.equal(evidence.cause.name, "AbortError");
+  assert.ok(!/private|secret/.test(JSON.stringify(evidence)));
+  assert.match(evidence.fingerprint, /^[\da-f]{64}$/);
+});
+test("path/time cancellation correlation is explicit and not treated as causal proof", () => {
+  const exception = {
+    elapsedMs: 1000,
+    locations: [{ kind: "SAME_ORIGIN", value: origin + "/_serverFn/abc" }],
+  };
+  const cases = [
+    {
+      id: 1,
+      url: origin + "/_serverFn/abc",
+      failure: "aborted or cancelled",
+      elapsedMs: 1025,
+      startPhase: "hydration",
+      phase: "interaction:history-back",
+    },
+    { id: 2, url: origin + "/_serverFn/def", failure: "aborted or cancelled", elapsedMs: 999 },
+    { id: 3, url: origin + "/_serverFn/abc", failure: "failed", elapsedMs: 1001 },
+    { id: 4, url: origin + "/_serverFn/abc", failure: "aborted or cancelled", elapsedMs: 3000 },
+  ];
+  const exact = correlateCancelledRequests(exception, cases);
+  assert.equal(exact.kind, "EXACT_PATH_AND_TIME_CANDIDATE");
+  assert.equal(exact.causalAttributionVerified, false);
+  assert.deepEqual(
+    exact.requests.map((x) => x.id),
+    [1],
+  );
+  const time = correlateCancelledRequests({ ...exception, locations: [] }, cases);
+  assert.equal(time.kind, "TEMPORAL_CANDIDATE_ONLY");
+  assert.deepEqual(
+    time.requests.map((x) => x.id),
+    [1, 2],
+  );
+  assert.equal(correlateCancelledRequests({ ...exception, elapsedMs: 9000 }, cases).kind, "NONE");
+});
+
+import { compareSyntheticAxeControl } from "./browser_evidence.mjs";
+test("synthetic control attribution requires identical CSP fingerprint and correct phases, never exempts gate", () => {
+  const actual = [
+    { phase: "axe", category: "content security policy diagnostic", fingerprint: "same" },
+    {
+      phase: "navigation",
+      category: "content security policy diagnostic",
+      fingerprint: "wrong-phase",
+    },
+  ];
+  const control = [
+    { phase: "synthetic-axe", category: "content security policy diagnostic", fingerprint: "same" },
+    {
+      phase: "synthetic-axe",
+      category: "content security policy diagnostic",
+      fingerprint: "wrong-phase",
+    },
+  ];
+  assert.deepEqual(compareSyntheticAxeControl(actual, control), {
+    attributionStatus: "IDENTICAL_CSP_FINGERPRINT_REPRODUCED_WITHOUT_APP_CODE",
+    matchingFingerprints: ["same"],
+    gateExemption: false,
+  });
+  assert.equal(
+    compareSyntheticAxeControl(actual, [{ ...control[0], phase: "synthetic-navigation" }])
+      .attributionStatus,
+    "NOT_REPRODUCED",
+  );
+});

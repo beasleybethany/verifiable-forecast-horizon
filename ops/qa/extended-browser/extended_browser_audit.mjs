@@ -12,7 +12,16 @@ import {
 } from "./extended_audit_plan.mjs";
 
 import { verifyNetworkIsolation } from "./network_isolation.mjs";
-import { consoleEvidence, matchingSummaryIndices, matchesJourneyUrl } from "./browser_evidence.mjs";
+import {
+  consoleEvidence,
+  matchingSummaryIndices,
+  matchesJourneyUrl,
+  securityPolicyEvidence,
+  pageErrorEvidence,
+  correlateCancelledRequests,
+  compareSyntheticAxeControl,
+  evidenceDigest,
+} from "./browser_evidence.mjs";
 
 const isolationProof = verifyNetworkIsolation(process.env.HORIZON_OUTER_NETNS);
 const engine = process.env.HORIZON_EXTENDED_ENGINE ?? "chromium";
@@ -75,6 +84,133 @@ async function withTimeout(promise, ms, label) {
     ]);
   } finally {
     clearTimeout(timer);
+  }
+}
+// Passive browser event observer. It records only sanitized fields via the local
+// binding; policy enforcement, script execution and app data are unchanged.
+async function installCspObserver(page, onEvent) {
+  await page.exposeBinding("__horizonAuditCspEvidence", ({ frame }, event) =>
+    onEvent(frame.url(), event),
+  );
+  await page.addInitScript(() => {
+    document.addEventListener(
+      "securitypolicyviolation",
+      (event) => {
+        const e = {
+          effectiveDirective: event.effectiveDirective,
+          violatedDirective: event.violatedDirective,
+          blockedURI: event.blockedURI,
+          sourceFile: event.sourceFile,
+          documentURI: event.documentURI,
+          disposition: event.disposition,
+          statusCode: event.statusCode,
+          lineNumber: event.lineNumber,
+          columnNumber: event.columnNumber,
+        };
+        if (typeof window.__horizonAuditCspEvidence === "function")
+          void window.__horizonAuditCspEvidence(e).catch(() => {});
+      },
+      true,
+    );
+  });
+}
+let controlProbeDone = false;
+async function syntheticAxeControl(item, policy, realErrors) {
+  const started = Date.now();
+  const controlErrors = [],
+    cspEvents = [];
+  let phase = "synthetic-setup",
+    context;
+  const evidence = {
+    scope: "LOCAL_CI_ISOLATED",
+    type: "synthetic-axe-control",
+    engine,
+    policyDigest: policy ? evidenceDigest(policy) : null,
+    fixture:
+      "Playwright fulfilled sterile local document with exact observed CSP and no app code; not an app or TLS test",
+    gateExemption: false,
+  };
+  if (!policy) return { ...evidence, status: "NOT_AVAILABLE_NO_OBSERVED_CSP" };
+  try {
+    context = await browser.newContext({
+      viewport: { width: item.width, height: item.height },
+      deviceScaleFactor: 1,
+      ...(engine === "firefox" ? {} : { isMobile: item.isMobile, hasTouch: item.hasTouch }),
+      ignoreHTTPSErrors: false,
+      serviceWorkers: "block",
+    });
+    const url = `${base.origin}/__horizon-audit-sterile-control`;
+    await context.route("**/*", async (route) => {
+      if (
+        route.request().url() === url &&
+        route.request().method() === "GET" &&
+        route.request().isNavigationRequest()
+      ) {
+        await route.fulfill({
+          status: 200,
+          headers: {
+            "content-type": "text/html; charset=utf-8",
+            "content-security-policy": policy,
+          },
+          body: "<!doctype html><html lang=en><head><title>Synthetic audit control</title></head><body><main><h1>Synthetic audit control</h1><p>Static HTML; no app code or provider requests.</p><button type=button>Example</button></main></body></html>",
+        });
+      } else await route.abort("blockedbyclient");
+    });
+    await context.routeWebSocket("**/*", (socket) =>
+      socket.close({ code: 1008, reason: "synthetic isolated audit" }),
+    );
+    const page = await context.newPage();
+    await installCspObserver(page, (frameUrl, event) =>
+      addLimited(
+        cspEvents,
+        securityPolicyEvidence(event, {
+          origin: base.origin,
+          phase,
+          elapsedMs: Date.now() - started,
+          frameUrl,
+        }),
+      ),
+    );
+    page.on("console", (message) => {
+      if (message.type() === "error")
+        addLimited(controlErrors, {
+          ...consoleEvidence({
+            message: message.text(),
+            location: message.location(),
+            phase,
+            blocked: [],
+          }),
+          elapsedMs: Date.now() - started,
+        });
+    });
+    phase = "synthetic-navigation";
+    const response = await page.goto(url, { waitUntil: "domcontentloaded", timeout: 5000 });
+    if (response?.status() !== 200 || page.url() !== url)
+      throw Error("Synthetic fixture unavailable");
+    phase = "synthetic-axe";
+    await withTimeout(
+      new AxeBuilder({ page }).withTags([...AXE_TAGS]).analyze(),
+      15000,
+      "Synthetic Axe timed out",
+    );
+    await page.waitForTimeout(100); // allow passive CSP event messages to arrive
+    return {
+      ...evidence,
+      status: "COMPLETE",
+      consoleErrorsSample: controlErrors,
+      cspEventsSample: cspEvents,
+      ...compareSyntheticAxeControl(realErrors, controlErrors),
+    };
+  } catch {
+    return {
+      ...evidence,
+      status: "INCOMPLETE",
+      phase,
+      consoleErrorsSample: controlErrors,
+      cspEventsSample: cspEvents,
+    };
+  } finally {
+    await context?.close();
   }
 }
 async function measure(page) {
@@ -227,8 +363,9 @@ async function measure(page) {
     };
   });
 }
-async function safeInteractions(page, path) {
+async function safeInteractions(page, path, setPhase) {
   const findings = [];
+  setPhase("interaction:keyboard-skip");
   const tab = await page.locator('a[href="#workspace-main"]').first();
   if ((await tab.count()) === 1) {
     await page.keyboard.press("Tab");
@@ -257,6 +394,7 @@ async function safeInteractions(page, path) {
       reason: "Skip link not found",
     });
   // Test only disclosure toggles, not settings, account, trading, alert, or auth buttons.
+  setPhase("interaction:disclosure");
   for (const label of ["More", ...(safeDisclosures[path] ?? [])]) {
     const summaries = page.locator("summary:visible");
     const matches = matchingSummaryIndices(await summaries.allTextContents(), label);
@@ -302,6 +440,7 @@ async function safeInteractions(page, path) {
         },
       ];
       for (const step of stages) {
+        setPhase(`interaction:history-${step.stage}`);
         let passed = false;
         try {
           await step.action();
@@ -335,6 +474,7 @@ async function safeInteractions(page, path) {
         matches: await methodology.count(),
       });
   }
+  setPhase("interaction:complete");
   return findings;
 }
 console.log(
@@ -358,7 +498,11 @@ try {
     const blocked = [],
       localFailures = [],
       consoleErrors = [],
-      exceptions = [];
+      exceptions = [],
+      cspEvents = [];
+    const localReadIds = new WeakMap();
+    let nextReadId = 0;
+    const nowMs = () => Math.max(0, Date.now() - elapsed);
     const blockedCounts = {},
       failureCounts = {
         localHttp: 0,
@@ -367,6 +511,7 @@ try {
         console: 0,
         actionableConsole: 0,
         exception: 0,
+        cspEvents: 0,
       };
     const row = { scope: "LOCAL_CI_ISOLATED", type: "case", ...item, browserVersion, http: null };
     try {
@@ -389,15 +534,47 @@ try {
           kind: disposition,
           method: request.method(),
           url: sanitizeUrl(request.url()),
+          phase,
+          elapsedMs: nowMs(),
         });
         await route.abort("blockedbyclient");
       });
       await context.routeWebSocket("**/*", (socket) => {
         blockedCounts.BLOCK_WEBSOCKET = (blockedCounts.BLOCK_WEBSOCKET ?? 0) + 1;
-        addLimited(blocked, { kind: "BLOCK_WEBSOCKET", url: sanitizeUrl(socket.url()) });
+        addLimited(blocked, {
+          kind: "BLOCK_WEBSOCKET",
+          url: sanitizeUrl(socket.url()),
+          phase,
+          elapsedMs: nowMs(),
+        });
         socket.close({ code: 1008, reason: "isolated browser audit" });
       });
       const page = await context.newPage();
+      // Passive diagnostic observer only. No CSP or runtime policy is changed.
+      phase = "observer-install";
+      await installCspObserver(page, (frameUrl, event) => {
+        failureCounts.cspEvents++;
+        addLimited(
+          cspEvents,
+          securityPolicyEvidence(event, {
+            origin: base.origin,
+            phase,
+            elapsedMs: nowMs(),
+            frameUrl,
+          }),
+        );
+      });
+      page.on("request", (request) => {
+        if (safeRequestDisposition(base, request.url(), request.method()) === "ALLOW_LOCAL_READ") {
+          localReadIds.set(request, {
+            id: ++nextReadId,
+            url: sanitizeUrl(request.url()),
+            startPhase: phase,
+            startElapsedMs: nowMs(),
+            resourceType: request.resourceType(),
+          });
+        }
+      });
       page.on("console", (message) => {
         if (message.type() !== "error") return;
         failureCounts.console++;
@@ -408,11 +585,14 @@ try {
           blocked,
         });
         if (evidence.actionable) failureCounts.actionableConsole++;
-        addLimited(consoleErrors, evidence);
+        addLimited(consoleErrors, { ...evidence, elapsedMs: nowMs() });
       });
       page.on("pageerror", (error) => {
         failureCounts.exception++;
-        addLimited(exceptions, { type: normalize(error.name || "Error"), phase });
+        addLimited(
+          exceptions,
+          pageErrorEvidence(error, { origin: base.origin, phase, elapsedMs: nowMs() }),
+        );
       });
       page.on("response", (response) => {
         if (
@@ -422,8 +602,13 @@ try {
         ) {
           failureCounts.localHttp++;
           addLimited(localFailures, {
-            url: sanitizeUrl(response.url()),
+            ...(localReadIds.get(response.request()) ?? {
+              url: sanitizeUrl(response.url()),
+              id: null,
+            }),
             status: response.status(),
+            phase,
+            elapsedMs: nowMs(),
           });
         }
       });
@@ -434,8 +619,10 @@ try {
           const cancelled = /abort|cancel/i.test(failure);
           if (!cancelled) failureCounts.localNonCancelledRequest++;
           addLimited(localFailures, {
-            url: sanitizeUrl(request.url()),
+            ...(localReadIds.get(request) ?? { url: sanitizeUrl(request.url()), id: null }),
             failure: cancelled ? "aborted or cancelled" : "failed",
+            phase,
+            elapsedMs: nowMs(),
           });
         }
       });
@@ -480,8 +667,18 @@ try {
           incomplete: accessibilityRuleRows(axe.incomplete),
           passedRules: axe.passes.length,
         };
+        if (!controlProbeDone) {
+          controlProbeDone = true;
+          const policy = (await response?.allHeaders())?.["content-security-policy"] ?? null;
+          phase = "synthetic-control-app-background";
+          const control = await syntheticAxeControl(item, policy, consoleErrors);
+          console.log(JSON.stringify(control));
+          row.syntheticAxeControlStatus = control.attributionStatus ?? control.status;
+        }
         phase = "interaction";
-        row.interactions = await safeInteractions(page, item.path);
+        row.interactions = await safeInteractions(page, item.path, (nextPhase) => {
+          phase = nextPhase;
+        });
       } else {
         row.accessibility = { status: "NOT_RUN_ON_THIS_VIEWPORT", tags: AXE_TAGS };
         row.interactions = [{ status: "NOT_RUN_ON_THIS_VIEWPORT" }];
@@ -542,7 +739,11 @@ try {
         failureCounts,
         localFailuresSample: localFailures,
         consoleErrorsSample: consoleErrors,
-        exceptionsSample: exceptions,
+        exceptionsSample: exceptions.map((exception) => ({
+          ...exception,
+          cancellationCorrelation: correlateCancelledRequests(exception, localFailures),
+        })),
+        cspEventsSample: cspEvents,
       });
       if (row.failures.length)
         failureRows.push({
