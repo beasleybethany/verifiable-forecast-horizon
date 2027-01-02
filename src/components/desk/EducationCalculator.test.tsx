@@ -17,6 +17,7 @@ it("renders the independently modeled sample cost without account data", () => {
   expect(value("Maximum loss")).toBe("$51.75");
   expect(value("Payout if correct")).toBe("$100.00");
   expect(value("Break-even win rate")).toBe("51.75%");
+  expect(calculator().getByText("Asymmetric risk meter")).toBeVisible();
   expect(calculator().getByText("Above the entered cap.")).toBeVisible();
   expect(calculator().getByText(/cannot place an order/)).toBeVisible();
   expect(calculator().getByRole("textbox", { name: "Contract entry price ($)" })).toHaveClass(

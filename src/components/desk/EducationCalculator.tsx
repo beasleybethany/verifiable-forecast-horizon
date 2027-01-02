@@ -253,6 +253,25 @@ export function EducationCalculator() {
                 {result.settlement.winsNeededToOffsetOneLoss ?? "No positive win profit"}
               </Readout>
             </dl>
+            <figure className="mt-3 grid gap-2 rounded-md border border-border p-3">
+              <figcaption className="text-sm font-medium">Asymmetric risk meter</figcaption>
+              <div
+                className="flex h-3 overflow-hidden rounded-full border border-border bg-secondary"
+                aria-hidden="true"
+              >
+                <div
+                  className="h-full bg-primary"
+                  style={{ width: Math.min(100, Number(result.settlement.breakEvenPercent)) + "%" }}
+                />
+              </div>
+              <p className="text-xs text-muted-foreground">
+                The filled portion represents the break-even win rate,{" "}
+                {percentage(result.settlement.breakEvenPercent)}. If it reaches 100%, the example
+                has no positive net win profit. Before fees, a 90¢ purchase loses nine times its
+                winning profit; at 95¢ the ratio is nineteen times. Fees raise the required win
+                rate.
+              </p>
+            </figure>
             <p className="mt-2 text-xs text-muted-foreground">
               Break-even is the win frequency needed over many identical hypothetical entries, not
               Horizon’s predicted probability. The model does not guarantee a fill or a win.
