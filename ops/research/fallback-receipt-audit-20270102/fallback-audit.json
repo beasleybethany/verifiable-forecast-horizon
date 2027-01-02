@@ -1,0 +1,362 @@
+[
+  {
+    "classification": "complete retrospective + prior timely receipt; fallback reason unknown",
+    "n": 87,
+    "ok": 85,
+    "n429": 2,
+    "first": "2027-01-01 20:54:12.243+00",
+    "latest": "2027-01-02 08:48:12.186+00",
+    "recent_examples": [
+      {
+        "ok": true,
+        "is429": false,
+        "valid": 5,
+        "current": 5,
+        "started": "2027-01-02T08:48:12.186+00:00",
+        "expected": 5,
+        "last_capture": "2027-01-02T08:48:02.241+00:00",
+        "precise_finished": "2027-01-02T08:48:02.633+00:00"
+      },
+      {
+        "ok": false,
+        "is429": true,
+        "valid": 5,
+        "current": 5,
+        "started": "2027-01-02T08:33:12.394+00:00",
+        "expected": 5,
+        "last_capture": "2027-01-02T08:33:01.417+00:00",
+        "precise_finished": "2027-01-02T08:33:01.568+00:00"
+      },
+      {
+        "ok": true,
+        "is429": false,
+        "valid": 5,
+        "current": 5,
+        "started": "2027-01-02T08:18:12.261+00:00",
+        "expected": 5,
+        "last_capture": "2027-01-02T08:18:01.757+00:00",
+        "precise_finished": "2027-01-02T08:18:02.026+00:00"
+      },
+      {
+        "ok": true,
+        "is429": false,
+        "valid": 10,
+        "current": 5,
+        "started": "2027-01-02T07:51:12.218+00:00",
+        "expected": 10,
+        "last_capture": "2027-01-02T07:51:01.843+00:00",
+        "precise_finished": "2027-01-02T07:51:01.993+00:00"
+      },
+      {
+        "ok": true,
+        "is429": false,
+        "valid": 5,
+        "current": 5,
+        "started": "2027-01-02T07:33:12.241+00:00",
+        "expected": 5,
+        "last_capture": "2027-01-02T07:33:01.77+00:00",
+        "precise_finished": "2027-01-02T07:33:02.03+00:00"
+      },
+      {
+        "ok": true,
+        "is429": false,
+        "valid": 10,
+        "current": 5,
+        "started": "2027-01-02T07:21:12.189+00:00",
+        "expected": 10,
+        "last_capture": "2027-01-02T07:21:02.333+00:00",
+        "precise_finished": "2027-01-02T07:21:02.492+00:00"
+      },
+      {
+        "ok": true,
+        "is429": false,
+        "valid": 5,
+        "current": 5,
+        "started": "2027-01-02T07:03:12.253+00:00",
+        "expected": 5,
+        "last_capture": "2027-01-02T07:03:01.788+00:00",
+        "precise_finished": "2027-01-02T07:03:02.09+00:00"
+      },
+      {
+        "ok": true,
+        "is429": false,
+        "valid": 15,
+        "current": 5,
+        "started": "2027-01-02T06:54:13.355+00:00",
+        "expected": 15,
+        "last_capture": "2027-01-02T06:54:02.235+00:00",
+        "precise_finished": "2027-01-02T06:54:02.585+00:00"
+      }
+    ]
+  },
+  {
+    "classification": "incomplete/invalid due receipts; retain recovery",
+    "n": 10,
+    "ok": 8,
+    "n429": 2,
+    "first": "2027-01-01 23:09:12.337+00",
+    "latest": "2027-01-02 08:39:12.356+00",
+    "recent_examples": [
+      {
+        "ok": false,
+        "is429": true,
+        "valid": 10,
+        "current": 5,
+        "started": "2027-01-02T08:39:12.356+00:00",
+        "expected": 15,
+        "last_capture": "2027-01-02T08:41:01.813+00:00",
+        "precise_finished": "2027-01-02T08:39:01.85+00:00"
+      },
+      {
+        "ok": false,
+        "is429": true,
+        "valid": 9,
+        "current": 5,
+        "started": "2027-01-02T08:06:17.919+00:00",
+        "expected": 10,
+        "last_capture": "2027-01-02T08:09:14.57+00:00",
+        "precise_finished": "2027-01-02T08:06:03.794+00:00"
+      },
+      {
+        "ok": true,
+        "is429": false,
+        "valid": 20,
+        "current": 5,
+        "started": "2027-01-02T07:12:12.294+00:00",
+        "expected": 25,
+        "last_capture": "2027-01-02T07:12:12.631+00:00",
+        "precise_finished": "2027-01-02T07:12:02.275+00:00"
+      }
+    ]
+  },
+  {
+    "classification": "not complete timely current receipt; retain recovery",
+    "n": 22,
+    "ok": 6,
+    "n429": 16,
+    "first": "2027-01-01 21:42:12.246+00",
+    "latest": "2027-01-02 08:42:12.212+00",
+    "recent_examples": [
+      {
+        "ok": false,
+        "is429": true,
+        "valid": 20,
+        "current": 0,
+        "started": "2027-01-02T08:42:12.212+00:00",
+        "expected": 25,
+        "last_capture": "2027-01-02T08:41:01.813+00:00",
+        "precise_finished": "2027-01-02T08:42:01.034+00:00"
+      },
+      {
+        "ok": false,
+        "is429": true,
+        "valid": 5,
+        "current": 0,
+        "started": "2027-01-02T08:36:12.786+00:00",
+        "expected": 10,
+        "last_capture": "2027-01-02T08:41:01.813+00:00",
+        "precise_finished": "2027-01-02T08:36:01.292+00:00"
+      },
+      {
+        "ok": true,
+        "is429": false,
+        "valid": 5,
+        "current": 0,
+        "started": "2027-01-02T08:24:13.116+00:00",
+        "expected": 15,
+        "last_capture": "2027-01-02T08:24:13.662+00:00",
+        "precise_finished": null
+      },
+      {
+        "ok": false,
+        "is429": true,
+        "valid": 5,
+        "current": 0,
+        "started": "2027-01-02T08:21:12.365+00:00",
+        "expected": 10,
+        "last_capture": "2027-01-02T08:24:13.662+00:00",
+        "precise_finished": "2027-01-02T08:21:00.587+00:00"
+      },
+      {
+        "ok": false,
+        "is429": true,
+        "valid": 15,
+        "current": 0,
+        "started": "2027-01-02T08:12:12.183+00:00",
+        "expected": 25,
+        "last_capture": "2027-01-02T08:09:14.57+00:00",
+        "precise_finished": "2027-01-02T08:12:00.584+00:00"
+      },
+      {
+        "ok": true,
+        "is429": false,
+        "valid": 9,
+        "current": 0,
+        "started": "2027-01-02T08:09:12.499+00:00",
+        "expected": 15,
+        "last_capture": "2027-01-02T08:09:14.57+00:00",
+        "precise_finished": "2027-01-02T08:09:02.471+00:00"
+      },
+      {
+        "ok": false,
+        "is429": true,
+        "valid": 4,
+        "current": 4,
+        "started": "2027-01-02T08:03:12.238+00:00",
+        "expected": 5,
+        "last_capture": "2027-01-02T08:09:14.57+00:00",
+        "precise_finished": "2027-01-02T08:03:02.467+00:00"
+      },
+      {
+        "ok": false,
+        "is429": true,
+        "valid": 10,
+        "current": 0,
+        "started": "2027-01-02T07:24:17.983+00:00",
+        "expected": 15,
+        "last_capture": "2027-01-02T07:26:08.25+00:00",
+        "precise_finished": null
+      }
+    ]
+  },
+  {
+    "classification": "skipped-confirmed",
+    "n": 72,
+    "ok": 72,
+    "n429": 0,
+    "first": "2027-01-01 20:57:12.395+00",
+    "latest": "2027-01-02 08:51:12.255+00",
+    "recent_examples": [
+      {
+        "ok": true,
+        "is429": false,
+        "valid": 10,
+        "current": 5,
+        "started": "2027-01-02T08:51:12.255+00:00",
+        "expected": 10,
+        "last_capture": "2027-01-02T08:51:01.432+00:00",
+        "precise_finished": "2027-01-02T08:51:01.606+00:00"
+      },
+      {
+        "ok": true,
+        "is429": false,
+        "valid": 25,
+        "current": 5,
+        "started": "2027-01-02T08:27:12.384+00:00",
+        "expected": 25,
+        "last_capture": "2027-01-02T08:27:01.16+00:00",
+        "precise_finished": "2027-01-02T08:27:01.331+00:00"
+      },
+      {
+        "ok": true,
+        "is429": false,
+        "valid": 25,
+        "current": 5,
+        "started": "2027-01-02T07:57:12.214+00:00",
+        "expected": 25,
+        "last_capture": "2027-01-02T07:57:02.096+00:00",
+        "precise_finished": "2027-01-02T07:57:02.316+00:00"
+      },
+      {
+        "ok": true,
+        "is429": false,
+        "valid": 15,
+        "current": 5,
+        "started": "2027-01-02T07:54:12.188+00:00",
+        "expected": 15,
+        "last_capture": "2027-01-02T07:54:01.773+00:00",
+        "precise_finished": "2027-01-02T07:54:02+00:00"
+      },
+      {
+        "ok": true,
+        "is429": false,
+        "valid": 5,
+        "current": 5,
+        "started": "2027-01-02T07:48:12.195+00:00",
+        "expected": 5,
+        "last_capture": "2027-01-02T07:48:04.68+00:00",
+        "precise_finished": "2027-01-02T07:48:04.858+00:00"
+      },
+      {
+        "ok": true,
+        "is429": false,
+        "valid": 25,
+        "current": 5,
+        "started": "2027-01-02T07:42:12.196+00:00",
+        "expected": 25,
+        "last_capture": "2027-01-02T07:42:01.657+00:00",
+        "precise_finished": "2027-01-02T07:42:01.823+00:00"
+      },
+      {
+        "ok": true,
+        "is429": false,
+        "valid": 15,
+        "current": 5,
+        "started": "2027-01-02T07:39:12.346+00:00",
+        "expected": 15,
+        "last_capture": "2027-01-02T07:39:02.026+00:00",
+        "precise_finished": "2027-01-02T07:39:02.268+00:00"
+      },
+      {
+        "ok": true,
+        "is429": false,
+        "valid": 10,
+        "current": 5,
+        "started": "2027-01-02T07:36:12.162+00:00",
+        "expected": 10,
+        "last_capture": "2027-01-02T07:36:02.136+00:00",
+        "precise_finished": "2027-01-02T07:36:02.316+00:00"
+      },
+      {
+        "ok": true,
+        "is429": false,
+        "valid": 25,
+        "current": 5,
+        "started": "2027-01-02T07:27:12.199+00:00",
+        "expected": 25,
+        "last_capture": "2027-01-02T07:27:02.347+00:00",
+        "precise_finished": "2027-01-02T07:27:02.843+00:00"
+      },
+      {
+        "ok": true,
+        "is429": false,
+        "valid": 5,
+        "current": 5,
+        "started": "2027-01-02T07:18:12.188+00:00",
+        "expected": 5,
+        "last_capture": "2027-01-02T07:18:01.779+00:00",
+        "precise_finished": "2027-01-02T07:18:02.032+00:00"
+      },
+      {
+        "ok": true,
+        "is429": false,
+        "valid": 15,
+        "current": 5,
+        "started": "2027-01-02T07:09:12.207+00:00",
+        "expected": 15,
+        "last_capture": "2027-01-02T07:09:01.859+00:00",
+        "precise_finished": "2027-01-02T07:09:02.113+00:00"
+      },
+      {
+        "ok": true,
+        "is429": false,
+        "valid": 10,
+        "current": 5,
+        "started": "2027-01-02T07:06:12.183+00:00",
+        "expected": 10,
+        "last_capture": "2027-01-02T07:06:01.18+00:00",
+        "precise_finished": "2027-01-02T07:06:01.3+00:00"
+      },
+      {
+        "ok": true,
+        "is429": false,
+        "valid": 25,
+        "current": 5,
+        "started": "2027-01-02T06:57:12.196+00:00",
+        "expected": 25,
+        "last_capture": "2027-01-02T06:57:01.947+00:00",
+        "precise_finished": "2027-01-02T06:57:02.243+00:00"
+      }
+    ]
+  }
+]

@@ -60,6 +60,11 @@ on:
       - docs/PROJECT_STATE.md
       - src/components/desk/ContractsTable.tsx
       - src/styles.css
+      - src/fonts/**
+      - public/fonts-licenses/**
+      - docs/fonts-provenance.*
+      - src/test/local-fonts.test.ts
+      - ops/smoke/local_fonts.mjs
       - src/components/desk/FooterPanels.tsx
       - src/hooks/useBackendStream.ts
       - src/components/desk/ExpandedCryptoCoverage.tsx
@@ -147,6 +152,7 @@ jobs:
           actual_revision=$(curl --silent --fail --max-time 8 http://127.0.0.1:4186/ | grep -ao 'name="forecast-build-revision" content="[a-f0-9]*"' | cut -d'"' -f4)
           printf 'Build revision actual=%s expected=%s\n' "$actual_revision" "$expected_revision"
           test "$actual_revision" = "$expected_revision"
+          HORIZON_SMOKE_BASE=http://127.0.0.1:4186 node ops/smoke/local_fonts.mjs
           mkdir -p layout-screenshots
           node --input-type=module <<'JS'
           import { spawn } from "node:child_process";
@@ -163,19 +169,20 @@ jobs:
             if(!tab)throw Error("Chrome unavailable");
             ws=new WebSocket(tab.webSocketDebuggerUrl);
             await new Promise((r,j)=>{ws.addEventListener("open",r,{once:true});ws.addEventListener("error",j,{once:true});});
-            let seq=0;const pending=new Map(),errors=[];
+            let seq=0;const pending=new Map(),errors=[],remoteFonts=[];
             ws.addEventListener("message",e=>{
               const m=JSON.parse(e.data);
               if(m.id){const cb=pending.get(m.id);if(cb){pending.delete(m.id);m.error?cb.reject(Error(m.error.message)):cb.resolve(m.result);}}
+              if(m.method==="Network.requestWillBeSent"&&/fonts\.(googleapis|gstatic)\.com/.test(m.params.request.url))remoteFonts.push("Unexpected remote font request");
               if(m.method==="Runtime.exceptionThrown")errors.push("Uncaught exception");
               if(m.method==="Runtime.consoleAPICalled"&&m.params.type==="error"&&JSON.stringify(m.params.args).match(/hydration|Minified React error/i))errors.push("React error");
             });
             const call=(method,params={})=>new Promise((resolve,reject)=>{let id=++seq;pending.set(id,{resolve,reject});ws.send(JSON.stringify({id,method,params}));setTimeout(()=>{if(pending.delete(id))reject(Error(method+" timed out"));},15000).unref();});
-            await call("Page.enable");await call("Runtime.enable");
+            await call("Page.enable");await call("Runtime.enable");await call("Network.enable");
             for(const [width,height,mobile] of [[390,844,true],[1440,900,false]]) {
               await call("Emulation.setDeviceMetricsOverride",{width,height,deviceScaleFactor:1,mobile});
               for(const [path,name] of [["/","home"],["/desk/prediction-engine","prediction"],["/desk/paper-trading-ev","practice"],["/desk/research-laboratory","research"]]){
-                errors.length=0;
+                errors.length=0;remoteFonts.length=0;
                 await call("Page.navigate",{url:"http://127.0.0.1:4186"+path});
                 let s;
                 const practice=name==='practice',research=name==='research';
@@ -186,6 +193,11 @@ jobs:
                   if(s?.ready==="complete"&&s.path===path&&(research?s.research:practice?s.practice:s.card&&s.wait&&s.label))break;
                 }
                 await sleep(1000);
+                if(name==="home"){
+                  const fonts=await call("Runtime.evaluate",{expression:`(async()=>{const rows=[];for(const family of ['IBM Plex Sans','JetBrains Mono'])for(const weight of [400,500,600,700]){const faces=await document.fonts.load(weight+' 16px "'+family+'"','Horizon 123 abc');rows.push(faces.length>0&&faces.every(face=>face.status==='loaded'))}return rows})()`,awaitPromise:true,returnByValue:true});
+                  if(fonts.result.value?.length!==8||!fonts.result.value.every(Boolean))throw Error("Local fonts failed to load all four weights in both families");
+                }
+                if(remoteFonts.length)throw Error("Unexpected Google Fonts network request");
                 console.log(JSON.stringify({width,height,name,state:s,errors}));
                 const screenshot=await call("Page.captureScreenshot",{format:"png"});
                 await writeFile("layout-screenshots/"+width+"-"+name+".png",Buffer.from(screenshot.data,"base64"));
