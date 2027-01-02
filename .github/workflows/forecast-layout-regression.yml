@@ -53,6 +53,9 @@ on:
       - src/hooks/useBackendStream.ts
       - src/components/desk/ExpandedCryptoCoverage.tsx
       - src/components/desk/ResearchDesk.tsx
+      - src/components/desk/TelegramDelivery.tsx
+      - src/routes/__root.tsx
+      - src/test/standalone-action-targets.test.ts
       - src/components/desk/MarketFavoriteResults.tsx
       - src/routes/api.health.ts
       - ops/smoke/five_route_mobile.mjs
