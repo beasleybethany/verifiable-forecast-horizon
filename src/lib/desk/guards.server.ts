@@ -119,15 +119,18 @@ async function loadSafetyGuards(admin: Admin, maxAgeMs: number): Promise<Record<
     const list = (models.data ?? []).filter((m) => m.asset === a.id);
     const prod = list.find((m) => m.status === "current_production");
     const latest = list[0];
-    const pick = prod ?? latest;
-    const model: ActiveModel | null = pick && pick.feature_version === FEATURE_VERSION && isValidModelParams(pick.params)
-      ? { id: pick.id, version: pick.version, status: pick.status, validated: pick.validated, params: pick.params, brier: (pick.metrics as { modelBrier?: number } | null)?.modelBrier ?? null }
+    // Do not serialize or score experimental/rejected parameters in production.
+    // Keep their status visible as metadata, but reserve the model slot for a
+    // validated incumbent whose exact persisted parameters pass integrity checks.
+    const validProd = prod && prod.feature_version === FEATURE_VERSION && isValidModelParams(prod.params);
+    const model: ActiveModel | null = validProd && prod.validated === true && isValidModelParams(prod.params)
+      ? { id: prod.id, version: prod.version, status: prod.status, validated: true, params: prod.params, brier: (prod.metrics as { modelBrier?: number } | null)?.modelBrier ?? null }
       : null;
     const gateReason = (latest?.metrics as { gateReasons?: string[] } | null)?.gateReasons?.[0];
     const modelNote = a.kind === "commodity"
       ? "no spot feed connected for training"
-      : pick && !model ? "Stored model metadata or calibration invalid — awaiting retrain"
-      : prod && prod.validated ? `${prod.version} passed walk-forward validation`
+      : prod && !validProd ? "Stored model metadata or calibration invalid — awaiting retrain"
+      : model ? `${model.version} passed walk-forward validation`
       : latest ? `latest candidate ${latest.version} ${latest.status}${gateReason ? `: ${gateReason}` : ""}`
       : "collecting price history and settled Kalshi windows for the first model";
     const err = (errors.data ?? []).find((e) => e.asset === a.id || e.asset == null);
@@ -136,7 +139,7 @@ async function loadSafetyGuards(admin: Admin, maxAgeMs: number): Promise<Record<
     out[a.id] = {
       ...NO_GUARDS,
       model,
-      modelRejected: !!pick && !model,
+      modelRejected: !!prod && !validProd,
       modelNote,
       blockingError: err ? `${err.category}: ${err.message}` : null,
       driftAlert: dr ? dr.message : null,

@@ -292,3 +292,31 @@ describe("exact official round integrity",()=>{
     expect(run({market:{...market,reference:0}}).gate).toBe("reference");
   });
 });
+
+describe("research candidate isolation", () => {
+  it.each(["experimental", "rejected", "previous_production"])("never scores a %s candidate in a live or preview forecast", (status) => {
+    const candidate = { ...guards.model!, status, validated: true, params: { ...guards.model!.params, b: 5 } };
+    for (const previewMode of [false, true]) {
+      const config = { ...DEFAULT_CONFIG, previewMode };
+      const baseline = run({ guards: { ...guards, model: null }, config });
+      const result = run({ guards: { ...guards, model: candidate }, config });
+      expect(result).toEqual(baseline);
+      expect(result.pUpBaseline).not.toBeNull();
+      expect(result.pUpCalibrated).toBeNull();
+      expect(result.modelId).toBeNull();
+      expect(result.signal).toBe("NO SIGNAL");
+    }
+  });
+  it("does not score an active model whose recorded validation flag is false", () => {
+    const baseline = run({ guards: { ...guards, model: null } });
+    expect(run({ guards: { ...guards, model: { ...guards.model!, validated: false } } })).toEqual(baseline);
+  });
+  it("produces the same early baseline estimate with an experimental candidate present", () => {
+    const early = market.windowStart + 1000;
+    const baseline = run({ now: early, guards: { ...guards, model: null } });
+    const result = run({ now: early, guards: { ...guards, model: { ...guards.model!, status: "experimental" } } });
+    expect(result).toEqual(baseline);
+    expect(result.pUpBaseline).not.toBeNull();
+    expect(result.signal).toBe("NO SIGNAL");
+  });
+});
