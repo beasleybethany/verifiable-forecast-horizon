@@ -1,0 +1,2 @@
+# Keep the vendor license byte-identical (including original CRLF).
+public/fonts-licenses/IBM-Plex-Sans-OFL.txt -text -diff
