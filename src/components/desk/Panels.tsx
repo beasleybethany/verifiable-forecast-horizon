@@ -198,7 +198,7 @@ export function IndicatorsCard({ asset, spot, market, pUp }: { asset: AssetConfi
           <span className="text-muted-foreground">Known-side trade volume · 60s</span>
           <span className={tradeShare == null || tradeShare === 50 ? "" : tradeShare > 50 ? "text-up" : "text-dn"}>{tradeShare == null ? "—" : `Buy ${tradeShare}% · Sell ${100-tradeShare}%`}</span>
         </li>
-        <li className="flex justify-between gap-2"><span className="text-muted-foreground">60s observation avg (not settlement)</span><span>{fmtUsd(spot?.settleAvg60 ?? null, d)}</span></li>
+        <li className="flex justify-between gap-2"><span className="text-muted-foreground">60s trade-event avg (not settlement)</span><span>{fmtUsd(spot?.settleAvg60 ?? null, d)}</span></li>
         <li className="flex justify-between gap-2"><span className="text-muted-foreground">Kalshi YES midpoint (not a model estimate)</span><span>{mid == null ? "—" : `${(mid * 100).toFixed(1)}%`}</span></li>
         <li className="flex justify-between gap-2"><span className="text-muted-foreground">Model P(UP)</span><span>{pUp == null || !Number.isFinite(pUp) || pUp < 0 || pUp > 1 ? "—" : `${(pUp * 100).toFixed(1)}%`}</span></li>
       </ul>

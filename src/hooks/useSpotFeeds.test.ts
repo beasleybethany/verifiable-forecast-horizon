@@ -68,11 +68,39 @@ it("shows actual trade-volume share rather than labeling the signed imbalance as
   render(createElement(IndicatorsCard,{asset:getAsset("BTC"),spot,market:undefined,pUp:null}));
   expect(screen.getByText("Buy 82% · Sell 18%")).toBeVisible();
   expect(screen.getByText("Known-side trade volume · 60s")).toBeVisible();
-  expect(screen.getByText("60s observation avg (not settlement)")).toBeVisible();
+  expect(screen.getByText("60s trade-event avg (not settlement)")).toBeVisible();
 });
 
 it("shows no trade-volume share without usable known-side volume",()=>{
   const spot={median:null,spreadPct:null,feedsLive:0,feedsTotal:3,sources:[],healthy:false,ema9:null,ema21:null,settleAvg60:null,flow:{buyQty:0,sellQty:0,imbalance:null},lastTickAt:null};
   render(createElement(IndicatorsCard,{asset:getAsset("BTC"),spot,market:undefined,pUp:null}));
   expect(screen.queryByText(/Buy .*% · Sell/)).not.toBeInTheDocument();
+});
+
+it("samples the BTC proxy within the existing three socket connections and resets on visibility or critical disconnect",()=>{
+  vi.useFakeTimers();
+  const start=Date.UTC(2027,0,2,8);
+  vi.setSystemTime(start);
+  const visible=vi.spyOn(document,"visibilityState","get").mockReturnValue("visible");
+  vi.mocked(startResilientSocket).mockReturnValue(vi.fn());
+  const {result}=renderHook(()=>useSpotFeeds({}));
+  const [cb,kraken,bitstamp]=vi.mocked(startResilientSocket).mock.calls.map(([opts])=>opts);
+  for(let i=0;i<60;i++) act(()=>{
+    const timestamp=new Date(Date.now()).toISOString();
+    cb!.onMessage({data:JSON.stringify({type:"match",product_id:"BTC-USD",trade_id:i,price:"100",size:"1",side:"sell",time:timestamp})} as MessageEvent);
+    kraken!.onMessage({data:JSON.stringify({channel:"trade",type:"update",data:[{symbol:"BTC/USD",trade_id:i,price:100,qty:1,side:"buy",timestamp}]})} as MessageEvent);
+    vi.advanceTimersByTime(1000);
+  });
+  expect(startResilientSocket).toHaveBeenCalledTimes(3);
+  expect(result.current.views.BTC?.btcSettlementProxy?.samples).toHaveLength(60);
+  act(()=>bitstamp!.onConnection(false,true));
+  expect(result.current.views.BTC?.btcSettlementProxy).toMatchObject({samples:expect.any(Array),current:null});
+  expect(result.current.views.BTC?.btcSettlementProxy?.samples).toHaveLength(60);
+  act(()=>{visible.mockReturnValue("hidden");document.dispatchEvent(new Event("visibilitychange"));vi.advanceTimersByTime(1000);});
+  expect(result.current.views.BTC?.btcSettlementProxy).toMatchObject({samples:[],current:null});
+  act(()=>{visible.mockReturnValue("visible");document.dispatchEvent(new Event("visibilitychange"));vi.advanceTimersByTime(500);});
+  expect(result.current.views.BTC?.btcSettlementProxy?.samples.length).toBeLessThan(60);
+  act(()=>cb!.onConnection(false,true));
+  expect(result.current.views.BTC?.btcSettlementProxy).toMatchObject({samples:[],current:null});
+  visible.mockRestore();
 });
