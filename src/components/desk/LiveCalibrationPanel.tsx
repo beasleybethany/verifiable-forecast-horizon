@@ -4,7 +4,7 @@ import { liveCalibration, matchedBrierSkill, CALIBRATION_MARKS, type Calibration
 
 export function FairMarketComparison({paired,baseline}:{paired:ReturnType<typeof liveCalibration>["paired"];baseline:boolean}) {
   const skill = matchedBrierSkill(paired.n, paired.forecastBrier, paired.marketBrier);
-  return <div className="rounded-md border border-border p-3 text-sm" aria-label="Same-checkpoint market comparison">
+  return <div className="rounded-md border border-border p-3 text-sm" role="group" aria-label="Same-checkpoint market comparison">
     <h4 className="font-semibold">Does the forecast beat Kalshi’s prices?</h4>
     <p className="mt-1 text-muted-foreground">{paired.n} matched {paired.n===1?"window":"windows"} · {paired.missing} without usable quotes.</p>
     {paired.n < DESCRIPTIVE_SAMPLE_WARNING_N && <p className="text-xs text-wa">SAMPLE_TOO_SMALL · N={paired.n}; fewer than 200 matched windows. Descriptive only.</p>}

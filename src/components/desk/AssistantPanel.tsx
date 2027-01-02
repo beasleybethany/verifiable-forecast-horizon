@@ -102,7 +102,7 @@ export function AssistantPanel({ asset = "BTC" }: { asset?: AssetId }) {
         {access !== "checking" && <a href="/desk/owner-administration#owner-sign-in" className="inline-flex min-h-11 items-center rounded border border-border px-3 font-medium text-foreground">Sign in to ask the desk</a>}
       </div>}
       <div ref={box} role="log" aria-label="Research conversation" aria-live="polite" className="max-h-[min(40dvh,20rem)] space-y-2 overflow-y-auto rounded border border-border bg-background p-2">
-        {msgs.length === 0 && <div className="space-y-2" aria-label="Starter questions">
+        {msgs.length === 0 && <div className="space-y-2" role="group" aria-label="Starter questions">
           <p className="text-xs text-muted-foreground">{allowed ? "Choose a question or write your own. Starters fill the draft; nothing is sent automatically." : "Starter questions are available after sign-in."}</p>
           <div className="flex flex-wrap gap-2">
             {starters.map(question => <button key={question} type="button" disabled={!allowed || busy} onClick={() => setInput(question)} className="min-h-11 max-w-full rounded-full border border-border px-3 py-1.5 text-left text-xs text-foreground disabled:opacity-50">{question}</button>)}

@@ -97,7 +97,7 @@ export function PracticeTrades({ market, now, enabled, feeVerified, records, rec
       <span className="forecast-research-badge">Pretend money only</span>
     </div>
     <p className="text-sm text-muted-foreground">Try one contract at the current asking price, including estimated costs. No order is sent. These entries stay in this browser. They don’t count toward Horizon’s model or market-favorite results.</p>
-    <div className="rounded-lg border border-border p-3 text-sm space-y-1" aria-label="Automatic simulated exit study">
+    <div className="rounded-lg border border-border p-3 text-sm space-y-1" role="group" aria-label="Automatic simulated exit study">
       <h4 className="font-semibold">Automatic simulated exits</h4>
       <p>New practice entries from {RISK_POLICY.minEntryPriceCents}¢ to {RISK_POLICY.maxEntryPriceCents}¢ with verified fees include a separate stop-loss, hard-stop, trailing-stop and take-profit study.</p>
       <p className="text-xs text-muted-foreground">Keep this Practice page open on the selected coin. The study pauses when quotes are stale, coverage is interrupted, or you leave the page. A bid is an estimate, not a guaranteed fill. The original hold-to-settlement result stays unchanged.</p>
@@ -141,7 +141,7 @@ export function PracticeTrades({ market, now, enabled, feeVerified, records, rec
             return <li key={t.ticker} className="rounded-md border border-border p-3 text-sm">
               <p className="font-medium">{t.asset} · Practice {t.side}</p>
               <p>{label}</p>
-              {study && levels && <div className="mt-2 rounded-md border border-border p-2 text-xs space-y-1" aria-label="Simulated exit comparison">
+              {study && levels && <div className="mt-2 rounded-md border border-border p-2 text-xs space-y-1" role="group" aria-label="Simulated exit comparison">
                 <p className="font-medium">Separate exit study · {study.exit ? TRIGGERS[study.exit.trigger] : now>=t.end ? "Window ended; no observed exit" : studyStorageError || bid===null ? "Paused — waiting for fresh matching bid" : "Monitoring matching bid"}</p>
                 {study.exit ? <><p>Observed bid {study.exit.bid}¢ · After estimated entry and exit costs: <strong>{study.exit.net>0?"+":""}{study.exit.net}¢ simulated</strong></p><p>Quote observed {central.format(study.exit.quoteAt)} · Exit fee {study.exit.fee}¢ · Allowance {study.exit.allowance}¢</p></>
                   : <><p>Stop {levels.stopLossCents}¢ · Hard stop {levels.hardStopCents}¢ · Profit target {levels.takeProfitCents}¢{trailing!==null&&` · Trailing stop ${trailing}¢`}</p>{bid!==null&&<p>Observed bid {bid}¢ · Normal stop confirmations {study.breaches}/{RISK_POLICY.confirmPolls}</p>}</>}

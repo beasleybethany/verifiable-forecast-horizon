@@ -46,6 +46,12 @@ on:
       - src/routes/api.health.ts
       - ops/smoke/five_route_mobile.mjs
       - ops/smoke/axe_mobile.mjs
+      - src/components/desk/AssistantPanel.tsx
+      - src/components/desk/AssistantPanel.test.tsx
+      - src/components/desk/PairedCheckpointChart.tsx
+      - src/components/desk/PairedCheckpointChart.test.tsx
+      - src/components/desk/DataStatus.tsx
+      - src/components/desk/DataStatus.test.tsx
       - src/components/desk/CurrentDecision.tsx
       - src/components/desk/CurrentDecision.test.tsx
       - src/components/desk/PracticeTrades.tsx

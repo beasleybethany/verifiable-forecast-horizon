@@ -50,7 +50,7 @@ function MethodologyPage() {
 
       <section id="forecast-gates" className="scroll-mt-4 space-y-3">
         <div className="flex flex-wrap items-baseline justify-between gap-2"><h2 className="text-xl font-semibold">2. Forecast and signal gates</h2> <a href="#methodology-top" className="inline-flex min-h-11 min-w-11 items-center justify-center text-xs text-muted-foreground underline underline-offset-2" aria-label="Back to methodology top">↑ Top</a></div>
-        <div className="rounded-lg border border-border p-3 sm:p-4" aria-label="Current configured gates">
+        <div className="rounded-lg border border-border p-3 sm:p-4" role="group" aria-label="Current configured gates">
           <h3 className="font-semibold">Current configured gates</h3>
           <p className="mt-1 text-xs text-muted-foreground">Read-only thresholds from this build’s research configuration, not live feed health or proof that a model is validated. Other contract, fee, data integrity and model safeguards still apply.</p>
           <dl className="mt-2 divide-y divide-border text-sm">

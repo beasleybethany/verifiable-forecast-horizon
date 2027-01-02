@@ -227,3 +227,9 @@ it("puts contract target and closing information before the research explanation
   expect(screen.getByText("WAIT · No paper entry")).toBeVisible();
   expect(screen.getByText("Research guess only")).toBeVisible();
 });
+
+it("exposes the estimate and countdown through named semantic roles",()=>{
+  render(<CurrentDecision {...props}/>);
+  expect(screen.getByRole("group",{name:"Estimated window outcome"})).toHaveTextContent("UP (NO)");
+  expect(screen.getByRole("timer",{name:"Time left"})).toHaveTextContent("05:00 left");
+});

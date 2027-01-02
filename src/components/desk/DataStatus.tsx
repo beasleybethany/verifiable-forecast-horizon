@@ -30,7 +30,7 @@ export function DataTimes({ asset, now, quote, quoteAt, spot, spotAt, marketOnly
     const exact = fmtCentralTimestamp(ms);
     // Compact same-day timestamps; never hide the date on days-old evidence.
     const sameDay = Number.isFinite(new Date(now).getTime()) && centralDay.format(ms) === centralDay.format(now);
-    return <time className={sameDay ? "whitespace-nowrap" : ""} dateTime={new Date(ms).toISOString()} title={exact} aria-label={exact}>{sameDay ? clock.format(ms) : exact}</time>;
+    return <time className={sameDay ? "whitespace-nowrap" : ""} dateTime={new Date(ms).toISOString()} title={exact}>{sameDay ? <><span aria-hidden="true">{clock.format(ms)}</span><span className="sr-only">{exact}</span></> : exact}</time>;
   };
   return <dl className="forecast-summary-health" aria-label={`${asset} data sources`}>
     <div><dt>Kalshi contract quote</dt><dd>{quote}<br/><span className="text-xs text-muted-foreground">Last snapshot: {seen(quoteAt)}</span></dd></div>

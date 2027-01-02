@@ -64,3 +64,8 @@ it("adds the descriptive 200-window warning without changing comparison or calib
  expect(calibration).toContain("fewer than 200 eligible windows");
  expect(calibration).toContain("Brier score (lower is better)");
 });
+
+it("exposes the comparison as a named group rather than a generic container",()=>{
+  render(<FairMarketComparison paired={{n:30,missing:7,forecastBrier:.17,marketBrier:.19}} baseline/>);
+  expect(screen.getByRole("group",{name:"Same-checkpoint market comparison"})).toHaveTextContent("Simple baseline");
+});
