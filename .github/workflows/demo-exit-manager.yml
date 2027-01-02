@@ -1,0 +1,28 @@
+name: Isolated Offline Simulation CI
+on:
+  pull_request:
+    paths:
+      - 'demo-exit-manager/**'
+      - '.github/workflows/demo-exit-manager.yml'
+permissions:
+  contents: read
+concurrency:
+  group: offline-simulation-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  offline-ci:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: demo-exit-manager
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm run typecheck
+      - run: npm test

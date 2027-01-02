@@ -1,0 +1,14 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { OfflineBook } from "../src/book.ts";
+import { illustrativeFee, StudyJournal, runStudy } from "../src/study.ts";
+const book=()=>{const b=new OfflineBook();b.snapshot({sequence:1,at:100,levels:[{cents:60,units:200},{cents:50,units:300}]});return b;};
+test("synthetic depth calculations",()=>{const d=book().depth(101,400)!;assert.equal(d.units,400);assert.equal(d.gross,2.2);assert.equal(d.floor,.5);});
+test("stale and future receipt blocks",()=>{assert.equal(book().depth(4101,400),null);assert.equal(book().depth(99,400),null);});
+test("sequence gap locks until snapshot",()=>{const b=book();assert.equal(b.update(3,120,{cents:60,units:100}),false);assert.equal(b.depth(120,300),null);assert.equal(b.snapshot({sequence:4,at:120,levels:[{cents:61,units:300}]}),true);assert.ok(b.depth(121,300));});
+test("invalid snapshot and disconnected book blocked",()=>{const b=book();assert.equal(b.snapshot({sequence:2,at:100,levels:[{cents:101,units:200}]}),false);assert.equal(b.depth(101,300),null);});
+test("illustrative fee uses actual depth",()=>{assert.equal(illustrativeFee([{cents:50,units:10000}],1),1.75);assert.throws(()=>illustrativeFee([{cents:60,units:100}],NaN));});
+test("thin book never masquerades as full depth",()=>{const j=new StudyJournal();const r=j.evaluate(book(),{id:"sample",now:101,units:1000,capital:4,feeMultiplier:1});assert.equal(r.reason,"PARTIAL_DEPTH_ONLY");assert.equal(r.coverage,.5);assert.equal(r.provenance,"SIMULATED");});
+test("stale probability is not used",()=>{const j=new StudyJournal();const r=j.evaluate(book(),{id:"sample",now:4100,units:300,capital:1,feeMultiplier:1,probability:{value:.8,at:99,provenance:"SIMULATED"}});assert.equal(r.expectedHold,null);});
+test("journal replay is idempotent",()=>{const j=new StudyJournal();const o={id:"sample",now:101,units:300,capital:1,feeMultiplier:1};const r=j.evaluate(book(),o);const restored=StudyJournal.restore(j.export());assert.deepEqual(restored.evaluate(book(),o),r);assert.equal(restored.export().split("\n").length,1);});
+test("100 deterministic mock rounds, no duplicate IDs",()=>{const j=runStudy();const rows=j.export().split("\n").map(l=>JSON.parse(l));assert.equal(rows.length,100);assert.equal(new Set(rows.map(r=>r.id)).size,100);assert.equal(rows.filter(r=>r.reason==="NO_USABLE_BOOK").length,10);assert.equal(j.export(),runStudy().export());});

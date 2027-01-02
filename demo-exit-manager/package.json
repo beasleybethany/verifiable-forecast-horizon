@@ -1,0 +1,1 @@
+{"name":"horizon-offline-exit-study","version":"0.1.0","private":true,"type":"module","scripts":{"typecheck":"tsc --noEmit","test":"node --experimental-strip-types --test tests/*.test.ts","study":"node --experimental-strip-types src/study.ts"},"devDependencies":{"typescript":"5.9.3","@types/node":"22.19.15"},"engines":{"node":">=22.18"}}
