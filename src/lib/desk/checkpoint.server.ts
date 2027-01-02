@@ -36,7 +36,15 @@ export async function recordCheckpoints(admin: Admin, views: MarketView[], now: 
     if (lookupError) throw new Error(`checkpoint lookup: ${lookupError.message}`);
     if (!existing) throw new Error("checkpoint lookup: missing result");
     for (const r of existing) done.add(markKey(r.ticker, r.minute, r.kind ?? "prediction"));
-    candidates = candidates.filter((v) => dueOf(v, now).length);
+    // The database is the source of truth after a restart. Remove durable
+    // marks from the frozen list itself, not only the asset candidate list.
+    // Otherwise a partly completed contract resubmits earlier stored marks
+    // as new MISSING rows (ignored by the unique constraint but counted).
+    for (const v of candidates) {
+      dueMinutesAtStart.set(v.ticker, (dueMinutesAtStart.get(v.ticker) ?? [])
+        .filter(minute => !done.has(markKey(v.ticker, minute, kindOf(minute)))));
+    }
+    candidates = candidates.filter(v => (dueMinutesAtStart.get(v.ticker)?.length ?? 0) > 0);
   }
   if (!candidates.length && scheduledMinute === undefined) return { written: 0, checks, quality: 0 };
 

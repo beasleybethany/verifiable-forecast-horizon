@@ -214,3 +214,55 @@ it("persists diagnosed NO_RECENT_TRADES evidence without creating a usable quote
     inputs:expect.objectContaining({sources:[],responseFailures:{bitstamp:failure},feedFaults:expect.arrayContaining([fault])}),
   })]);
 });
+
+describe("frozen due marks after durable receipt lookup",()=>{
+  it("submits only the genuinely missing mark when an older due mark is already durable",async()=>{
+    const candidate={...market,ticker:"TEST-PARTIAL-RECEIPT",fetchedAt:start+360_000};
+    const now=start+366_000;
+    const {admin,upsert}=mockAdmin({data:[{ticker:candidate.ticker,minute:3}],error:null});
+    upsert.mockResolvedValue({error:null});
+    const before=vi.mocked(serverEvidence).mock.calls.length;
+    const clock=vi.spyOn(Date,"now").mockReturnValue(now);
+    try{
+      const result=await recordCheckpoints(admin,[candidate],now,{});
+      expect(upsert.mock.calls[0]?.[0]).toEqual([expect.objectContaining({minute:6,kind:"prediction",missed:true,signal:"NO SIGNAL"})]);
+      expect(result.written).toBe(1);
+      expect(vi.mocked(serverEvidence).mock.calls).toHaveLength(before);
+    }finally{clock.mockRestore();}
+  });
+  it("preserves a genuinely missing earlier canonical mark and the separate missed paper observation",async()=>{
+    const candidate={...market,ticker:"TEST-PARTIAL-PAPER-RECEIPT"};
+    const now=start+11*60_000+56_000;
+    const {admin,upsert}=mockAdmin({data:[{ticker:candidate.ticker,minute:3},{ticker:candidate.ticker,minute:6}],error:null});
+    upsert.mockResolvedValue({error:null});
+    const clock=vi.spyOn(Date,"now").mockReturnValue(now);
+    try{
+      const result=await recordCheckpoints(admin,[candidate],now,{},undefined,true);
+      expect(upsert.mock.calls[0]?.[0]).toEqual([
+        expect.objectContaining({minute:9,kind:"prediction",missed:true,signal:"NO SIGNAL"}),
+        expect.objectContaining({minute:11,kind:"paper",missed:true,signal:"NO SIGNAL"}),
+      ]);
+      expect(result.written).toBe(2);
+    }finally{clock.mockRestore();}
+  });
+  it("captures the current mark once, and never adds a mark that became due mid-fetch",async()=>{
+    const due=start+6*60_000;
+    const candidate={...market,ticker:"TEST-PARTIAL-LATE-EVIDENCE",fetchedAt:due};
+    const arrived=start+9*60_000+1000;
+    vi.mocked(serverEvidence).mockResolvedValueOnce({
+      live:{healthy:false,median:null,feedsLive:0,spreadPct:null,bars:[]},
+      quotes:[],failed:["coinbase","kraken","bitstamp"],filled:0,disagreementPct:null,score:0,observedAt:arrived,barError:null,
+    });
+    const lookup=mockAdmin({data:[{ticker:candidate.ticker,minute:3}],error:null});
+    lookup.upsert.mockResolvedValue({error:null});
+    const insert=vi.fn().mockResolvedValue({error:null});
+    const admin={from:vi.fn((table:string)=>table==="data_quality"?{insert}:lookup.from())} as unknown as Admin;
+    const before=vi.mocked(serverEvidence).mock.calls.length;
+    const result=await recordCheckpoints(admin,[candidate],due,{BTC:NO_GUARDS});
+    expect(vi.mocked(serverEvidence).mock.calls).toHaveLength(before+1);
+    expect(lookup.upsert.mock.calls[0]?.[0]).toEqual([expect.objectContaining({minute:6,kind:"prediction",missed:true,signal:"NO SIGNAL",captured_at:new Date(arrived).toISOString()})]);
+    expect(result.written).toBe(1);
+    expect(insert).toHaveBeenCalledOnce();
+  });
+
+});
