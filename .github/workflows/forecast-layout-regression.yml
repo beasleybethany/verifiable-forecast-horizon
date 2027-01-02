@@ -58,6 +58,10 @@ on:
       - src/lib/desk/worker.server.ts
       - src/lib/desk/train.server.ts
       - src/lib/desk/train.server.test.ts
+      - src/lib/desk/forecast.ts
+      - src/lib/desk/forecast.test.ts
+      - src/lib/desk/guards.server.ts
+      - src/lib/desk/guards.server.test.ts
       - src/lib/desk/ingest-timing.ts
       - src/lib/desk/market-favorite.server.ts
       - src/lib/desk/market-favorite.server.test.ts

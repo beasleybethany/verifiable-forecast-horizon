@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { kalshiGet, kalshiPublicCooldownMs } from "../kalshi.server";
-import { FEATURE_VERSION } from "./features";
+import { FEATURE_NAMES, FEATURE_VERSION } from "./features";
 import { loadGuards } from "./guards.server";
 import type { Admin } from "./server/admin";
 
@@ -189,4 +189,25 @@ it("recovers transient fees on ordinary demand after cooldown without refreshing
     await isolated(admin,15_000,undefined,["BTC"]);
     expect(get.mock.calls.filter(c=>c[0]==="/series/KXBTC15M")).toHaveLength(2);
   }finally{vi.useRealTimers();cooldown.mockReturnValue(0);get.mockResolvedValue(good);}
+});
+
+describe("live model isolation", () => {
+  const n = FEATURE_NAMES.length;
+  const params = { featureVersion: FEATURE_VERSION, featureNames: [...FEATURE_NAMES], mean: Array(n).fill(0), std: Array(n).fill(1), w: Array(n).fill(0), b: 3, iso: { x: [0, 1], y: [0, 1] }, regime: { sigma: [0, 1], vol30: [0, 1] } };
+  const candidate = { id: "candidate", asset: "BTC", version: "shadow", feature_version: FEATURE_VERSION, validated: true, params };
+  it.each(["experimental", "rejected"])("keeps %s parameters out of public/live guards", async (status) => {
+    const { admin } = mockAdmin({ models: { data: [{ ...candidate, status }], error: null } });
+    const guard = (await loadGuards(admin, 0))["BTC"]!;
+    expect(guard.model).toBeNull();
+    expect(guard.modelRejected).toBe(false);
+    expect(guard.modelNote).toContain(status);
+  });
+  it("keeps a valid current model when a newer shadow candidate exists", async () => {
+    const { admin } = mockAdmin({ models: { data: [{ ...candidate, status: "experimental" }, { ...candidate, id: "production", status: "current_production" }], error: null } });
+    expect((await loadGuards(admin, 0))["BTC"]?.model?.id).toBe("production");
+  });
+  it("does not expose unvalidated current-production parameters", async () => {
+    const { admin } = mockAdmin({ models: { data: [{ ...candidate, status: "current_production", validated: false }], error: null } });
+    expect((await loadGuards(admin, 0))["BTC"]?.model).toBeNull();
+  });
 });

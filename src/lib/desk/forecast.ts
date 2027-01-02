@@ -177,7 +177,9 @@ function fmtSec(s: number) {
 
 export function forecast(input: { market: MarketInput | null; config: ForecastConfig; live: LiveInput; guards: Guards; now: number }): ForecastResult {
   const { market, config, live, guards, now } = input;
-  const model = guards.model;
+  // Only a validated current-production model may influence an operational
+  // forecast or its persisted checkpoint. Research candidates stay isolated.
+  const model = guards.model?.status === "current_production" && guards.model.validated === true ? guards.model : null;
   const base: ForecastResult = {
     pYes: null, pUp: null, pUpCalibrated: null, pUpBaseline: null, features: null, contrib: null, regimeVol: null, regimeLiq: null,
     yesFee: null, noFee: null, feeSource: guards.feeVerified ? "verified schedule" : "default allowance", yesCost: null, noCost: null,
@@ -199,7 +201,7 @@ export function forecast(input: { market: MarketInput | null; config: ForecastCo
   if (!market.mappingVerified || (market.yesDirection !== "UP" && market.yesDirection !== "DOWN")) return no(out, "rules", "Contract rules SHA-256 / YES mapping unverified");
   if (market.reference == null || !Number.isFinite(market.reference) || market.reference <= 0) return no(out, "reference", "Official window strike not published yet");
   if (secondsLeft <= 0) return no(out, "closed", "Window closed — awaiting official settlement");
-  if (guards.modelRejected === true || (model && !isValidModelParams(model.params))) return no(out, "validation", "Stored model or calibration invalid — awaiting retrain");
+  if (guards.modelRejected === true || (guards.model?.status === "current_production" && !isValidModelParams(guards.model.params))) return no(out, "validation", "Stored model or calibration invalid — awaiting retrain");
   if (!live.healthy || live.median == null) return no(out, "feed", "Spot feed stale or incomplete");
   if (out.quality === "LOW") return no(out, "feed", "Data quality LOW — stale, incomplete or disagreeing exchange feeds");
 
