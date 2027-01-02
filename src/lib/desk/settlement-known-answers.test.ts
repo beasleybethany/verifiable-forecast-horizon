@@ -3,6 +3,7 @@ import { isStrikeTie } from "./settlement-tie";
 import { settlePending } from "./settle.server";
 import { kalshiGet, sha256Hex } from "../kalshi.server";
 import type { Admin } from "./server/admin";
+import { WorkerStageFailure } from "./worker-task.server";
 
 vi.mock("../kalshi.server", () => ({ kalshiGet: vi.fn(), sha256Hex: vi.fn() }));
 
@@ -106,15 +107,28 @@ describe("exact finalized strike equality", () => {
     rule?: string;
     status?: string;
     captureHash?: string;
+    persistenceFailures?: ("oracle_audit" | "kalshi_windows" | "settlement_history" | "education_posts")[];
+    receiptReject?: boolean;
+    missingHistory?: boolean;
+    highConfidence?: boolean;
   } = {}) {
     const ticker = asset === "XRP" ? "KXXRP15M-26DEC310045-45" : `KX${asset}15M-exact`;
     const common = { ticker, asset, window_start: date(open), window_end: date(close), rules_sha256: options.captureHash ?? hash, reference: target, signal: "NO SIGNAL", direction: "UP", model_version: "baseline-gauss" };
-    const forecast = { ...common, id: "forecast", minute: 3, missed: false, p_up_baseline: 0.6 };
+    const forecast = { ...common, id: "forecast", minute: 3, missed: false, p_up_baseline: options.highConfidence ? 0.9 : 0.6 };
     const missed = { ...common, id: "missed", minute: 6, missed: true, direction: null, p_up_baseline: null, p_up_calibrated: null };
     const responses = [{ data: [forecast, missed], error: null }, { data: [], error: null }];
+    const errorFor = (stage: string) => options.persistenceFailures?.find(f => f === stage)
+      ? { code: "23505", message: "private database error detail" } : null;
+    const auditInsert = vi.fn().mockImplementation(async () => {
+      if (options.receiptReject) throw new Error("private transport detail");
+      return { error: errorFor("oracle_audit") };
+    });
+    const windowsUpsert = vi.fn().mockResolvedValue({ error: errorFor("kalshi_windows") });
+    const postsUpsert = vi.fn().mockResolvedValue({ error: errorFor("education_posts") });
+    const history = vi.fn().mockResolvedValue({ data: options.missingHistory ? null : [], error: errorFor("settlement_history") });
     const from = vi.fn((table: string) => {
-      const chain = { select: vi.fn().mockReturnThis(), eq: vi.fn().mockReturnThis(), lt: vi.fn().mockReturnThis(), gte: vi.fn().mockReturnThis(), order: vi.fn().mockReturnThis(), limit: vi.fn().mockReturnThis(), abortSignal: vi.fn().mockImplementation(async () => responses.shift()), not: vi.fn().mockReturnThis(), insert: vi.fn().mockResolvedValue({ error: null }), upsert: vi.fn().mockResolvedValue({ error: null }) };
-      if (table === "records" && !responses.length) chain.limit.mockResolvedValue({ data: [], error: null });
+      const chain = { select: vi.fn().mockReturnThis(), eq: vi.fn().mockReturnThis(), lt: vi.fn().mockReturnThis(), gte: vi.fn().mockReturnThis(), order: vi.fn().mockReturnThis(), limit: vi.fn().mockReturnThis(), abortSignal: vi.fn().mockImplementation(async () => responses.shift()), not: vi.fn().mockReturnThis(), insert: auditInsert, upsert: table === "kalshi_windows" ? windowsUpsert : postsUpsert };
+      if (table === "records" && !responses.length) chain.limit.mockImplementation(history);
       return chain;
     });
     const rpc = vi.fn().mockResolvedValue({ data: 2, error: null });
@@ -128,7 +142,7 @@ describe("exact finalized strike equality", () => {
         open_time: date(open), close_time: date(close),
       }] }, url: "https://example.invalid/markets", signed: true,
     } as Awaited<ReturnType<typeof kalshiGet>>);
-    return { admin: { from, rpc } as unknown as Admin, rpc };
+    return { admin: { from, rpc } as unknown as Admin, rpc, auditInsert, windowsUpsert, postsUpsert, history };
   }
 
   it.each([["BTC", 48832.95], ["ETH", 1547.87], ["SOL", 59.2797], ["XRP", 0.7659], ["DOGE", 0.047387]] as const)(
@@ -146,6 +160,68 @@ describe("exact finalized strike equality", () => {
       ] });
     },
   );
+
+  it.each([{ stages: ["oracle_audit"] }, { stages: ["kalshi_windows"] }, { stages: ["oracle_audit", "kalshi_windows"] }] as const)(
+    "records returned receipt errors without re-applying settled rows (%j)", async ({ stages }) => {
+      const { admin, rpc, auditInsert, windowsUpsert, history, postsUpsert } = fixture("XRP", 0.7659, { persistenceFailures: [...stages] });
+      // Both independent
+      // writes must still be observed once even if either reports an error.
+      await expect(settlePending(admin, now)).rejects.toMatchObject({
+        evidence: { settled: 2, intendedSettlements: 2, posts: null,
+          failures: stages.map(stage => ({ stage, code: "23505" })) },
+      });
+      expect(rpc).toHaveBeenCalledOnce();
+      expect(auditInsert).toHaveBeenCalledOnce();
+      expect(windowsUpsert).toHaveBeenCalledOnce();
+      expect(history).not.toHaveBeenCalled();
+      expect(postsUpsert).not.toHaveBeenCalled();
+    },
+  );
+
+  it("retains a sanitized diagnostic for a rejected receipt promise", async () => {
+    const { admin, windowsUpsert } = fixture("XRP", 0.7659, { receiptReject: true });
+    const error = await settlePending(admin, now).catch(cause => cause);
+    expect(error).toBeInstanceOf(WorkerStageFailure);
+    expect(error.evidence).toMatchObject({ settled: 2, posts: null,
+      failures: [{ stage: "oracle_audit", code: "NOT_AVAILABLE" }],
+      checks: expect.arrayContaining([expect.objectContaining({ category: "settlement_provenance", ok: true })]) });
+    expect(error.message).not.toContain("private transport detail");
+    expect(windowsUpsert).toHaveBeenCalledOnce();
+  });
+
+  it.each([{ persistenceFailures: ["settlement_history"] as const }, { missingHistory: true }])(
+    "does not turn unavailable history into a zero-sample education post (%j)", async options => {
+      const { admin, rpc, auditInsert, windowsUpsert, postsUpsert } = fixture("XRP", 0.7659, {
+        ...options, persistenceFailures: options.persistenceFailures ? [...options.persistenceFailures] : [], highConfidence: true,
+      });
+      await expect(settlePending(admin, now)).rejects.toMatchObject({
+        evidence: { settled: 2, posts: null, failures: [{ stage: "settlement_history", code: options.missingHistory ? "NOT_AVAILABLE" : "23505" }] },
+      });
+      expect(rpc).toHaveBeenCalledOnce();
+      expect(auditInsert).toHaveBeenCalledOnce();
+      expect(windowsUpsert).toHaveBeenCalledOnce();
+      expect(postsUpsert).not.toHaveBeenCalled();
+    },
+  );
+
+  it("does not report an unverified education post as persisted", async () => {
+    const { admin, rpc, postsUpsert } = fixture("XRP", 0.7659, { persistenceFailures: ["education_posts"], highConfidence: true });
+    await expect(settlePending(admin, now)).rejects.toMatchObject({
+      message: "Settlement persistence incomplete after apply_settlements: education_posts (23505)",
+      evidence: { settled: 2, posts: null, failures: [{ stage: "education_posts", code: "23505" }] },
+    });
+    expect(rpc).toHaveBeenCalledOnce();
+    expect(postsUpsert).toHaveBeenCalledOnce();
+  });
+
+  it("retains normal confirmed receipt and education post behavior", async () => {
+    const { admin, rpc, auditInsert, windowsUpsert, postsUpsert } = fixture("XRP", 0.7659, { highConfidence: true });
+    expect(await settlePending(admin, now)).toMatchObject({ settled: 2, posts: 1 });
+    expect(rpc).toHaveBeenCalledOnce();
+    expect(auditInsert).toHaveBeenCalledOnce();
+    expect(windowsUpsert).toHaveBeenCalledOnce();
+    expect(postsUpsert).toHaveBeenCalledOnce();
+  });
 
   it("accepts exact NO only under a verified strict less-than mapping and corroborating payout", async () => {
     const { admin, rpc } = fixture("XRP", 0.7659, { strikeType: "less", rule: "If the index is below the reference, the market resolves to Yes.", result: "no", payout: "0.0000" });
