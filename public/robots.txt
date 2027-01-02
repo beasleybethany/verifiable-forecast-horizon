@@ -12,3 +12,5 @@ Allow: /
 
 User-agent: *
 Allow: /
+
+Sitemap: https://horizon-observatory.onrender.com/sitemap.xml

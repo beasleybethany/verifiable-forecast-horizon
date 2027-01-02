@@ -1,9 +1,12 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { workspaceSeo } from "@/lib/desk/seo";
 import { ResearchDesk } from "@/components/desk/ResearchDesk";
 
 export const Route = createFileRoute("/")({
   head: () => ({
+    links: workspaceSeo("home").links,
     meta: [
+      ...workspaceSeo("home").meta,
       { title: "Horizon Observatory | Kalshi Research" },
       { name: "description", content: "Read-only research desk for Kalshi 15-minute crypto and commodity markets: live signed Kalshi quotes, exchange composite prices, model estimates and a settlement-scored research log." },
       { property: "og:title", content: "Horizon Observatory" },
