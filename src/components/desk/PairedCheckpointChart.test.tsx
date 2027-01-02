@@ -41,6 +41,7 @@ it("reveals exact evidence through checkpoint buttons without filling gaps", asy
   details.open = true;
   fireEvent(details, new Event("toggle"));
   const button = await screen.findByRole("button", { name: "3 min" });
+  expect(screen.getByRole("group",{name:"Choose checkpoint to inspect"})).toContainElement(button);
   expect(within(screen.getByRole("status")).getByText(/No saved capture/)).toBeVisible();
   fireEvent.click(button);
   expect(button).toHaveAttribute("aria-pressed", "true");

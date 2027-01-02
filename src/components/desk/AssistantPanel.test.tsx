@@ -28,6 +28,7 @@ afterEach(()=>{cleanup();vi.resetAllMocks();});
 it("fails closed while checking, signed out and anonymous; does not invoke the assistant",()=>{
   render(<AssistantPanel asset="ETH"/>);
   expect(screen.getByText("Checking sign-in…")).toBeInTheDocument();
+  expect(screen.getByRole("group",{name:"Starter questions"})).toBeInTheDocument();
   expect(screen.getByRole("textbox",{name:"Your question"})).toBeDisabled();
   expect(screen.getByRole("button",{name:"Send"})).toBeDisabled();
   notify(null);

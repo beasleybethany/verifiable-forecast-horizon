@@ -82,7 +82,7 @@ export function CurrentDecision({ asset, decimals, market, lastObservedMarket, n
     <div className="decision-home-top">
       <p className="decision-eyebrow">{asset} · 15-minute forecast</p>
       <div className="instrument-top-badges">
-        {round && <span className="instrument-clock desk-num" aria-label={savedRound ? "Time until scheduled close" : "Time left"}>{fmtClock(round.windowEnd - now)} {savedRound ? "to scheduled close" : "left"}</span>}
+        {round && <span className="instrument-clock desk-num" role="timer" aria-live="off" aria-label={savedRound ? "Time until scheduled close" : "Time left"}>{fmtClock(round.windowEnd - now)} {savedRound ? "to scheduled close" : "left"}</span>}
         <span className="forecast-research-badge">Paper only</span>
       </div>
     </div>
@@ -101,7 +101,7 @@ export function CurrentDecision({ asset, decimals, market, lastObservedMarket, n
       <div><dt>{forecast.modelValidated ? "Model probability" : "Research probability"}</dt><dd data-price-field="odds" className="flex min-w-0 flex-wrap items-baseline gap-1"><span>{p === null ? "—" : `YES ${probabilityLabel(p)}`}</span>{priceBadge(p === null ? "Estimate unavailable" : inlineQuote)}</dd>
         {p !== null && <span className="decision-muted">NO {probabilityLabel(1 - p)}</span>}</div>
     </dl>
-    {!marketOnly && !preview && <div className="rounded-lg border border-border p-2.5 text-sm" aria-label="Estimated window outcome">
+    {!marketOnly && !preview && <div className="rounded-lg border border-border p-2.5 text-sm" role="group" aria-label="Estimated window outcome">
       <p className="desk-label">Estimated finish vs target</p>
       {!forecast.modelValidated && <p className="mt-1 text-xs font-semibold text-wa">Research guess only</p>}
       <p className="mt-1 font-semibold">{pUp === null ? "Direction unavailable" : even ? "No clear direction · 50.0% UP" : `${earlyDirection} (${earlySide}) · ${probabilityLabel(Math.max(pUp, 1 - pUp))} estimated`}</p>

@@ -56,7 +56,7 @@ export function PairedCheckpointChart({
               Recorded rules conflict. The target and comparisons are withheld.
             </p>
           )}
-          <div className="flex flex-wrap gap-2" aria-label="Choose checkpoint to inspect">
+          <div className="flex flex-wrap gap-2" role="group" aria-label="Choose checkpoint to inspect">
             {chart.marks.map((mark) => (
               <button
                 key={mark.minute}

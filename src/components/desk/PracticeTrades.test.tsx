@@ -11,6 +11,7 @@ it("saves a fresh simulated trade in this browser and prevents a second entry", 
     status: "active", windowStart: now - 60_000, windowEnd: now + 60_000,
     fetchedAt: now, yesAsk: 0.50, noAsk: 0.51 } as MarketView;
   const { unmount } = render(<PracticeTrades market={market} now={now} enabled feeVerified records={[]} />);
+  expect(screen.getByRole("group",{name:"Automatic simulated exit study"})).toBeInTheDocument();
   const yes = screen.getByRole("button", { name: /Practice YES/ });
   expect(yes).toBeEnabled();
   fireEvent.click(yes);
@@ -75,6 +76,7 @@ it("automatically records a separate simulated exit without overwriting official
   const {rerender}=render(<PracticeTrades market={market} now={now} enabled feeVerified records={[]} />);
   fireEvent.click(screen.getByRole("button",{name:/Practice YES/}));
   expect(screen.getByText(/Separate exit study/)).toBeVisible();
+  expect(screen.getByRole("group",{name:"Simulated exit comparison"})).toBeInTheDocument();
   const original=localStorage.getItem("horizon.practice-trades.v1");
   rerender(<PracticeTrades market={{...market,yesBid:.76,fetchedAt:now+2000}} now={now+2000} enabled feeVerified records={[]}/>);
   expect(screen.getByText(/Separate exit study · Take profit/)).toBeVisible();
