@@ -75,7 +75,8 @@ it("runs only the requested timely checkpoint and never ingests, settles or send
 it("rejects a 33-second late precision request before fetching any markets", async () => {
   const target = Date.parse("2026-12-21T02:03:00Z");
   vi.spyOn(Date, "now").mockReturnValue(target + 33000);
-  expect(await runDeskWorker("test", "precise", target)).toMatchObject({ status: "missed", scope: "precise" });
+  expect(await runDeskWorker("test", "precise", target)).toMatchObject({ status: "missed", scope: "precise",
+    preciseTiming:{reason:"grace_expired",targetAt:target,observedAt:target+33000,ageMs:33000,graceMs:5000} });
   expect(loadMarkets).not.toHaveBeenCalled();
   expect(recordCheckpoints).not.toHaveBeenCalled();
 });
@@ -255,4 +256,24 @@ it("defaults an unspecified worker mode to paper and never enters legacy full st
   expect(monitorProtectionPlans).not.toHaveBeenCalled();
   expect(runTrain).not.toHaveBeenCalled();
   expect(maybeDispatchTelegramAlerts).not.toHaveBeenCalled();
+});
+
+
+it("preserves an early worker entry as a rejected checkpoint with an exact signed age", async()=>{
+  const target=Date.parse("2027-01-02T11:06:00Z");
+  vi.spyOn(Date,"now").mockReturnValue(target-1);
+  expect(await runDeskWorker("test","precise",target)).toMatchObject({status:"missed",tasks:[],
+    preciseTiming:{reason:"too_early",targetAt:target,observedAt:target-1,ageMs:-1,graceMs:5000}});
+  expect(loadMarkets).not.toHaveBeenCalled();expect(recordCheckpoints).not.toHaveBeenCalled();
+});
+it("records a bounded diagnosis if the precise window expires after worker entry but before capture",async()=>{
+  const target=Date.parse("2027-01-02T11:06:00Z");
+  vi.spyOn(Date,"now").mockReturnValueOnce(target+1000).mockReturnValue(target+5001);
+  const result=await runDeskWorker("test","precise",target);
+  expect(result.status).toBe("partial");
+  expect(result.tasks[0]).toMatchObject({task:"paper_checkpoint",ok:false,result:{preciseTiming:{
+    phase:"before_capture",workerStartedAt:target+1000,reason:"grace_expired",targetAt:target,
+    observedAt:target+5001,ageMs:5001,graceMs:5000,
+  }}});
+  expect(loadMarkets).not.toHaveBeenCalled();expect(recordCheckpoints).not.toHaveBeenCalled();
 });

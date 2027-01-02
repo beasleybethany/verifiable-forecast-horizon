@@ -3,7 +3,7 @@
 import { loadMarkets, type MarketSnapshot } from "./markets.server";
 import { loadGuards } from "./guards.server";
 import { ASSETS } from "./assets";
-import { captureGraceMs, isPreciseCheckpointRequest, paperSchedule, PAPER_ENTRY_MINUTE } from "./paper-schedule";
+import { captureGraceMs, preciseCheckpointRejection, paperSchedule, PAPER_ENTRY_MINUTE } from "./paper-schedule";
 import { recordCheckpoints } from "./checkpoint.server";
 import { MARKS } from "./forecast";
 import { minuteBucket } from "./minute-signals";
@@ -108,8 +108,9 @@ async function confirmCapture(admin: Admin, startedAt: number): Promise<ReceiptC
 export async function runDeskWorker(trigger = "cron", scope: "full" | "spot" | "paper" | "precise" = "paper", targetAt?: number) {
   const startedAt = Date.now();
   const precise = scope === "precise";
-  if (precise && !isPreciseCheckpointRequest(targetAt ?? NaN, startedAt)) {
-    return { status: "missed" as const, scope, startedAt, tasks: [] as TaskResult[] };
+  const entryRejection = precise ? preciseCheckpointRejection(targetAt ?? NaN, startedAt) : null;
+  if (entryRejection) {
+    return { status: "missed" as const, scope, startedAt, tasks: [] as TaskResult[], preciseTiming: entryRejection };
   }
   const admin = await getAdmin();
   const { data: ownerToken, error: leaseError } = await admin.rpc("acquire_worker_lease", {
@@ -134,7 +135,10 @@ export async function runDeskWorker(trigger = "cron", scope: "full" | "spot" | "
       const benchmarkSnapshots = !precise && plan.favorite && process.env["PAPER_MARKET_FAVORITE"] === "on"
         ? new Map<string,MarketSnapshot>() : undefined;
       if (precise || plan.capture) await run("paper_checkpoint", async () => {
-        if (precise && !isPreciseCheckpointRequest(targetAt ?? NaN, Date.now())) throw new Error("Precise run started after the checkpoint grace period");
+        const captureRejection = precise ? preciseCheckpointRejection(targetAt ?? NaN, Date.now()) : null;
+        if (captureRejection) throw new WorkerStageFailure("Precise run started after the checkpoint grace period", {
+          preciseTiming: { ...captureRejection, phase: "before_capture", workerStartedAt: startedAt },
+        });
         const receiptConfirmation = precise ? undefined : await confirmCapture(admin, startedAt);
         const receiptEvidence = receiptConfirmation ? {receiptConfirmation} : {};
         if (receiptConfirmation?.confirmed) return { markets: CRYPTO_FEE_SCOPE.length, written: 0, marketErrors: [], alreadyCaptured: true, confirmed: receiptConfirmation.confirmed, ...receiptEvidence };
