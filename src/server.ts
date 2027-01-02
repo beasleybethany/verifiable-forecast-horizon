@@ -18,9 +18,10 @@ export const SECURITY_HEADERS: Record<string, string> = {
     "frame-ancestors 'none'",
     "form-action 'self'",
     "img-src 'self' data: blob: https:",
-    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-    "font-src 'self' https://fonts.gstatic.com data:",
-    "script-src 'self' 'unsafe-inline' 'unsafe-eval' https:",
+    "style-src 'self' 'unsafe-inline'",
+    "font-src 'self' data:",
+    // TanStack Start SSR emits inline bootstrap scripts; executable assets are same-origin.
+    "script-src 'self' 'unsafe-inline'",
     "connect-src 'self' https://*.supabase.co wss://*.supabase.co wss://ws-feed.exchange.coinbase.com wss://ws.kraken.com wss://ws.bitstamp.net",
     "frame-src 'self' https://*.supabase.co",
     "upgrade-insecure-requests",
