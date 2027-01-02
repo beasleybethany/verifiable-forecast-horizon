@@ -114,7 +114,7 @@ export function describeSpotPayload(raw: unknown): SpotPayloadShape {
 type SpotFailureMetadata = { latencyMs?: number; status?: number; payloadShape?: SpotPayloadShape };
 export type SpotResponseFailure = SpotFailureMetadata & (
   | { code: "HTTP_ERROR"; status: number }
-  | { code: "TIMEOUT" | "ABORTED" | "INVALID_PRICE" | "RESPONSE_UNAVAILABLE" }
+  | { code: "TIMEOUT" | "ABORTED" | "INVALID_PRICE" | "NO_RECENT_TRADES" | "RESPONSE_UNAVAILABLE" }
 );
 
 export async function restSpot(asset: AssetConfig): Promise<{ quotes: SpotQuote[]; failed: string[]; responseFailures: Record<string, SpotResponseFailure> }> {
@@ -132,6 +132,11 @@ export async function restSpot(asset: AssetConfig): Promise<{ quotes: SpotQuote[
     try {
       d = await j(url, value => { if (Number.isInteger(value) && value >= 100 && value <= 599) status = value; });
       receivedAt = Date.now();
+      // Bitstamp's minute transaction endpoint may return a successful empty
+      // list when nothing traded. That is absent evidence, not a malformed price.
+      if (source === "bitstamp" && status === 200 && Array.isArray(d) && d.length === 0) {
+        return { failure: { code: "NO_RECENT_TRADES", ...metadata() } };
+      }
       const quote = { source, ...pick(d), receivedAt, latencyMs: receivedAt - t0 };
       return Number.isFinite(quote.price) && quote.price > 0 ? { quote }
         : { failure: { code: "INVALID_PRICE", ...metadata() } };

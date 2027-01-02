@@ -131,7 +131,7 @@ describe("bounded, redacted response evidence", () => {
     vi.stubGlobal("fetch", vi.fn(async () => ({ok:true,status:200,json:async()=>[]})));
     const result = await restSpot(doge);
     expect(result).toEqual({quotes:[],failed:["bitstamp"],responseFailures:{
-      bitstamp:{code:"INVALID_PRICE",status:200,latencyMs:250,payloadShape:{
+      bitstamp:{code:"NO_RECENT_TRADES",status:200,latencyMs:250,payloadShape:{
         kind:"array",knownKeys:[],otherKeyCount:0,itemCount:0,
       }},
     }});

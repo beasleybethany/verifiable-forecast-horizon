@@ -55,7 +55,7 @@ export function hasAgreedPrices(spreadPct: number | null): boolean {
 }
 
 export const RECORDED_EVENT_MAX_AGE_MS = 4_000;
-const RESPONSE_FAILURE_CODES = ["HTTP_ERROR", "TIMEOUT", "ABORTED", "INVALID_PRICE", "RESPONSE_UNAVAILABLE"] as const;
+const RESPONSE_FAILURE_CODES = ["HTTP_ERROR", "TIMEOUT", "ABORTED", "INVALID_PRICE", "NO_RECENT_TRADES", "RESPONSE_UNAVAILABLE"] as const;
 type RecordedResponseFailureCode = (typeof RESPONSE_FAILURE_CODES)[number];
 export type RecordedFeedFault = {
   venue: "coinbase" | "kraken" | "bitstamp";
@@ -125,7 +125,8 @@ export function recordedFeedFaultLabel(fault: RecordedFeedFault): string {
     case "FEED_TIMESTAMP_INVALID": return venue + ": event or receipt timestamp could not be verified";
     case "FEED_RESPONSE_UNAVAILABLE": return venue + ": no usable response recorded; " + (fault.responseFailureCode
       ? fault.responseFailureCode + (fault.httpStatus !== undefined ? ` (HTTP ${fault.httpStatus})` : "") +
-        (fault.latencyMs !== undefined ? `; response attempt ${fault.latencyMs}ms` : "")
+        (fault.latencyMs !== undefined ? `; response attempt ${fault.latencyMs}ms` : "") +
+        (fault.responseFailureCode === "NO_RECENT_TRADES" ? "; no recent trades returned" : "")
       : "cause unknown");
   }
 }

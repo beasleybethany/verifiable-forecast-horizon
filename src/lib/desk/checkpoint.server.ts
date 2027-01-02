@@ -122,6 +122,7 @@ export async function recordCheckpoints(admin: Admin, views: MarketView[], now: 
         const responseLabel = failure?.code === "HTTP_ERROR" ? `HTTP ${failure.status}`
           : failure?.code === "TIMEOUT" ? "request timed out"
           : failure?.code === "ABORTED" ? "request aborted"
+          : failure?.code === "NO_RECENT_TRADES" ? "no recent trades returned"
           : failure?.code === "INVALID_PRICE" ? "response had no valid trade price"
           : null;
         checks.push({
