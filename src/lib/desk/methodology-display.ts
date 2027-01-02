@@ -5,9 +5,9 @@ import { MODEL_CONFIG } from "./model";
 // Documentation metadata is deliberately separate from the model version.
 // Update when the explanation or displayed gate set changes; no execution effect.
 export const METHODOLOGY_REVISION = {
-  version: "1.0",
-  reviewed: "December 21, 2026 (Central)",
-  changes: "First numbered documentation revision; displays configured research thresholds and separates validation requirements from evidence.",
+  version: "1.1",
+  reviewed: "January 2, 2027 (Central)",
+  changes: "Adds a source-linked BTC settlement and market-mechanics education guide; existing research threshold and evidence distinctions remain unchanged.",
 } as const;
 
 function minutesSeconds(seconds: number) {

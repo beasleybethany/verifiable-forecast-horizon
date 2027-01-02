@@ -1,6 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { workspaceSeo } from "@/lib/desk/seo";
 import { DeskNavigation } from "@/components/desk/DeskNavigation";
+import { ExpertPlaybook } from "@/components/desk/ExpertPlaybook";
 import { METHODOLOGY_REVISION, methodologyGateRows } from "@/lib/desk/methodology-display";
 
 export const Route = createFileRoute("/methodology")({
@@ -40,6 +41,7 @@ function MethodologyPage() {
         <a className="flex min-h-11 items-center rounded-md border border-border bg-secondary/30 px-2 py-1.5 font-medium hover:bg-secondary focus-visible:outline-2 focus-visible:outline-ring" href="#costs">3. Costs &amp; edge</a>
         <a className="flex min-h-11 items-center rounded-md border border-border bg-secondary/30 px-2 py-1.5 font-medium hover:bg-secondary focus-visible:outline-2 focus-visible:outline-ring" href="#validation">4. Validation</a>
         <a className="flex min-h-11 items-center rounded-md border border-border bg-secondary/30 px-2 py-1.5 font-medium hover:bg-secondary focus-visible:outline-2 focus-visible:outline-ring" href="#limitations">5. Evidence &amp; limits</a>
+        <a className="flex min-h-11 items-center rounded-md border border-border bg-secondary/30 px-2 py-1.5 font-medium hover:bg-secondary focus-visible:outline-2 focus-visible:outline-ring" href="#expert-playbook">6. BTC expert playbook</a>
       </nav>
       <section id="data-inputs" className="scroll-mt-4 space-y-3">
         <div className="flex flex-wrap items-baseline justify-between gap-2"><h2 className="text-xl font-semibold">1. Data inputs</h2> <a href="#methodology-top" className="inline-flex min-h-11 min-w-11 items-center justify-center text-xs text-muted-foreground underline underline-offset-2" aria-label="Back to methodology top">↑ Top</a></div>
@@ -107,6 +109,8 @@ function MethodologyPage() {
           Data providers can be delayed or unavailable. Exchange prices are not Kalshi order-book prices. Contract terms and settlement sources govern outcomes. Always verify the live contract rules directly before relying on a market interpretation.
         </p>
       </section>
+
+      <ExpertPlaybook />
 
       <section id="revision" className="scroll-mt-4 rounded-lg border border-border p-3 space-y-1">
         <h2 className="text-sm font-semibold">Revision notes · v{METHODOLOGY_REVISION.version}</h2>

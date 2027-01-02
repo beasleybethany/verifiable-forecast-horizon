@@ -89,6 +89,14 @@ on:
       - src/components/desk/EducationCalculator.test.tsx
       - src/lib/desk/education-calculator.ts
       - src/lib/desk/education-calculator.test.ts
+      - src/components/desk/SimulatedCalibrationLog.tsx
+      - src/components/desk/SimulatedCalibrationLog.test.tsx
+      - src/components/desk/ExpertPlaybook.tsx
+      - src/components/desk/ExpertPlaybook.test.tsx
+      - src/lib/desk/simulated-calibration.ts
+      - src/lib/desk/simulated-calibration.test.ts
+      - src/lib/desk/methodology-display.ts
+      - ops/qa/education/simulated_education_mobile.mjs
       - src/lib/desk/btc-settlement-proxy.ts
       - src/lib/desk/btc-settlement-proxy.test.ts
       - src/components/desk/BtcSettlementProxy.tsx
@@ -237,6 +245,7 @@ jobs:
           HORIZON_SMOKE_BASE=http://127.0.0.1:4186 HORIZON_PLAYWRIGHT_MODULE="$RUNNER_TEMP/horizon-playwright/node_modules/playwright/index.mjs" node ops/smoke/all_routes_mobile.mjs
           HORIZON_SMOKE_BASE=http://127.0.0.1:4186 HORIZON_PLAYWRIGHT_MODULE="$RUNNER_TEMP/horizon-playwright/node_modules/playwright/index.mjs" HORIZON_AXE_MODULE="$RUNNER_TEMP/horizon-playwright/node_modules/@axe-core/playwright/dist/index.mjs" node ops/smoke/axe_mobile.mjs
           HORIZON_SMOKE_BASE=http://127.0.0.1:4186 HORIZON_PLAYWRIGHT_MODULE="$RUNNER_TEMP/horizon-playwright/node_modules/playwright/index.mjs" node ops/qa/education/btc_proxy_offline.mjs
+          HORIZON_SMOKE_BASE=http://127.0.0.1:4186 HORIZON_PLAYWRIGHT_MODULE="$RUNNER_TEMP/horizon-playwright/node_modules/playwright/index.mjs" HORIZON_AXE_MODULE="$RUNNER_TEMP/horizon-playwright/node_modules/@axe-core/playwright/dist/index.mjs" node ops/qa/education/simulated_education_mobile.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:

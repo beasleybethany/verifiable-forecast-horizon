@@ -28,6 +28,7 @@ import { CoreAssetForecasts, ExpandedCryptoCoverage } from "@/components/desk/Ex
 import { CalibrationReadout } from "@/components/desk/LiveCalibrationPanel";
 import { PracticeTrades } from "@/components/desk/PracticeTrades";
 import { EducationCalculator } from "@/components/desk/EducationCalculator";
+import { SimulatedCalibrationLog } from "@/components/desk/SimulatedCalibrationLog";
 import { BtcSettlementProxy } from "@/components/desk/BtcSettlementProxy";
 import { btcProxyLocalNow } from "@/lib/desk/btc-settlement-proxy";
 import { OwnerResearchConsole } from "@/components/desk/OwnerResearchConsole";
@@ -399,6 +400,7 @@ export function ResearchDesk({ section, resultAsset = null, onResultAsset, evide
         </section></>}
         {section === "paper-trading-ev" && <>
           <EducationCalculator />
+          <SimulatedCalibrationLog />
           <PracticeTrades market={cfg.kind === "crypto" ? market : undefined} now={now} enabled={stream.status === "healthy" && !preview && manualYes === null} feeVerified={guards[asset]?.feeVerified === true} records={records.data ?? []} recordsStatus={records.status} {...(practicePauseReason ? { blockedReason: practicePauseReason } : {})} />
           <details className="desk-card"><summary className="min-h-11 min-w-11 cursor-pointer py-2 font-medium">Forecast and cost details</summary><div className="mt-2 grid gap-3">{decision}{sizing}</div></details>
           <p className="text-sm text-muted-foreground">The <a className="underline" href="/desk/track-record">Results page</a> shows Horizon’s model record, not your practice entries.</p>
