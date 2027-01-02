@@ -58,6 +58,7 @@ on:
       - src/test/server-security.test.ts
       - docs/HORIZON_PROJECT_INTELLIGENCE.md
       - docs/PROJECT_STATE.md
+      - docs/engineering-audit-2027-01-02.md
       - src/components/desk/ContractsTable.tsx
       - src/styles.css
       - src/fonts/**
