@@ -619,6 +619,39 @@
   .horizon-workspace .instrument-contracts td button { display: inline !important; min-height: 0; text-decoration: none; }
 }
 
+/* The desk's legacy night palette must not override explicit light appearance.
+ * Inherit the existing workspace paper tokens; leave Night and device-dark unchanged. */
+@media screen {
+  .horizon-workspace[data-theme="paper"] .horizon-desk {
+    --background: inherit;
+    --card: inherit;
+    --foreground: inherit;
+    --muted-foreground: inherit;
+    --color-muted-foreground: var(--muted-foreground);
+    --secondary: inherit;
+    --border: inherit;
+    --input: inherit;
+    --primary: inherit;
+    --primary-foreground: inherit;
+    --ring: inherit;
+  }
+}
+@media screen and (prefers-color-scheme: light) {
+  .horizon-workspace[data-theme="system"] .horizon-desk {
+    --background: inherit;
+    --card: inherit;
+    --foreground: inherit;
+    --muted-foreground: inherit;
+    --color-muted-foreground: var(--muted-foreground);
+    --secondary: inherit;
+    --border: inherit;
+    --input: inherit;
+    --primary: inherit;
+    --primary-foreground: inherit;
+    --ring: inherit;
+  }
+}
+
 /* Compact forecast instruments; keep chart label geometry separate from candles. */
 .horizon-workspace .instrument-price-chart { scroll-margin-bottom: calc(4.75rem + env(safe-area-inset-bottom)); }
 .instrument-target-pill { fill: #0f172a; stroke: #64748b; stroke-width: 1; }
