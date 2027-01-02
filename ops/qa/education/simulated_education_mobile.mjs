@@ -134,9 +134,23 @@ try {
           )
             return route.continue();
         }
+        const sameOrigin = url.origin === base.origin;
+        // Diagnose only same-origin GETs in this local fixture. Do not emit
+        // query parameters, fragments, credentials, bodies, or external URLs.
+        // Limit both the length and character set; retain the denied gate.
+        const pathEvidence =
+          sameOrigin && request.method() === "GET" && !url.username && !url.password
+            ? {
+                pathname: /^\/[a-zA-Z0-9._/-]{0,159}$/.test(url.pathname)
+                  ? url.pathname
+                  : "<redacted-path>",
+                resourceType: request.resourceType().slice(0, 24),
+              }
+            : {};
         denied.push({
           method: request.method(),
-          category: url.origin === base.origin ? "non-read/protected/unexpected-route" : "external",
+          category: sameOrigin ? "non-read/protected/unexpected-route" : "external",
+          ...pathEvidence,
         });
         return route.abort();
       });
