@@ -1,17 +1,11 @@
-# Trading setup
+# Trading status and research-only isolation
 
-The Forecast desk keeps credentials on the server. Never put a Kalshi private key in browser code, a public repository, a screenshot, or a chat message.
+Horizon Observatory currently supports read-only market research and paper practice. Both demo and live exchange order execution are disabled by this research-only build, regardless of configuration. The private owner console displays three non-interactive status cards: Research and paper (active), Demo (locked), and Live (locked). A configured connection is not evidence of execution readiness or a working account. The console has no order-entry form or mode switch.
 
-Add these values in Lovable Cloud Secrets when you are ready to connect an account:
+Paper practice uses pretend money, remains separate from official forecast results, and sends no exchange orders. Demo is distinct from local paper simulation. Any offline mock-fund observations must remain explicitly labeled simulated and do not demonstrate a live or demo account's performance.
 
-- `KALSHI_DEMO_API_KEY_ID`
-- `KALSHI_DEMO_PRIVATE_KEY`
-- `KALSHI_LIVE_API_KEY_ID`
-- `KALSHI_LIVE_PRIVATE_KEY`
-- `LIVE_TRADING_ARMED` must remain `false` or absent. This research-only build hard-disables live order submission even if a cloud secret is changed.
+Do not add, rotate, or share credentials or change trading permissions as part of this research setup. Never put private keys in browser code, a public repository, a screenshot, a chat message, or a support log. Existing credential boundaries and server-side execution locks remain in force.
 
-Demo and live credentials must be different. The server rejects a demo pair that matches either production alias. Every entry requires the configured owner’s Supabase sign-in, an exact current crypto 15-minute ticker, a signed quote preflight, a current open/active market, a bid/ask spread no wider than 10¢, an immediate-or-cancel order, and a client order ID. The entry gate allows at most 10 contracts, a $25 position cost, five open positions, and $8 of normal-stop risk per trade. New entries are blocked after $50 of realized losses in the current UTC day. Live entries are disabled by this research-only build; the owner console exposes demo entry only.
+Protection concepts such as stop loss, take profit, or trailing stops may be studied in paper-only fixtures. No real or demo protective execution is enabled or verified here. Do not rely on simulated protection as an exchange-native stop or as a guarantee of loss limitation.
 
-Stop loss and take profit are application-side protections: after a fill, the server stores an owner-only plan and the scheduled worker checks the current bid once per minute. Each plan records a hard stop, two-poll stop-loss confirmation, high-water mark, 20% trailing stop, quote latency, and realized P&L. A trigger submits a reducing-only immediate-or-cancel exit; it is not a native exchange stop order, so the worker must remain healthy and the account should retain independent risk limits. Partial fills are retried safely and realized P&L is accumulated in the plan. Demo orders with blank levels use conservative 30%/50% defaults; live levels are not accepted because live execution is disabled.
-
-The bot script supplied in chat is not run as a second process. Its safe ideas are consolidated into the website’s server-side order gate and minute worker so the dashboard, database, and execution path cannot disagree. If a request times out after reaching Kalshi, do not retry until the order history has been checked with the returned client order ID.
+Draft #322 remains offline research only and must not be merged or deployed as an execution service. This setup authorizes neither orders nor changes to fees, risk limits, credentials, venue access, or mode permissions.

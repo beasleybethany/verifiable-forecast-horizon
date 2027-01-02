@@ -427,7 +427,7 @@ export function ResearchDesk({ section, resultAsset = null, onResultAsset, evide
           <DeliveryPreferences alerts={alerts} permission={notificationPermission} onToggle={() => void toggleNotifications()} />{experience}
         </>}
         {section === "settings" && <>{experience}<a href="/desk/alerts-notifications" className="inline-flex min-h-11 items-center text-sm underline">Manage delivery &amp; Telegram in Alerts &amp; Notifications →</a><section className="desk-card text-sm"><h3 className="desk-label">Owner tools</h3><p className="mt-1 text-muted-foreground">Protected owner access and research controls. Sign-in required.</p><span className="mt-2 inline-block rounded border border-border px-2 py-0.5 text-xs">Owner sign-in</span><a className="inline-flex min-h-11 items-center underline" href="/desk/owner-administration#owner-sign-in">Owner Administration</a></section></>}
-        {section === "owner-administration" && <OwnerResearchConsole markets={markets} />}
+        {section === "owner-administration" && <OwnerResearchConsole />}
       </main>
     </div>
   );
