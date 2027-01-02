@@ -92,6 +92,8 @@ try {
         hasTouch: true,
         deviceScaleFactor: 1,
         ignoreHTTPSErrors: false,
+        // Education-only fixture must not install the existing notification worker.
+        serviceWorkers: "block",
         colorScheme: theme === "paper" ? "light" : "dark",
       });
       const denied = [],
