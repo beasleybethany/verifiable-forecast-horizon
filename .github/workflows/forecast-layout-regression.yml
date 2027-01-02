@@ -45,6 +45,12 @@ on:
       - src/lib/desk/seo.test.ts
       - public/robots.txt
       - public/sitemap.xml
+      - public/manifest.webmanifest
+      - public/favicon.ico
+      - public/icons/**
+      - public/og-card.svg
+      - public/og-card.png
+      - src/test/brand-assets.test.ts
       - src/routes/methodology.tsx
       - src/lib/error-capture.ts
       - src/lib/error-capture.test.ts
