@@ -102,7 +102,8 @@ it("does not call unscored directions wins or unknown no-forecast rows captures"
     captured_at:new Date(start+362_000).toISOString(),skip_reason:"private diagnostics"}),
  ]);
  view();
- expect(await screen.findByText("Awaiting official result")).toBeVisible();
+ expect(await screen.findByText("Outcome not recorded; result may be awaiting verification or grading withheld")).toBeVisible();
+ expect(screen.queryByText("Awaiting official result")).not.toBeInTheDocument();
  expect(screen.getByText(/6.000s · Outside timing window/)).toBeVisible();
  expect(screen.getByText("No specific reason recorded.")).toBeVisible();
  expect(screen.queryByText("private diagnostics")).not.toBeInTheDocument();

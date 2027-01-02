@@ -191,7 +191,7 @@ export function TrackRecord({ rows, asset, onClear, onRestore, clearedAt }: {
                 <div key={reason} className="flex justify-between gap-2"><dt>{reason}</dt><dd className="desk-num">{count}</dd></div>
               )}</dl>
             </details>}
-            <p className="mt-1 text-sm">{s.pendingPaper} waiting for an official result. No Kalshi orders are sent.</p>
+            <p className="mt-1 text-sm">{s.pendingPaper} without a recorded score. No Kalshi orders are sent.</p>
             {s.trades === 0 ? <p className="mt-1 text-sm">No qualifying paper trades have been scored in this view. Win rate and profit or loss are unavailable.</p>
               : <dl className="desk-num mt-2 space-y-2 text-sm">
                 <div className="flex justify-between gap-2"><dt>Settled paper trades</dt><dd>{s.trades}</dd></div>
@@ -231,6 +231,7 @@ export function TrackRecord({ rows, asset, onClear, onRestore, clearedAt }: {
               : <button type="button" onClick={onClear} className="min-h-11 rounded-md border border-border px-2 text-xs hover:bg-secondary" title="Only hides dates in this browser. Nothing is deleted.">Hide earlier forecasts</button>}
           </div>
         </div>
+        {view.some(row=>row.official_result==="PENDING") && <p className="px-4 pt-2 text-xs text-muted-foreground">Outcome not recorded: Awaiting verification or grading withheld by Horizon’s integrity checks. This does not mean Kalshi has not finalized the contract.</p>}
         <div className="mt-2 max-h-96 overflow-auto">
           <table role="table" className="desk-responsive-table desk-table w-full">
             <thead role="rowgroup" className="sticky top-0 bg-card">
@@ -270,7 +271,7 @@ export function TrackRecord({ rows, asset, onClear, onRestore, clearedAt }: {
                       {hasRecordedPosition(r) && <p className="text-xs text-muted-foreground">Simulated {r.side}</p>}
                     </div></td>
                     <td role="cell"><span aria-hidden="true" className="desk-responsive-label">P(up)</span><div className="desk-responsive-value">{p == null ? "—" : `${(p * 100).toFixed(1)}%`}</div></td>
-                    <td role="cell" className={r.official_result === "YES" ? "text-up" : r.official_result === "NO" ? "text-dn" : "text-muted-foreground"}><span aria-hidden="true" className="desk-responsive-label">Kalshi outcome</span><div className="desk-responsive-value">{r.official_result === "PENDING" ? "Not finalized" : r.official_result}</div></td>
+                    <td role="cell" className={r.official_result === "YES" ? "text-up" : r.official_result === "NO" ? "text-dn" : "text-muted-foreground"}><span aria-hidden="true" className="desk-responsive-label">Kalshi outcome</span><div className="desk-responsive-value">{r.official_result === "PENDING" ? "Outcome not recorded" : r.official_result}</div></td>
                     <td role="cell"><span aria-hidden="true" className="desk-responsive-label">Right?</span><div className="desk-responsive-value">{right == null ? paperRight === null ? "—" : <span className={paperRight ? "text-up" : "text-dn"}>{paperRight ? "Paper direction correct" : "Paper direction incorrect"}</span> : right ? <span className="text-up">✓</span> : <span className="text-dn">✗</span>}</div></td>
                     <td role="cell" className={pnl == null ? "text-muted-foreground" : pnl >= 0 ? "text-up" : "text-dn"}><span aria-hidden="true" className="desk-responsive-label">Paper ¢</span><div className="desk-responsive-value">{pnl == null ? "—" : `${pnl >= 0 ? "+" : ""}${(pnl * 100).toFixed(1)}`}</div></td>
                   </tr>

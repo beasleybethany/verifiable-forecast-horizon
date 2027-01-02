@@ -52,8 +52,8 @@ export async function settlePending(admin: Admin, now: number): Promise<{ settle
     const exactTie = expVal != null && strike != null && expVal === strike;
     if (isStrikeTie(expVal, strike) && !exactTie) {
       checks.push({ fingerprint: `settlement_tie:${asset.id}`, ok: false, category: "settlement_tie", severity: "low", asset: asset.id, blocks: false,
-        message: `${m.ticker}: index ${expVal} ties strike ${strike} within the tie band; window left ungraded`,
-        evidence: { ticker: m.ticker, result, expiration_value: expVal, strike }, repair: "None: the window is indeterminate by construction" });
+        message: `${m.ticker}: Kalshi reported ${result}; Horizon withheld research grading because index ${expVal} is unequal to but within the near-strike band of ${strike}`,
+        evidence: { ticker: m.ticker, result, expiration_value: expVal, strike }, repair: "Preserve the near-strike integrity quarantine; review captured and official evidence separately" });
       continue;
     }
     const expectedValue = result === "YES" ? 1 : 0;

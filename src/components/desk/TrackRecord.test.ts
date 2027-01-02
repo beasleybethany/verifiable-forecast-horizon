@@ -353,3 +353,11 @@ it("shows the actual date on historical checks instead of implying they occurred
   expect(html).toContain("Latest recorded check: Dec 25, 2:41:33 AM CST");
   expect(html).toContain("Dec 25, 2:45:00 AM CST");
 });
+
+
+it("distinguishes an unrecorded grade from an unfinalized exchange contract", () => {
+ const html=renderToStaticMarkup(createElement(TrackRecord,{rows:[row({official_result:"PENDING",official_direction:null,settled_at:null})],asset:null,onClear:()=>{},clearedAt:null}));
+ expect(html).toContain("Outcome not recorded");
+ expect(html).toContain("Awaiting verification or grading withheld");
+ expect(html).not.toContain("Not finalized");
+});

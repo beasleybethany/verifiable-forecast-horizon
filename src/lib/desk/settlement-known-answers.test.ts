@@ -111,6 +111,7 @@ describe("exact finalized strike equality", () => {
     receiptReject?: boolean;
     missingHistory?: boolean;
     highConfidence?: boolean;
+    expiration?: number;
   } = {}) {
     const ticker = asset === "XRP" ? "KXXRP15M-26DEC310045-45" : `KX${asset}15M-exact`;
     const common = { ticker, asset, window_start: date(open), window_end: date(close), rules_sha256: options.captureHash ?? hash, reference: target, signal: "NO SIGNAL", direction: "UP", model_version: "baseline-gauss" };
@@ -138,7 +139,7 @@ describe("exact finalized strike equality", () => {
         ticker, market_type: "binary", strike_type: options.strikeType ?? "greater_or_equal",
         rules_primary: options.rule ?? "If the index is at least the reference, the market resolves to Yes.",
         status: options.status ?? "finalized", result: options.result === undefined ? "yes" : options.result,
-        floor_strike: target, expiration_value: String(target), settlement_value_dollars: options.payout ?? "1.0000",
+        floor_strike: target, expiration_value: String(options.expiration ?? target), settlement_value_dollars: options.payout ?? "1.0000",
         open_time: date(open), close_time: date(close),
       }] }, url: "https://example.invalid/markets", signed: true,
     } as Awaited<ReturnType<typeof kalshiGet>>);
@@ -221,6 +222,19 @@ describe("exact finalized strike equality", () => {
     expect(auditInsert).toHaveBeenCalledOnce();
     expect(windowsUpsert).toHaveBeenCalledOnce();
     expect(postsUpsert).toHaveBeenCalledOnce();
+  });
+
+  it("distinguishes reported finalized outcome from a deliberately withheld near-strike grade", async () => {
+    const { admin, rpc, auditInsert, windowsUpsert } = fixture("XRP", 0.7659, {expiration:0.76591});
+    const out=await settlePending(admin, now);
+    expect(out.settled).toBe(0);
+    expect(out.checks.find(c=>c.category==="settlement_tie")).toMatchObject({
+      ok:false, blocks:false, message:expect.stringContaining("Kalshi reported YES; Horizon withheld research grading"),
+      evidence:{result:"YES",expiration_value:0.76591,strike:0.7659},
+    });
+    expect(rpc).not.toHaveBeenCalled();
+    expect(auditInsert).not.toHaveBeenCalled();
+    expect(windowsUpsert).not.toHaveBeenCalled();
   });
 
   it("accepts exact NO only under a verified strict less-than mapping and corroborating payout", async () => {
