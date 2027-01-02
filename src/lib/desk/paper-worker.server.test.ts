@@ -116,12 +116,25 @@ it.each([3,6,9,12])("avoids a second quote request at mark %s only for complete 
   const rows = receipts(mark);
   const query = mockReceipts(rows);
   const result = await runDeskWorker("test","paper");
-  expect(result.tasks[0]).toMatchObject({task:"paper_checkpoint",ok:true,result:{alreadyCaptured:true,confirmed:rows.length,written:0,marketErrors:[]}});
+  expect(result.tasks[0]).toMatchObject({task:"paper_checkpoint",ok:true,result:{alreadyCaptured:true,confirmed:rows.length,written:0,marketErrors:[],receiptConfirmation:{reason:"confirmed",confirmed:rows.length,expected:rows.length,returned:rows.length,validated:rows.length,lookupMs:expect.any(Number)}}});
   expect(query.limit).toHaveBeenCalledWith(rows.length+1);
   expect(loadMarkets).not.toHaveBeenCalled();
   expect(loadGuards).not.toHaveBeenCalled();
   expect(recordCheckpoints).not.toHaveBeenCalled();
   expect(runIngest).toHaveBeenCalledTimes(1);
+});
+
+it("retains the existing skip rule for already-durable earlier MISSING rows", async () => {
+  const target = Date.parse("2026-12-21T02:06:00Z");
+  vi.spyOn(Date,"now").mockReturnValue(target+12000);
+  const rows = receipts(6);
+  rows[0]!.missed = true;
+  mockReceipts(rows);
+  const result = await runDeskWorker("test","paper");
+  expect(result.tasks[0]).toMatchObject({result:{alreadyCaptured:true,confirmed:10,receiptConfirmation:{reason:"confirmed",validated:10}}});
+  expect(receiptQuery).toHaveBeenCalledOnce();
+  expect(loadMarkets).not.toHaveBeenCalled();
+  expect(recordCheckpoints).not.toHaveBeenCalled();
 });
 
 it.each(["missing earlier","missing current","duplicate","late current","missed current","wrong round","wrong kind","wrong asset ticker","inconsistent ticker","missing rules","database error","thrown query"])("retains recovery when receipts are uncertain: %s", async fault => {
@@ -141,18 +154,78 @@ it.each(["missing earlier","missing current","duplicate","late current","missed 
     case "inconsistent ticker": last.ticker += "-other"; break;
     case "missing rules": last.rules_sha256 = ""; break;
   }
-  const query = mockReceipts(rows, fault === "database error" ? {message:"unavailable"} : null);
+  const query = mockReceipts(rows, fault === "database error" ? {code:"PGRST001",message:"private unavailable detail"} : null);
   if(fault === "thrown query") query.abortSignal.mockRejectedValue(new Error("offline"));
-  await runDeskWorker("test","paper");
+  const result = await runDeskWorker("test","paper");
+  const reason = fault === "database error" ? "lookup_error" : fault === "thrown query" ? "lookup_rejected"
+    : fault.startsWith("missing ") && fault !== "missing rules" ? "receipt_count_mismatch" : "invalid_receipt";
+  expect(result.tasks[0]).toMatchObject({task:"paper_checkpoint",ok:true,result:{receiptConfirmation:{reason,confirmed:0,expected:25,lookupMs:expect.any(Number)}}});
+  if (fault === "database error") {
+    expect(result.tasks[0]).toMatchObject({result:{receiptConfirmation:{errorCode:"PGRST001"}}});
+    expect(JSON.stringify(result.tasks[0])).not.toContain("private unavailable detail");
+  }
   expect(loadMarkets).toHaveBeenCalledTimes(1);
   expect(recordCheckpoints).toHaveBeenCalledTimes(1);
 });
 
+it.each(["returned", "rejected"])("retains recovery after a %s aborted lookup", async mode => {
+  const target = Date.parse("2026-12-21T02:03:00Z");
+  vi.spyOn(Date,"now").mockReturnValue(target + 12000);
+  const originalTimeout = AbortSignal.timeout.bind(AbortSignal);
+  vi.spyOn(AbortSignal,"timeout").mockImplementation(ms => ms===1500
+    ? AbortSignal.abort(new DOMException("lookup expired", "TimeoutError")) : originalTimeout(ms));
+  const query = mockReceipts(null, {code:"", message:"private abort detail"});
+  if(mode==="rejected") query.abortSignal.mockRejectedValue(new Error("private transport detail"));
+  const result = await runDeskWorker("test","paper");
+  expect(result.tasks[0]).toMatchObject({result:{receiptConfirmation:{reason:"lookup_aborted",confirmed:0,expected:5,returned:null,validated:0,lookupMs:expect.any(Number)}}});
+  expect(JSON.stringify(result.tasks[0])).not.toContain("private");
+  expect(loadMarkets).toHaveBeenCalledOnce();
+  expect(recordCheckpoints).toHaveBeenCalledOnce();
+});
+
+it("distinguishes a missing result without inventing a returned count", async () => {
+  const target = Date.parse("2026-12-21T02:03:00Z");
+  vi.spyOn(Date,"now").mockReturnValue(target + 12000);
+  mockReceipts(null);
+  const result = await runDeskWorker("test","paper");
+  expect(result.tasks[0]).toMatchObject({result:{receiptConfirmation:{reason:"lookup_no_data",confirmed:0,expected:5,returned:null,validated:0,lookupMs:expect.any(Number)}}});
+  expect(recordCheckpoints).toHaveBeenCalledOnce();
+});
+
+it("records fallback confirmation evidence even if all Kalshi reads fail", async () => {
+  const target = Date.parse("2026-12-21T02:03:00Z");
+  vi.spyOn(Date,"now").mockReturnValue(target+12000);
+  mockReceipts(null,{code:"PGRST001",message:"private connection detail"});
+  vi.mocked(loadMarkets).mockImplementationOnce(async(_now,errors)=>{
+    errors.push("Kalshi HTTP 429 (public reads temporarily deferred)");
+    return {views:[],signed:false};
+  });
+  const result=await runDeskWorker("test","paper");
+  expect(result).toMatchObject({status:"partial",failedTasks:["paper_checkpoint"]});
+  expect(result.tasks[0]).toMatchObject({task:"paper_checkpoint",ok:false,result:{markets:0,written:0,marketErrorCount:1,receiptConfirmation:{reason:"lookup_error",confirmed:0,expected:5,errorCode:"PGRST001"}}});
+  expect(JSON.stringify(result.tasks[0])).not.toContain("private connection detail");
+  expect(loadMarkets).toHaveBeenCalledOnce();
+  expect(recordCheckpoints).not.toHaveBeenCalled();
+});
+
+it("retains receipt diagnostics when market loading throws", async () => {
+  const target=Date.parse("2026-12-21T02:03:00Z");
+  vi.spyOn(Date,"now").mockReturnValue(target+12000);
+  mockReceipts(receipts(3).slice(1));
+  vi.mocked(loadMarkets).mockRejectedValueOnce(new Error("Kalshi HTTP 429"));
+  const result=await runDeskWorker("test","paper");
+  expect(result.tasks[0]).toMatchObject({task:"paper_checkpoint",ok:false,result:{receiptConfirmation:{reason:"receipt_count_mismatch",returned:4,expected:5,confirmed:0}}});
+  expect(loadMarkets).toHaveBeenCalledOnce();
+  expect(recordCheckpoints).not.toHaveBeenCalled();
+});
+
 it("never waits for receipt lookup in a timely fallback or the minute-11 paper entry", async () => {
   const now = vi.spyOn(Date,"now").mockReturnValue(Date.parse("2026-12-21T02:03:02Z"));
-  await runDeskWorker("test","paper");
+  const timely = await runDeskWorker("test","paper");
+  expect(timely.tasks[0]).toMatchObject({result:{receiptConfirmation:{reason:"timely_fallback",lookupMs:null}}});
   now.mockReturnValue(Date.parse("2026-12-21T02:11:12Z"));
-  await runDeskWorker("test","paper");
+  const paperEntry = await runDeskWorker("test","paper");
+  expect(paperEntry.tasks[0]).toMatchObject({result:{receiptConfirmation:{reason:"not_prediction_mark",lookupMs:null}}});
   expect(receiptQuery).not.toHaveBeenCalled();
   expect(loadMarkets).toHaveBeenCalledTimes(2);
 });
