@@ -12,9 +12,11 @@ const mocks = vi.hoisted(() => ({
   ownerStatus: vi.fn(),
   signOut: vi.fn(),
   signIn: vi.fn(),
+  oauth: vi.fn().mockResolvedValue({ redirected: true }),
   tradingStatus: vi.fn(),
   placeTradingOrder: vi.fn(),
 }));
+vi.mock("@/integrations/lovable/index", () => ({ lovable: { auth: { signInWithOAuth: mocks.oauth } } }));
 vi.mock("@/integrations/supabase/client", () => ({
   supabase: { auth: {
     onAuthStateChange: (callback: NonNullable<typeof mocks.authListener>) => {
@@ -215,6 +217,10 @@ describe("dashboard button accessible names", () => {
     fireEvent.change(screen.getByRole("textbox", {name:"Email"}), {target:{value:"owner@example.invalid"}});
     fireEvent.click(button);
     await waitFor(() => expect(button).toBeDisabled());
+    expect(mocks.signIn).toHaveBeenCalledWith({
+      email: "owner@example.invalid",
+      options: { shouldCreateUser: false, emailRedirectTo: "https://horizon-observatory.onrender.com/desk/owner-administration" },
+    });
     expect(button).toHaveTextContent("Sending…");
     expect(button).toHaveAccessibleName("Sending…");
     checkAllButtons();
@@ -222,6 +228,13 @@ describe("dashboard button accessible names", () => {
     expect(button).toHaveAccessibleName("Send sign-in link");
     expect(button).toBeEnabled();
     checkAllButtons();
+  });
+  it("returns provider sign-in to the production owner page", async () => {
+    await dashboard("owner-administration");
+    fireEvent.click(screen.getByRole("button", { name: /Sign in with Lovable/ }));
+    await waitFor(() => expect(mocks.oauth).toHaveBeenCalledWith("lovable", {
+      redirect_uri: "https://horizon-observatory.onrender.com/desk/owner-administration",
+    }));
   });
   it("names every visible button in the verified owner console and after sign-out", async () => {
     await dashboard("owner-administration");
