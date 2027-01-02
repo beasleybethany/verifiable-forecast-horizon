@@ -1,4 +1,5 @@
 import { createFileRoute, notFound } from "@tanstack/react-router";
+import { workspaceSeo } from "@/lib/desk/seo";
 import { ResearchDesk } from "@/components/desk/ResearchDesk";
 import { parseResultsAsset } from "@/lib/desk/results-scope";
 import { isDeskSection, WORKSPACES } from "@/lib/desk/workspaces";
@@ -18,7 +19,10 @@ export const Route = createFileRoute("/desk/$section")({
     const description = isMinute
       ? "Recorded forecast checkpoints, capture times, and official outcomes for BTC, ETH, SOL, XRP and DOGE Kalshi markets. Read-only paper research, scored against settlement."
       : "Explore " + label.toLowerCase() + " for Kalshi market research, evidence, and settlement-scored results.";
-    return { meta: [
+    if (!isDeskSection(params.section)) return {meta:[{name:"robots",content:"noindex, nofollow"}]};
+    const seo=workspaceSeo(params.section);
+    return { links:seo.links, meta: [
+      ...seo.meta,
       { title },
       { name: "description", content: description },
       { property: "og:title", content: title },

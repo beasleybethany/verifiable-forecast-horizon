@@ -1,10 +1,13 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { workspaceSeo } from "@/lib/desk/seo";
 import { DeskNavigation } from "@/components/desk/DeskNavigation";
 import { METHODOLOGY_REVISION, methodologyGateRows } from "@/lib/desk/methodology-display";
 
 export const Route = createFileRoute("/methodology")({
   head: () => ({
+    links: workspaceSeo("methodology").links,
     meta: [
+      ...workspaceSeo("methodology").meta,
       { title: "Methodology & Risk Controls — Horizon Observatory" },
       { name: "description", content: "How the read-only Kalshi research desk handles market data, forecast gates, fees, validation, and uncertainty." },
       { property: "og:title", content: "Methodology & Risk Controls — Horizon Observatory" },
