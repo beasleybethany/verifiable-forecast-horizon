@@ -7,6 +7,9 @@ import { lovable } from "@/integrations/lovable/index";
 import { LovableMark } from "@lovable.dev/cloud-auth-js/react";
 import { Button } from "@/components/ui/button";
 
+// Keep authentication on the production owner route, independent of preview URLs.
+const ownerPage = "https://horizon-observatory.onrender.com/desk/owner-administration";
+
 type AuthSnapshot = { userId: string | null; generation: number };
 type OwnerStatus = Awaited<ReturnType<typeof getOwnerResearchStatus>>;
 type TradingStatus = Awaited<ReturnType<typeof getTradingStatus>>;
@@ -24,6 +27,10 @@ export function OwnerResearchConsole() {
   const [expanded, setExpanded] = useState(false);
   const [email, setEmail] = useState("");
   const [message, setMessage] = useState("");
+  const [preview, setPreview] = useState(false);
+  useEffect(() => {
+    setPreview(window.location.hostname.endsWith(".vercel.app"));
+  }, []);
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     let alive = true;
@@ -73,7 +80,7 @@ export function OwnerResearchConsole() {
     event.preventDefault();
     setBusy(true);
     try {
-      const { error } = await supabase.auth.signInWithOtp({ email: email.trim(), options: { shouldCreateUser: false, emailRedirectTo: window.location.origin + "/" } });
+      const { error } = await supabase.auth.signInWithOtp({ email: email.trim(), options: { shouldCreateUser: false, emailRedirectTo: ownerPage } });
       setMessage(error ? ownerSignInMessage(error) : "If this account is eligible, check your email for a sign-in link.");
     } catch (error) {
       setMessage(ownerSignInMessage(error));
@@ -85,7 +92,7 @@ export function OwnerResearchConsole() {
   async function signInWithLovable() {
     setBusy(true);
     try {
-      const result = await lovable.auth.signInWithOAuth("lovable", { redirect_uri: window.location.origin });
+      const result = await lovable.auth.signInWithOAuth("lovable", { redirect_uri: ownerPage });
       if (result.error) setMessage("Sign in with Lovable unavailable.");
     } catch {
       setMessage("Sign in with Lovable unavailable.");
@@ -114,11 +121,17 @@ export function OwnerResearchConsole() {
   return <section className="desk-card space-y-2" aria-label="Owner access">
     {!auth?.userId ? <details open>
       <summary id="owner-sign-in" className="min-h-11 min-w-11 cursor-pointer py-2 text-sm">Owner sign-in</summary>
+      {preview ? (
+        <a href={ownerPage} referrerPolicy="no-referrer" className="inline-flex min-h-11 min-w-11 items-center underline">
+          Continue on Horizon Observatory to sign in
+        </a>
+      ) : <>
       <form onSubmit={signIn} className="mt-2 flex flex-wrap items-end gap-2">
         <label className="grid gap-1 text-xs">Email<input type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} className="min-h-11 min-w-11 rounded border border-border bg-background px-2 py-1 text-sm" /></label>
         <button type="submit" disabled={busy} className="min-h-11 min-w-11 rounded border border-border px-3 py-1 text-sm">{busy ? "Sending…" : "Send sign-in link"}</button>
       </form>
       <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => void signInWithLovable()} className="mt-2 min-h-11 min-w-11"><LovableMark />Sign in with Lovable</Button>
+      </>}
     </details> : <div className="flex flex-wrap items-center gap-2">
       {owner && <button type="button" aria-expanded={expanded} onClick={() => setExpanded((value) => !value)} className="min-h-11 min-w-11 rounded border border-border px-3 py-1 text-sm">Trading · research only</button>}
       <button type="button" onClick={() => void signOut()} className="min-h-11 min-w-11 rounded border border-border px-3 py-1 text-sm">Sign out</button>
