@@ -58,10 +58,10 @@ export function auditPlan(engine) {
     })),
   );
 }
-export function isolatedBase(value) {
+export function isolatedBase(value, { fixtureHttps = false } = {}) {
   const base = new URL(value);
   if (
-    base.protocol !== "http:" ||
+    base.protocol !== (fixtureHttps ? "https:" : "http:") ||
     base.hostname !== "127.0.0.1" ||
     !base.port ||
     base.username ||
@@ -70,7 +70,7 @@ export function isolatedBase(value) {
     base.search ||
     base.hash
   ) {
-    throw Error("Extended audit requires explicit local HTTP loopback origin only");
+    throw Error("Extended audit requires the explicit configured loopback origin only");
   }
   return base;
 }
@@ -99,13 +99,19 @@ export function transportEvidence(base, actual, engine) {
   } catch {
     /* unavailable */
   }
+  const matched = url?.origin === base.origin;
+  const localTls = base.protocol === "https:";
   return {
     browserEngine: engine,
     actualOrigin: url?.origin ?? null,
-    navigationMatchesOrigin: url?.origin === base.origin,
+    navigationMatchesOrigin: matched,
     transport: url?.protocol ?? null,
-    tlsVerification: null,
-    tlsStatus: "NOT_APPLICABLE_LOCAL_HTTP",
+    tlsVerification: localTls ? Boolean(matched && url?.protocol === "https:") : null,
+    tlsStatus: localTls
+      ? matched
+        ? "VERIFIED_LOCAL_EPHEMERAL_FIXTURE_CA"
+        : "UNVERIFIED_LOCAL_HTTPS"
+      : "NOT_APPLICABLE_LOCAL_HTTP",
     httpsVerificationDisabled: false,
   };
 }

@@ -8,6 +8,7 @@ case "$engine" in chromium|firefox|webkit) ;; *) echo 'Unsupported browser engin
 # Fail closed before any build or runtime. Verify the task's own namespace
 # and netlink state, not the host-dependent sysfs mount.
 outer_namespace=${4:?outer runner network namespace identity required}
+tls_root=${5:?ephemeral fixture TLS directory required}
 export HORIZON_OUTER_NETNS="$outer_namespace"
 mkdir -p extended-browser-evidence
 node ops/qa/extended-browser/network_isolation.mjs "$HORIZON_OUTER_NETNS" | tee "extended-browser-evidence/$engine-isolation.json"
@@ -22,19 +23,38 @@ export CI=true NITRO_PRESET=node-server
 export VITE_SUPABASE_URL=https://example.invalid VITE_SUPABASE_PUBLISHABLE_KEY=ci-placeholder
 export SUPABASE_URL=https://example.invalid SUPABASE_PUBLISHABLE_KEY=ci-placeholder
 export SUPABASE_SERVICE_ROLE_KEY=ci-placeholder LOVABLE_CRON_SECRET=ci-placeholder-not-production
-node --test ops/qa/extended-browser/extended_audit_plan.test.mjs ops/qa/extended-browser/network_isolation.test.mjs | tee "extended-browser-evidence/$engine-plan.txt"
+node --test ops/qa/extended-browser/*.test.mjs | tee "extended-browser-evidence/$engine-plan.txt"
 # Build offline, after dependencies/browser engines have already been installed.
 bunx --no-install vite build --config vite.independent.config.ts >/tmp/horizon-extended-build-$engine.log 2>&1 || {
   echo 'Offline production build failed (inspect runner log)' >&2; tail -20 /tmp/horizon-extended-build-$engine.log >&2; exit 3;
 }
 PORT=4186 HOST=127.0.0.1 node .output/server/index.mjs >/tmp/horizon-extended-server-$engine.log 2>&1 &
 server=$!
-trap 'kill "$server" 2>/dev/null || true; wait "$server" 2>/dev/null || true' EXIT
+proxy=''
+cleanup() {
+  if [[ -n "$proxy" ]]; then kill "$proxy" 2>/dev/null || true; wait "$proxy" 2>/dev/null || true; fi
+  kill "$server" 2>/dev/null || true; wait "$server" 2>/dev/null || true
+}
+trap cleanup EXIT
 for i in $(seq 1 20); do
   if curl --noproxy '*' --silent --fail --max-time 2 http://127.0.0.1:4186/ >/dev/null; then break; fi
   if ! kill -0 "$server" 2>/dev/null; then echo 'Local built server exited' >&2; exit 4; fi
   sleep 1
 done
 curl --noproxy '*' --silent --fail --max-time 5 http://127.0.0.1:4186/ >/dev/null
+if [[ "$engine" == webkit ]]; then
+  # WebKit upgrades localhost subresources under the unchanged production CSP.
+  # Use authenticated loopback HTTPS instead of weakening CSP or ignoring cert errors.
+  export HORIZON_SMOKE_BASE='https://127.0.0.1:4443/'
+  node ops/qa/extended-browser/local_https_fixture.mjs "$tls_root/leaf.key" "$tls_root/leaf.crt" >/tmp/horizon-extended-https-$engine.log 2>&1 &
+  proxy=$!
+  for i in $(seq 1 10); do
+    if curl --noproxy '*' --cacert "$tls_root/root.crt" --silent --fail --max-time 2 "$HORIZON_SMOKE_BASE" >/dev/null; then break; fi
+    if ! kill -0 "$proxy" 2>/dev/null; then echo 'Local HTTPS fixture exited' >&2; exit 5; fi
+    sleep 1
+  done
+  curl --noproxy '*' --cacert "$tls_root/root.crt" --silent --fail --max-time 5 --dump-header - --output /dev/null "$HORIZON_SMOKE_BASE" |
+    awk 'tolower($0) ~ /^(http\/|content-security-policy:|strict-transport-security:|content-type:)/' > "extended-browser-evidence/$engine-tls-headers.txt"
+fi
 # Preserve all completed case rows if the overall time limit expires.
 timeout --kill-after=15s 12m node ops/qa/extended-browser/extended_browser_audit.mjs | tee "extended-browser-evidence/$engine.ndjson"

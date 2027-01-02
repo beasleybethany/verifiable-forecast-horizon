@@ -37,12 +37,20 @@ on:
       - src/components/desk/ExperiencePanel.test.tsx
       - src/components/desk/ExperiencePanel.tsx
       - src/components/desk/OwnerResearchConsole.tsx
+      - src/test/dashboard-accessible-buttons.test.tsx
+      - docs/trading-setup.md
       - src/routes/index.tsx
       - src/routes/desk.$section.tsx
       - src/lib/desk/seo.ts
       - src/lib/desk/seo.test.ts
       - public/robots.txt
       - public/sitemap.xml
+      - public/manifest.webmanifest
+      - public/favicon.ico
+      - public/icons/**
+      - public/og-card.svg
+      - public/og-card.png
+      - src/test/brand-assets.test.ts
       - src/routes/methodology.tsx
       - src/lib/error-capture.ts
       - src/lib/error-capture.test.ts

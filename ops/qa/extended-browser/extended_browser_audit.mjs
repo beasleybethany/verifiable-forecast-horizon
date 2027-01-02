@@ -12,11 +12,14 @@ import {
 } from "./extended_audit_plan.mjs";
 
 import { verifyNetworkIsolation } from "./network_isolation.mjs";
+import { consoleEvidence, matchingSummaryIndices, matchesJourneyUrl } from "./browser_evidence.mjs";
 
 const isolationProof = verifyNetworkIsolation(process.env.HORIZON_OUTER_NETNS);
 const engine = process.env.HORIZON_EXTENDED_ENGINE ?? "chromium";
 const plan = auditPlan(engine);
-const base = isolatedBase(process.env.HORIZON_SMOKE_BASE ?? "http://127.0.0.1:4186/");
+const base = isolatedBase(process.env.HORIZON_SMOKE_BASE ?? "http://127.0.0.1:4186/", {
+  fixtureHttps: engine === "webkit",
+});
 const require = createRequire(import.meta.url);
 const playwright = process.env.HORIZON_PLAYWRIGHT_MODULE
   ? await import(pathToFileURL(process.env.HORIZON_PLAYWRIGHT_MODULE).href)
@@ -30,10 +33,10 @@ const browser = await playwright[engine].launch({
 });
 const browserVersion = browser.version();
 const safeDisclosures = Object.freeze({
-  "/": [/^Why no signal\?$/, /^Forecast evidence and comparison$/],
-  "/desk/prediction-engine": [/^Research preview \(not a signal\)$/],
-  "/desk/paper-trading-ev": [/^Forecast and cost details$/],
-  "/desk/alerts-notifications": [/^Install Horizon on iPhone or iPad$/],
+  "/": ["Why no signal?", "Forecast evidence and comparison"],
+  "/desk/prediction-engine": ["Research preview (not a signal)"],
+  "/desk/paper-trading-ev": ["Forecast and cost details"],
+  "/desk/alerts-notifications": ["Install Horizon on iPhone or iPad"],
 });
 const failureRows = [];
 let checked = 0;
@@ -200,6 +203,19 @@ async function measure(page) {
       smallStandalone: controls.filter((control) => !control.inlineProse && control.below44),
       inlineProseLinks: controls.filter((control) => control.inlineProse),
       possiblyUnnamed: controls.filter((control) => !control.name),
+      // Do not attribute unstyled HTTP-upgrade artifacts to production UX.
+      appliedLocalBuildStylesheets: [...document.styleSheets].flatMap((sheet) => {
+        try {
+          const url = new URL(sheet.href ?? "", location.href);
+          return url.origin === location.origin &&
+            /\/assets\/.*\.css$/.test(url.pathname) &&
+            sheet.cssRules.length > 0
+            ? [url.pathname]
+            : [];
+        } catch {
+          return [];
+        }
+      }),
       // Navigation timing in offline local fixture only, not a CWV measurement.
       fixtureNavigationTiming: navigation
         ? {
@@ -241,20 +257,21 @@ async function safeInteractions(page, path) {
       reason: "Skip link not found",
     });
   // Test only disclosure toggles, not settings, account, trading, alert, or auth buttons.
-  for (const pattern of [/^More$/, ...(safeDisclosures[path] ?? [])]) {
-    const locator = page.locator("summary:visible").filter({ hasText: pattern });
-    const count = await locator.count();
-    if (count !== 1) {
-      findings.push({ control: pattern.source, status: "NOT_AVAILABLE", matches: count });
+  for (const label of ["More", ...(safeDisclosures[path] ?? [])]) {
+    const summaries = page.locator("summary:visible");
+    const matches = matchingSummaryIndices(await summaries.allTextContents(), label);
+    if (matches.length !== 1) {
+      findings.push({ control: label, status: "NOT_AVAILABLE", matches: matches.length });
       continue;
     }
+    const locator = summaries.nth(matches[0]);
     const initial = await locator.evaluate((element) => Boolean(element.parentElement?.open));
     await locator.click({ timeout: 2500 });
     const after = await locator.evaluate((element) => Boolean(element.parentElement?.open));
     await locator.click({ timeout: 2500 });
     const restored = await locator.evaluate((element) => Boolean(element.parentElement?.open));
     findings.push({
-      control: pattern.source,
+      control: label,
       status: after !== initial && restored === initial ? "PASS" : "FAIL",
       initial,
       after,
@@ -266,19 +283,50 @@ async function safeInteractions(page, path) {
   if (path === "/") {
     const methodology = page.getByRole("link", { name: "How Horizon works", exact: true });
     if ((await methodology.count()) === 1) {
-      await methodology.click({ timeout: 3000 });
-      await page.waitForURL(`${base.origin}/methodology`, { timeout: 5000 });
-      const linkReached = new URL(page.url()).pathname === "/methodology";
-      await page.goBack({ waitUntil: "domcontentloaded", timeout: 5000 });
-      const returned = new URL(page.url()).pathname === "/";
-      await page.goForward({ waitUntil: "domcontentloaded", timeout: 5000 });
-      const forward = new URL(page.url()).pathname === "/methodology";
+      const journey = [];
+      const stages = [
+        {
+          stage: "link",
+          expected: "/methodology",
+          action: () => methodology.click({ timeout: 3000 }),
+        },
+        {
+          stage: "back",
+          expected: "/",
+          action: () => page.goBack({ waitUntil: "domcontentloaded", timeout: 5000 }),
+        },
+        {
+          stage: "forward",
+          expected: "/methodology",
+          action: () => page.goForward({ waitUntil: "domcontentloaded", timeout: 5000 }),
+        },
+      ];
+      for (const step of stages) {
+        let passed = false;
+        try {
+          await step.action();
+          await page.waitForURL((url) => matchesJourneyUrl(url.href, base.origin, step.expected), {
+            timeout: 5000,
+          });
+          passed = matchesJourneyUrl(page.url(), base.origin, step.expected);
+        } catch {
+          /* preserve failed stage and actual path instead of inventing a pass */
+        }
+        journey.push({
+          stage: step.stage,
+          expected: step.expected,
+          actual: sanitizeUrl(page.url()),
+          passed,
+        });
+        if (!passed) break;
+      }
       findings.push({
         control: "Read-only methodology link/back/forward",
-        status: linkReached && returned && forward ? "PASS" : "FAIL",
-        linkReached,
-        returned,
-        forward,
+        status:
+          journey.length === stages.length && journey.every((step) => step.passed)
+            ? "PASS"
+            : "FAIL",
+        journey,
       });
     } else
       findings.push({
@@ -306,6 +354,7 @@ try {
   for (const item of plan) {
     const elapsed = Date.now();
     let context;
+    let phase = "setup";
     const blocked = [],
       localFailures = [],
       consoleErrors = [],
@@ -352,23 +401,18 @@ try {
       page.on("console", (message) => {
         if (message.type() !== "error") return;
         failureCounts.console++;
-        // Only classify, never save browser error bodies, auth URLs or provider values.
-        const messageText = message.text();
-        const category =
-          /ERR_BLOCKED_BY_CLIENT|blockedbyclient|NS_ERROR_ABORT|Failed to load resource/i.test(
-            messageText,
-          )
-            ? "resource-load error (possible deliberate offline block)"
-            : /hydration|Minified React error/i.test(messageText)
-              ? "react/hydration"
-              : "other browser console error";
-        if (category !== "resource-load error (possible deliberate offline block)")
-          failureCounts.actionableConsole++;
-        addLimited(consoleErrors, { category, source: sanitizeUrl(message.location().url) });
+        const evidence = consoleEvidence({
+          message: message.text(),
+          location: message.location(),
+          phase,
+          blocked,
+        });
+        if (evidence.actionable) failureCounts.actionableConsole++;
+        addLimited(consoleErrors, evidence);
       });
       page.on("pageerror", (error) => {
         failureCounts.exception++;
-        addLimited(exceptions, { type: normalize(error.name || "Error") });
+        addLimited(exceptions, { type: normalize(error.name || "Error"), phase });
       });
       page.on("response", (response) => {
         if (
@@ -395,17 +439,35 @@ try {
           });
         }
       });
+      phase = "navigation";
       const response = await page.goto(new URL(item.path, base).href, {
         waitUntil: "domcontentloaded",
         timeout: 15000,
       });
+      phase = "hydration";
       row.http = response?.status() ?? null;
       Object.assign(row, transportEvidence(base, response?.url(), engine));
+      if (engine === "webkit") {
+        try {
+          const details = await response?.securityDetails();
+          row.fixtureSecurityDetails = details
+            ? { protocol: details.protocol ?? null, issuer: details.issuer ?? null }
+            : null;
+        } catch {
+          row.fixtureSecurityDetails = null;
+        }
+      }
       await page.locator("main#workspace-main").waitFor({ state: "visible", timeout: 5000 });
       await page.waitForLoadState("load", { timeout: 5000 });
       await page.waitForTimeout(600); // bounded local hydration observation, not a latency benchmark
+      phase = "layout";
       row.layout = await measure(page);
-      if (item.extendedChecks) {
+      row.layoutClaimsApplicable = row.layout.appliedLocalBuildStylesheets.length > 0;
+      if (!row.layoutClaimsApplicable) {
+        row.accessibility = { status: "NOT_RUN_UNSTYLED_FIXTURE", tags: AXE_TAGS };
+        row.interactions = [{ status: "NOT_RUN_UNSTYLED_FIXTURE" }];
+      } else if (item.extendedChecks) {
+        phase = "axe";
         const axe = await withTimeout(
           new AxeBuilder({ page }).withTags([...AXE_TAGS]).analyze(),
           15000,
@@ -418,11 +480,13 @@ try {
           incomplete: accessibilityRuleRows(axe.incomplete),
           passedRules: axe.passes.length,
         };
+        phase = "interaction";
         row.interactions = await safeInteractions(page, item.path);
       } else {
         row.accessibility = { status: "NOT_RUN_ON_THIS_VIEWPORT", tags: AXE_TAGS };
         row.interactions = [{ status: "NOT_RUN_ON_THIS_VIEWPORT" }];
       }
+      phase = "final-assessment";
       row.failures = [
         ...(row.http !== 200 ||
         !row.navigationMatchesOrigin ||
@@ -432,6 +496,7 @@ try {
         ...(row.layout.innerWidth !== item.width || row.layout.innerHeight !== item.height
           ? ["VIEWPORT_MISMATCH"]
           : []),
+        ...(!row.layoutClaimsApplicable ? ["FIXTURE_STYLESHEET_NOT_APPLIED"] : []),
         ...(row.layout.overflowPx > 0 ? ["HORIZONTAL_OVERFLOW"] : []),
         ...(!row.layout.title || !row.layout.heading || row.layout.mainLandmarkCount !== 1
           ? ["SHELL_OR_LANDMARK"]
@@ -462,6 +527,7 @@ try {
     } catch (error) {
       row.failures = ["CASE_INCOMPLETE"];
       row.error = {
+        phase,
         type: normalize(error.name || "Error"),
         reason:
           error.message === "Axe timed out"

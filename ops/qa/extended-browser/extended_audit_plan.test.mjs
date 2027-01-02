@@ -107,3 +107,27 @@ test("local HTTP sets TLS verification not-applicable and retains actual engine/
     "https://example.invalid/path",
   );
 });
+
+test("WebKit fixture permits explicit HTTPS loopback only; never external or mismatched transport", () => {
+  const base = isolatedBase("https://127.0.0.1:4443/", { fixtureHttps: true });
+  for (const url of [
+    "http://127.0.0.1:4186/",
+    "https://horizon-observatory.onrender.com/",
+    "https://localhost:4443/",
+    "https://127.0.0.1:4443/path",
+  ])
+    assert.throws(() => isolatedBase(url, { fixtureHttps: true }));
+  assert.equal(
+    safeRequestDisposition(base, "https://127.0.0.1:4443/assets/app.js", "GET"),
+    "ALLOW_LOCAL_READ",
+  );
+  assert.equal(
+    safeRequestDisposition(base, "http://127.0.0.1:4186/assets/app.js", "GET"),
+    "BLOCK_EXTERNAL_ORIGIN",
+  );
+  const ok = transportEvidence(base, "https://127.0.0.1:4443/methodology", "webkit");
+  assert.equal(ok.tlsVerification, true);
+  assert.equal(ok.tlsStatus, "VERIFIED_LOCAL_EPHEMERAL_FIXTURE_CA");
+  assert.equal(ok.httpsVerificationDisabled, false);
+  assert.equal(transportEvidence(base, "http://127.0.0.1:4186/", "webkit").tlsVerification, false);
+});
