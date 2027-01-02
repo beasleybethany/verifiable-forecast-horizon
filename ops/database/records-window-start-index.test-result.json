@@ -1,0 +1,261 @@
+{
+  "synthetic": true,
+  "verify_sql_executed_locally": true,
+  "index_command": "ordinary local CREATE INDEX of same B-tree; production concurrency not tested",
+  "size": {
+    "row_count": 21252,
+    "heap_bytes": 34824192,
+    "new_index_bytes": 180224,
+    "existing_end_index_bytes": 311296
+  },
+  "cases": [
+    {
+      "name": "old mark3",
+      "rows": 5,
+      "comparison": "identical complete result set",
+      "before": {
+        "nodes": [
+          "Limit",
+          "Seq Scan"
+        ],
+        "index_names": [],
+        "shared_hit_blocks": 4251,
+        "shared_read_blocks": 0,
+        "removed_rows": 21247,
+        "execution_ms": 11.101,
+        "planning_ms": 0.291
+      },
+      "after": {
+        "nodes": [
+          "Limit",
+          "Index Scan"
+        ],
+        "index_names": [
+          "records_window_start_idx"
+        ],
+        "shared_hit_blocks": 7,
+        "shared_read_blocks": 0,
+        "removed_rows": 20,
+        "execution_ms": 0.05,
+        "planning_ms": 0.25
+      }
+    },
+    {
+      "name": "recent mark6",
+      "rows": 10,
+      "comparison": "identical complete result set",
+      "before": {
+        "nodes": [
+          "Limit",
+          "Seq Scan"
+        ],
+        "index_names": [],
+        "shared_hit_blocks": 4251,
+        "shared_read_blocks": 0,
+        "removed_rows": 21242,
+        "execution_ms": 11.507,
+        "planning_ms": 0.365
+      },
+      "after": {
+        "nodes": [
+          "Limit",
+          "Index Scan"
+        ],
+        "index_names": [
+          "records_window_start_idx"
+        ],
+        "shared_hit_blocks": 7,
+        "shared_read_blocks": 0,
+        "removed_rows": 15,
+        "execution_ms": 0.133,
+        "planning_ms": 0.221
+      }
+    },
+    {
+      "name": "recent mark9",
+      "rows": 15,
+      "comparison": "identical complete result set",
+      "before": {
+        "nodes": [
+          "Limit",
+          "Seq Scan"
+        ],
+        "index_names": [],
+        "shared_hit_blocks": 4251,
+        "shared_read_blocks": 0,
+        "removed_rows": 21237,
+        "execution_ms": 10.513,
+        "planning_ms": 0.333
+      },
+      "after": {
+        "nodes": [
+          "Limit",
+          "Index Scan"
+        ],
+        "index_names": [
+          "records_window_start_idx"
+        ],
+        "shared_hit_blocks": 7,
+        "shared_read_blocks": 0,
+        "removed_rows": 10,
+        "execution_ms": 0.058,
+        "planning_ms": 0.172
+      }
+    },
+    {
+      "name": "newest mark12",
+      "rows": 25,
+      "comparison": "identical complete result set",
+      "before": {
+        "nodes": [
+          "Limit",
+          "Seq Scan"
+        ],
+        "index_names": [],
+        "shared_hit_blocks": 4251,
+        "shared_read_blocks": 0,
+        "removed_rows": 21227,
+        "execution_ms": 9.104,
+        "planning_ms": 0.871
+      },
+      "after": {
+        "nodes": [
+          "Limit",
+          "Index Scan"
+        ],
+        "index_names": [
+          "records_window_start_idx"
+        ],
+        "shared_hit_blocks": 7,
+        "shared_read_blocks": 0,
+        "removed_rows": 0,
+        "execution_ms": 0.119,
+        "planning_ms": 0.141
+      }
+    },
+    {
+      "name": "wrong close remains visible",
+      "rows": 5,
+      "comparison": "identical complete result set",
+      "before": {
+        "nodes": [
+          "Limit",
+          "Seq Scan"
+        ],
+        "index_names": [],
+        "shared_hit_blocks": 4251,
+        "shared_read_blocks": 0,
+        "removed_rows": 21247,
+        "execution_ms": 7.314,
+        "planning_ms": 0.205
+      },
+      "after": {
+        "nodes": [
+          "Limit",
+          "Index Scan"
+        ],
+        "index_names": [
+          "records_window_start_idx"
+        ],
+        "shared_hit_blocks": 8,
+        "shared_read_blocks": 0,
+        "removed_rows": 20,
+        "execution_ms": 0.043,
+        "planning_ms": 0.083
+      }
+    },
+    {
+      "name": "missing earlier receipt",
+      "rows": 9,
+      "comparison": "identical complete result set",
+      "before": {
+        "nodes": [
+          "Limit",
+          "Seq Scan"
+        ],
+        "index_names": [],
+        "shared_hit_blocks": 4251,
+        "shared_read_blocks": 0,
+        "removed_rows": 21243,
+        "execution_ms": 12.912,
+        "planning_ms": 0.996
+      },
+      "after": {
+        "nodes": [
+          "Limit",
+          "Index Scan"
+        ],
+        "index_names": [
+          "records_window_start_idx"
+        ],
+        "shared_hit_blocks": 7,
+        "shared_read_blocks": 0,
+        "removed_rows": 15,
+        "execution_ms": 0.047,
+        "planning_ms": 0.085
+      }
+    },
+    {
+      "name": "exactly one duplicate",
+      "rows": 6,
+      "comparison": "identical complete result set",
+      "before": {
+        "nodes": [
+          "Limit",
+          "Seq Scan"
+        ],
+        "index_names": [],
+        "shared_hit_blocks": 4251,
+        "shared_read_blocks": 0,
+        "removed_rows": 21244,
+        "execution_ms": 10.054,
+        "planning_ms": 0.51
+      },
+      "after": {
+        "nodes": [
+          "Limit",
+          "Index Scan"
+        ],
+        "index_names": [
+          "records_window_start_idx"
+        ],
+        "shared_hit_blocks": 8,
+        "shared_read_blocks": 0,
+        "removed_rows": 20,
+        "execution_ms": 0.04,
+        "planning_ms": 0.082
+      }
+    },
+    {
+      "name": "surplus truncated count fail closed",
+      "rows": 6,
+      "comparison": "identical rejecting count",
+      "before": {
+        "nodes": [
+          "Limit",
+          "Seq Scan"
+        ],
+        "index_names": [],
+        "shared_hit_blocks": 4251,
+        "shared_read_blocks": 0,
+        "removed_rows": 21245,
+        "execution_ms": 7.692,
+        "planning_ms": 0.233
+      },
+      "after": {
+        "nodes": [
+          "Limit",
+          "Index Scan"
+        ],
+        "index_names": [
+          "records_window_start_idx"
+        ],
+        "shared_hit_blocks": 8,
+        "shared_read_blocks": 0,
+        "removed_rows": 20,
+        "execution_ms": 0.042,
+        "planning_ms": 0.09
+      }
+    }
+  ]
+}

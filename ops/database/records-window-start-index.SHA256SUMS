@@ -1,0 +1,5 @@
+acd038dd6e0d65dad75c4719efba8c14fa1369490f0033b72dd971b3acf9cf0c  records-window-start-index.md
+f43b4ebd3cdb3d11a8e1f9b2d992e4d232771cae8e11f3847d225511e7697ada  records-window-start-index.proposal.sql
+1dec731db1132f5b281e64ca8aadd100c23181ab025a9e4ce22f974df73c581f  records-window-start-index.test-result.json
+2cf7daa1e41643dd8343b72081790d7b18d176dfb5ae9b1659c6d0c6f21d5e15  records-window-start-index.test.mjs
+5c17ed16bd07c3b69baff81240d6a03010e841e87553178cbb5f0de4406337bb  records-window-start-index.verify.sql
