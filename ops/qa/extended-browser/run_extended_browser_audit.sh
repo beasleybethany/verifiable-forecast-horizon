@@ -42,6 +42,7 @@ for i in $(seq 1 20); do
   sleep 1
 done
 curl --noproxy '*' --silent --fail --max-time 5 http://127.0.0.1:4186/ >/dev/null
+control_status=0
 if [[ "$engine" == webkit ]]; then
   # WebKit upgrades localhost subresources under the unchanged production CSP.
   # Use authenticated loopback HTTPS instead of weakening CSP or ignoring cert errors.
@@ -55,6 +56,20 @@ if [[ "$engine" == webkit ]]; then
   done
   curl --noproxy '*' --cacert "$tls_root/root.crt" --silent --fail --max-time 5 --dump-header - --output /dev/null "$HORIZON_SMOKE_BASE" |
     awk 'tolower($0) ~ /^(http\/|content-security-policy:|strict-transport-security:|content-type:)/' > "extended-browser-evidence/$engine-tls-headers.txt"
+  # Same WebKit browser/trust store; sterile delayed caught fetches via local
+  # proxy and direct HTTPS. A failure stays explicit and does not hide app results.
+  if timeout --kill-after=10s 90s node ops/qa/extended-browser/history_fetch_control.mjs "$tls_root/leaf.key" "$tls_root/leaf.crt" | tee "extended-browser-evidence/$engine-history-control.ndjson"; then
+    control_status=0
+  else
+    control_status=$?
+    printf 'Sterile WebKit history control incomplete (exit %s)\n' "$control_status" >&2
+  fi
 fi
 # Preserve all completed case rows if the overall time limit expires.
-timeout --kill-after=15s 12m node ops/qa/extended-browser/extended_browser_audit.mjs | tee "extended-browser-evidence/$engine.ndjson"
+if timeout --kill-after=15s 12m node ops/qa/extended-browser/extended_browser_audit.mjs | tee "extended-browser-evidence/$engine.ndjson"; then
+  audit_status=0
+else
+  audit_status=$?
+fi
+if ((audit_status!=0)); then exit "$audit_status"; fi
+exit "$control_status"

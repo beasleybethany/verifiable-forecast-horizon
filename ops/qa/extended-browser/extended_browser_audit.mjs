@@ -12,6 +12,7 @@ import {
 } from "./extended_audit_plan.mjs";
 
 import { verifyNetworkIsolation } from "./network_isolation.mjs";
+import { installDomObserver, formatDomObservation } from "./browser_dom_observer.mjs";
 import {
   consoleEvidence,
   matchingSummaryIndices,
@@ -499,7 +500,8 @@ try {
       localFailures = [],
       consoleErrors = [],
       exceptions = [],
-      cspEvents = [];
+      cspEvents = [],
+      domEvents = [];
     const localReadIds = new WeakMap();
     let nextReadId = 0;
     const nowMs = () => Math.max(0, Date.now() - elapsed);
@@ -512,6 +514,8 @@ try {
         actionableConsole: 0,
         exception: 0,
         cspEvents: 0,
+        domErrors: 0,
+        domLifecycleEvents: 0,
       };
     const row = { scope: "LOCAL_CI_ISOLATED", type: "case", ...item, browserVersion, http: null };
     try {
@@ -563,6 +567,17 @@ try {
             frameUrl,
           }),
         );
+      });
+      await installDomObserver(page, (frameUrl, event) => {
+        const observation = formatDomObservation(event, {
+          origin: base.origin,
+          phase,
+          elapsedMs: nowMs(),
+          frameUrl,
+        });
+        if (observation.actionable) failureCounts.domErrors++;
+        else failureCounts.domLifecycleEvents++;
+        addLimited(domEvents, observation);
       });
       page.on("request", (request) => {
         if (safeRequestDisposition(base, request.url(), request.method()) === "ALLOW_LOCAL_READ") {
@@ -706,7 +721,10 @@ try {
         )
           ? ["SAFE_INTERACTION"]
           : []),
-        ...(failureCounts.exception ? ["UNCAUGHT_PAGE_EXCEPTION"] : []),
+        // Playwright WebKit synthesizes pageerror from inspector JS console errors.
+        // It remains a failure, separate from independently observed DOM errors.
+        ...(failureCounts.exception ? ["PLAYWRIGHT_PAGE_ERROR_DIAGNOSTIC"] : []),
+        ...(failureCounts.domErrors ? ["ACTUAL_DOM_ERROR_OR_UNHANDLED_REJECTION"] : []),
         ...(failureCounts.actionableConsole ? ["CONSOLE_ERROR"] : []),
         // Local app response/transport failures are still shown and flagged even
         // in offline fixtures; intentionally blocked external requests are separate.
@@ -744,6 +762,7 @@ try {
           cancellationCorrelation: correlateCancelledRequests(exception, localFailures),
         })),
         cspEventsSample: cspEvents,
+        domEventsSample: domEvents,
       });
       if (row.failures.length)
         failureRows.push({
