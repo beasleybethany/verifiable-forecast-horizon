@@ -62,6 +62,12 @@ on:
       - src/lib/desk/forecast.test.ts
       - src/lib/desk/guards.server.ts
       - src/lib/desk/guards.server.test.ts
+      - src/lib/spot.server.ts
+      - src/lib/spot.server.test.ts
+      - src/lib/desk/checkpoint.server.ts
+      - src/lib/desk/checkpoint.server.test.ts
+      - src/lib/desk/feed-health.ts
+      - src/lib/desk/feed-health.test.ts
       - src/lib/desk/ingest-timing.ts
       - src/lib/desk/market-favorite.server.ts
       - src/lib/desk/market-favorite.server.test.ts

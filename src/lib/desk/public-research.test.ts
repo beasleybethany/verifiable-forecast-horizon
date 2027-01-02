@@ -102,3 +102,13 @@ it("scores minute-11 paper direction separately without changing canonical accur
   expect(correct?.[kind]).toBe('"paper"'); expect(correct?.[15]).toBe('""'); expect(correct?.[at]).toBe('"yes"');
   expect(wrong?.[at]).toBe('"no"'); expect(missing?.[at]).toBe('""');
 });
+
+it("distinguishes an empty trade response from an invalid price without exposing payloads", () => {
+  const projected = projectRecord({...row,gate:"feed",inputs:{sources:[],responseFailures:{
+    bitstamp:{code:"NO_RECENT_TRADES",status:200,latencyMs:18,payloadShape:{kind:"array",itemCount:0}},
+  }}});
+  const fault = projected.feed_faults!.find(f => f.venue === "bitstamp")!;
+  expect(fault).toEqual({venue:"bitstamp",required:false,code:"FEED_RESPONSE_UNAVAILABLE",responseFailureCode:"NO_RECENT_TRADES",httpStatus:200,latencyMs:18});
+  expect(recordedFeedFaultLabel(fault)).toContain("no recent trades returned");
+  expect(JSON.stringify(projected)).not.toContain("payloadShape");
+});
