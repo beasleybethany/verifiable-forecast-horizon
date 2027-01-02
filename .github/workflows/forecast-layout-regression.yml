@@ -85,6 +85,10 @@ on:
       - src/components/desk/CurrentDecision.tsx
       - src/components/desk/CurrentDecision.test.tsx
       - src/components/desk/PracticeTrades.tsx
+      - src/components/desk/EducationCalculator.tsx
+      - src/components/desk/EducationCalculator.test.tsx
+      - src/lib/desk/education-calculator.ts
+      - src/lib/desk/education-calculator.test.ts
       - src/components/desk/PracticeTrades.test.tsx
       - src/lib/desk/practice-exit.ts
       - src/components/desk/ValidationEvidencePanel.tsx

@@ -27,6 +27,7 @@ import { HistoricalCoveragePanel } from "@/components/desk/HistoricalCoveragePan
 import { CoreAssetForecasts, ExpandedCryptoCoverage } from "@/components/desk/ExpandedCryptoCoverage";
 import { CalibrationReadout } from "@/components/desk/LiveCalibrationPanel";
 import { PracticeTrades } from "@/components/desk/PracticeTrades";
+import { EducationCalculator } from "@/components/desk/EducationCalculator";
 import { OwnerResearchConsole } from "@/components/desk/OwnerResearchConsole";
 import { CheckpointTimeline } from "@/components/desk/CheckpointTimeline";
 import { SettlementEvidence } from "@/components/desk/SettlementEvidence";
@@ -289,7 +290,7 @@ export function ResearchDesk({ section, resultAsset = null, onResultAsset, evide
         </div>
         {section !== "home" && <p className="observatory-strip"><span>Read-only research</span><span>Official Kalshi settlement</span><span>No live or demo orders</span></p>}
         <PreviewNotice />
-        {section !== "home" && <header className="workspace-page-heading">{section === "track-record" ? <h1>Results</h1> : <h2>{section === "paper-trading-ev" ? "Manual Practice" : title.label}</h2>}<p>{section === "paper-trading-ev" ? "Optional pretend trades saved on this device" : title.description}</p></header>}
+        {section !== "home" && <header className="workspace-page-heading">{section === "track-record" ? <h1>Results</h1> : <h2>{section === "paper-trading-ev" ? "Manual Practice" : title.label}</h2>}<p>{section === "paper-trading-ev" ? "Hypothetical cost calculator and optional pretend trades saved on this device" : title.description}</p></header>}
         {section === "home" && <>
           <div className="decision-hero">{forecastSummary}{exchangeChart}</div>
           {cfg.kind !== "commodity" && !preview && manualYes === null && <div className="home-market-review"><KalshiMarketReview contract={verifiedMarket ?? null} now={now} /></div>}
@@ -394,6 +395,7 @@ export function ResearchDesk({ section, resultAsset = null, onResultAsset, evide
           </nav>
         </section></>}
         {section === "paper-trading-ev" && <>
+          <EducationCalculator />
           <PracticeTrades market={cfg.kind === "crypto" ? market : undefined} now={now} enabled={stream.status === "healthy" && !preview && manualYes === null} feeVerified={guards[asset]?.feeVerified === true} records={records.data ?? []} recordsStatus={records.status} {...(practicePauseReason ? { blockedReason: practicePauseReason } : {})} />
           <details className="desk-card"><summary className="min-h-11 min-w-11 cursor-pointer py-2 font-medium">Forecast and cost details</summary><div className="mt-2 grid gap-3">{decision}{sizing}</div></details>
           <p className="text-sm text-muted-foreground">The <a className="underline" href="/desk/track-record">Results page</a> shows Horizon’s model record, not your practice entries.</p>
