@@ -5,6 +5,7 @@ import { hasAgreedPrices, isFreshExchangeEvent } from "@/lib/desk/feed-health";
 import { startResilientSocket } from "@/lib/desk/resilient-socket";
 import { normalize, type FeedSource, type Tick } from "@/lib/desk/normalizeFeed";
 import type { Candle } from "@/lib/desk/types";
+import { EMPTY_BTC_PROXY, observeBtcProxy, type BtcProxyState } from "@/lib/desk/btc-settlement-proxy";
 
 const LIVE_MS = CRITICAL_FEED_MAX_AGE_SEC * 1000;
 const FLOW_MS = 60000;
@@ -22,13 +23,15 @@ export interface SpotView {
   ema9: number | null;
   ema21: number | null;
   settleAvg60: number | null;
+  /** Separate strictly sampled BTC research proxy; not a forecast feature. */
+  btcSettlementProxy?: BtcProxyState;
   flow: { buyQty: number; sellQty: number; imbalance: number | null };
   lastTickAt: number | null;
 }
 export interface FeedStatus { source: FeedSource; connected: boolean; reconnects: number }
 
 interface AssetState {
-  last: Partial<Record<FeedSource, { price: number; at: number; recvAt: number }>>;
+  last: Partial<Record<FeedSource, { price: number; at: number; recvAt: number; tradeId: string }>>;
   trades: Tick[];
   tradeKeys: Set<string>;
   composite: { at: number; price: number }[];
@@ -98,6 +101,15 @@ export function useSpotFeeds(candlesByAsset: Partial<Record<AssetId, Candle[]>>,
       setFeeds(FEEDS.map(f => ({ source: f.source, connected: false, reconnects: 0 })));
       return;
     }
+    let btcProxy:BtcProxyState=EMPTY_BTC_PROXY;
+    const resetBtcProxy=()=>{
+      btcProxy=EMPTY_BTC_PROXY;
+      setViews(previous=>previous.BTC?{...previous,BTC:{...previous.BTC,btcSettlementProxy:EMPTY_BTC_PROXY}}:previous);
+    };
+    // A suspended/hidden document cannot claim a continuous sequence. Reset
+    // the research sample only; never refresh provider timestamps or sockets.
+    document.addEventListener("visibilitychange",resetBtcProxy);
+    window.addEventListener("pageshow",resetBtcProxy);
     const setConn = (source: FeedSource, connected: boolean, bump = false) =>
       setFeeds((prev) => prev.map((f) => (f.source === source ? { ...f, connected, reconnects: f.reconnects + (bump ? 1 : 0) } : f)));
 
@@ -107,7 +119,7 @@ export function useSpotFeeds(candlesByAsset: Partial<Record<AssetId, Candle[]>>,
       const now = Date.now();
       if (!isFreshExchangeEvent({ ageMs: 0, latencyMs: now - t.eventAt }, LIVE_MS)) return false;
       if (t.eventAt < (s.last[t.source]?.at ?? -Infinity) || s.tradeKeys.has(tradeKey(t))) return false;
-      s.last[t.source] = { price: t.price, at: t.eventAt, recvAt: now };
+      s.last[t.source] = { price: t.price, at: t.eventAt, recvAt: now, tradeId:t.id };
       s.trades.push(t);
       s.tradeKeys.add(tradeKey(t));
       const live = Object.values(s.last).filter((x) => x && isFreshExchangeEvent({ ageMs: now - x.recvAt, latencyMs: x.recvAt - x.at }, LIVE_MS)).map((x) => x!.price);
@@ -136,7 +148,17 @@ export function useSpotFeeds(candlesByAsset: Partial<Record<AssetId, Candle[]>>,
         } else ws.send(JSON.stringify(f.subscribe()));
       },
       onConnection: (connected, bump) => {
-        if (!connected) for (const state of Object.values(store.current)) delete state.last[f.source];
+        if (!connected) {
+          for (const state of Object.values(store.current)) delete state.last[f.source];
+          if(f.source!=="bitstamp") resetBtcProxy();
+          else {
+            // An optional venue disconnect does not erase valid past samples,
+            // but its prior price may not masquerade as a current observation.
+            btcProxy={...btcProxy,current:null};
+            const next=btcProxy;
+            setViews(previous=>previous.BTC?{...previous,BTC:{...previous.BTC,btcSettlementProxy:next}}:previous);
+          }
+        }
         setConn(f.source, connected, bump);
       },
       onMessage: ev => {
@@ -154,6 +176,11 @@ export function useSpotFeeds(candlesByAsset: Partial<Record<AssetId, Candle[]>>,
       const out: Partial<Record<AssetId, SpotView>> = {};
       for (const a of CRYPTO) {
         const s = get(a.id);
+        if(a.id==="BTC") {
+          btcProxy=document.visibilityState==="visible"?observeBtcProxy(btcProxy,Object.entries(s.last).flatMap(([source,value])=>value?[{
+            source:source as FeedSource,price:value.price,tradeId:value.tradeId,eventAt:value.at,receivedAt:value.recvAt,
+          }]:[]),now):EMPTY_BTC_PROXY;
+        }
         s.trades = s.trades.filter((t) => {
           const retained = now - t.eventAt >= 0 && now - t.eventAt < FLOW_MS;
           if (!retained) s.tradeKeys.delete(tradeKey(t));
@@ -183,6 +210,7 @@ export function useSpotFeeds(candlesByAsset: Partial<Record<AssetId, Candle[]>>,
           ema9: s.ema9,
           ema21: s.ema21,
           settleAvg60: s.composite.length ? s.composite.reduce((x, c) => x + c.price, 0) / s.composite.length : null,
+          ...(a.id==="BTC"?{btcSettlementProxy:btcProxy}:{}),
           flow: { buyQty: buy, sellQty: sell, imbalance: buy + sell > 0 ? (buy - sell) / (buy + sell) : null },
           lastTickAt,
         };
@@ -192,6 +220,8 @@ export function useSpotFeeds(candlesByAsset: Partial<Record<AssetId, Candle[]>>,
 
     return () => {
       clearInterval(id);
+      document.removeEventListener("visibilitychange",resetBtcProxy);
+      window.removeEventListener("pageshow",resetBtcProxy);
       disconnect.forEach(stop => stop());
     };
   }, [enabled]);

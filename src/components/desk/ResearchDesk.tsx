@@ -28,6 +28,8 @@ import { CoreAssetForecasts, ExpandedCryptoCoverage } from "@/components/desk/Ex
 import { CalibrationReadout } from "@/components/desk/LiveCalibrationPanel";
 import { PracticeTrades } from "@/components/desk/PracticeTrades";
 import { EducationCalculator } from "@/components/desk/EducationCalculator";
+import { BtcSettlementProxy } from "@/components/desk/BtcSettlementProxy";
+import { btcProxyLocalNow } from "@/lib/desk/btc-settlement-proxy";
 import { OwnerResearchConsole } from "@/components/desk/OwnerResearchConsole";
 import { CheckpointTimeline } from "@/components/desk/CheckpointTimeline";
 import { SettlementEvidence } from "@/components/desk/SettlementEvidence";
@@ -346,6 +348,7 @@ export function ResearchDesk({ section, resultAsset = null, onResultAsset, evide
         </>}
         {section === "prediction-engine" && <>
           {forecastSummary}
+          {asset === "BTC" && <BtcSettlementProxy proxy={spots.BTC?.btcSettlementProxy} market={verifiedMarket} now={now} localNow={btcProxyLocalNow(spots.BTC?.btcSettlementProxy,now-stream.clockOffset)} />}
           <details className="desk-card">
             <summary className="min-h-11 cursor-pointer py-2 font-medium">Research preview (not a signal)</summary>
             <p className="text-sm text-muted-foreground">Preview tests the calculation outside the normal time window. It does not record entries.</p>
