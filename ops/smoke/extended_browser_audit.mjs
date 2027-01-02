@@ -1,0 +1,521 @@
+// Layout and safe interactions on the actual built, signed-out app, with no Internet
+// connection. Do not run on production or equate engine emulation with real devices.
+import { networkInterfaces } from "node:os";
+import { pathToFileURL } from "node:url";
+import { createRequire } from "node:module";
+import {
+  auditPlan,
+  isolatedBase,
+  safeRequestDisposition,
+  transportEvidence,
+  sanitizeUrl,
+  AXE_TAGS,
+} from "./extended_audit_plan.mjs";
+
+let interfaces;
+try {
+  interfaces = Object.entries(networkInterfaces()).filter(([, addresses]) => addresses?.length);
+} catch {
+  throw Error("Network namespace cannot be verified; extended browser audit is blocked");
+}
+if (
+  process.platform !== "linux" ||
+  !interfaces.some(([name]) => name === "lo") ||
+  interfaces.some(
+    ([name, addresses]) => name !== "lo" || addresses.some((address) => !address.internal),
+  )
+) {
+  throw Error("Extended audit requires an isolated Linux network namespace with loopback only");
+}
+const engine = process.env.HORIZON_EXTENDED_ENGINE ?? "chromium";
+const plan = auditPlan(engine);
+const base = isolatedBase(process.env.HORIZON_SMOKE_BASE ?? "http://127.0.0.1:4186/");
+const require = createRequire(import.meta.url);
+const playwright = process.env.HORIZON_PLAYWRIGHT_MODULE
+  ? await import(pathToFileURL(process.env.HORIZON_PLAYWRIGHT_MODULE).href)
+  : require("playwright");
+const { AxeBuilder } = process.env.HORIZON_AXE_MODULE
+  ? await import(pathToFileURL(process.env.HORIZON_AXE_MODULE).href)
+  : require("@axe-core/playwright");
+const browser = await playwright[engine].launch({
+  headless: true,
+  ...(engine === "chromium" ? { args: ["--disable-dev-shm-usage"] } : {}),
+});
+const browserVersion = browser.version();
+const safeDisclosures = Object.freeze({
+  "/": [/^Why no signal\?$/, /^Forecast evidence and comparison$/],
+  "/desk/prediction-engine": [/^Research preview \(not a signal\)$/],
+  "/desk/paper-trading-ev": [/^Forecast and cost details$/],
+  "/desk/alerts-notifications": [/^Install Horizon on iPhone or iPad$/],
+});
+const failureRows = [];
+let checked = 0;
+const max = 40;
+function addLimited(array, value) {
+  if (array.length < max) array.push(value);
+}
+function normalize(value) {
+  return String(value ?? "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 90);
+}
+function accessibilityRuleRows(items) {
+  return items.map((rule) => ({
+    id: rule.id,
+    impact: rule.impact ?? null,
+    nodes: rule.nodes.length,
+    targets: rule.nodes
+      .slice(0, 8)
+      .map((node) =>
+        node.target.map((item) =>
+          typeof item === "string" ? item.slice(0, 150) : "nested target",
+        ),
+      ),
+  }));
+}
+async function withTimeout(promise, ms, label) {
+  let timer;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise((_, reject) => {
+        timer = setTimeout(() => reject(Error(label)), ms);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+async function measure(page) {
+  return page.evaluate(() => {
+    const text = (value) =>
+      String(value ?? "")
+        .replace(/\s+/g, " ")
+        .trim()
+        .slice(0, 90);
+    const ancestorHidden = (element) => {
+      for (let node = element; node; node = node.parentElement) {
+        const s = getComputedStyle(node);
+        if (
+          s.display === "none" ||
+          s.visibility === "hidden" ||
+          s.contentVisibility === "hidden" ||
+          node.hidden ||
+          node.inert ||
+          node.getAttribute("aria-hidden") === "true"
+        )
+          return true;
+      }
+      return false;
+    };
+    const visible = (element) => {
+      const rect = element.getBoundingClientRect();
+      if (!rect.width || !rect.height || ancestorHidden(element)) return false;
+      // A screen-reader-only skip link is separately keyboard checked when focused.
+      if (rect.width <= 1 && rect.height <= 1 && !element.matches(":focus")) return false;
+      for (let node = element.parentElement; node; node = node.parentElement) {
+        if (node.tagName === "DETAILS" && !node.open) {
+          const summary = [...node.children].find((child) => child.tagName === "SUMMARY");
+          if (!summary?.contains(element)) return false;
+        }
+      }
+      return true;
+    };
+    const name = (element) => {
+      const ids = element.getAttribute("aria-labelledby")?.trim().split(/\s+/) ?? [];
+      const labelled = ids.map((id) => document.getElementById(id)?.textContent ?? "").join(" ");
+      if (text(labelled)) return { value: text(labelled), basis: "aria-labelledby" };
+      if (text(element.getAttribute("aria-label")))
+        return { value: text(element.getAttribute("aria-label")), basis: "aria-label" };
+      const labels = [...(element.labels ?? [])].map((label) => label.textContent).join(" ");
+      if (text(labels)) return { value: text(labels), basis: "associated label" };
+      if (
+        (element.tagName === "SELECT" ||
+          element.tagName === "INPUT" ||
+          element.tagName === "TEXTAREA") &&
+        !["button", "submit", "reset", "image"].includes(element.type)
+      ) {
+        return { value: text(element.getAttribute("title")), basis: "title only or unavailable" };
+      }
+      return {
+        value: text(
+          element.innerText ||
+            element.getAttribute("alt") ||
+            element.getAttribute("title") ||
+            element.value,
+        ),
+        basis: "visible text/title/alt",
+      };
+    };
+    const inlineText = (element) => {
+      // Inline prose is a separate WCAG target-size exception, not a blanket
+      // exclusion of links. Standalone links, including solitary paragraph links,
+      // are still measured and checked. The exception is reported with its size.
+      if (
+        element.tagName !== "A" ||
+        element.closest("nav") ||
+        getComputedStyle(element).display !== "inline"
+      )
+        return false;
+      const prose = element.closest("p,li");
+      if (!prose) return false;
+      const copy = prose.cloneNode(true);
+      for (const link of copy.querySelectorAll("a")) link.remove();
+      return text(copy.textContent).length > 1;
+    };
+    const selector =
+      'button, select, input:not([type="hidden"]), textarea, summary, a[href], [role="button"], [role="link"], [role="checkbox"], [role="switch"], [role="radio"], [role="tab"]';
+    const all = [...document.querySelectorAll(selector)];
+    const controls = all.filter(visible).map((element) => {
+      let target = element;
+      if (element instanceof HTMLInputElement && ["checkbox", "radio"].includes(element.type)) {
+        const associated = [...(element.labels ?? [])].find(
+          (label) =>
+            visible(label) &&
+            label.getBoundingClientRect().width >= 44 &&
+            label.getBoundingClientRect().height >= 44,
+        );
+        if (associated) target = associated;
+      }
+      const rect = target.getBoundingClientRect();
+      const label = name(element);
+      return {
+        tag: element.tagName.toLowerCase(),
+        role: element.getAttribute("role"),
+        name: label.value,
+        nameBasis: label.basis,
+        width: Number(rect.width.toFixed(2)),
+        height: Number(rect.height.toFixed(2)),
+        below44: rect.width < 44 || rect.height < 44,
+        inlineProse: inlineText(element),
+        disabled: element.matches(":disabled") || element.getAttribute("aria-disabled") === "true",
+        effectiveLabelTarget: target !== element,
+      };
+    });
+    const navigation = performance.getEntriesByType("navigation")[0];
+    const root = document.documentElement;
+    return {
+      innerWidth: window.innerWidth,
+      innerHeight: window.innerHeight,
+      clientWidth: root.clientWidth,
+      scrollWidth: Math.max(root.scrollWidth, document.body.scrollWidth),
+      overflowPx: Math.max(
+        0,
+        Math.max(root.scrollWidth, document.body.scrollWidth) - root.clientWidth,
+      ),
+      title: text(document.title),
+      heading: text(document.querySelector("main h1,main h2")?.textContent),
+      mainLandmarkCount: document.querySelectorAll("main#workspace-main").length,
+      controlsCount: controls.length,
+      hiddenControlCount: all.length - controls.length,
+      controls,
+      smallStandalone: controls.filter((control) => !control.inlineProse && control.below44),
+      inlineProseLinks: controls.filter((control) => control.inlineProse),
+      possiblyUnnamed: controls.filter((control) => !control.name),
+      // Navigation timing in offline local fixture only, not a CWV measurement.
+      fixtureNavigationTiming: navigation
+        ? {
+            responseStartMs: navigation.responseStart,
+            domContentLoadedMs: navigation.domContentLoadedEventEnd,
+            loadEndMs: navigation.loadEventEnd,
+          }
+        : null,
+    };
+  });
+}
+async function safeInteractions(page, path) {
+  const findings = [];
+  const tab = await page.locator('a[href="#workspace-main"]').first();
+  if ((await tab.count()) === 1) {
+    await page.keyboard.press("Tab");
+    const focus = await page.evaluate(() => ({
+      label: document.activeElement?.textContent?.trim().slice(0, 80),
+      target: document.activeElement?.getAttribute("href"),
+    }));
+    if (focus.target === "#workspace-main") {
+      await page.keyboard.press("Enter");
+      const active = await page.evaluate(() => document.activeElement?.id ?? "");
+      findings.push({
+        control: "Keyboard skip to main content",
+        status: active === "workspace-main" ? "PASS" : "FAIL",
+        active,
+      });
+    } else
+      findings.push({
+        control: "Keyboard skip to main content",
+        status: "FAIL",
+        firstFocus: focus.label || null,
+      });
+  } else
+    findings.push({
+      control: "Keyboard skip to main content",
+      status: "FAIL",
+      reason: "Skip link not found",
+    });
+  // Test only disclosure toggles, not settings, account, trading, alert, or auth buttons.
+  for (const pattern of [/^More$/, ...(safeDisclosures[path] ?? [])]) {
+    const locator = page.locator("summary:visible").filter({ hasText: pattern });
+    const count = await locator.count();
+    if (count !== 1) {
+      findings.push({ control: pattern.source, status: "NOT_AVAILABLE", matches: count });
+      continue;
+    }
+    const initial = await locator.evaluate((element) => Boolean(element.parentElement?.open));
+    await locator.click({ timeout: 2500 });
+    const after = await locator.evaluate((element) => Boolean(element.parentElement?.open));
+    await locator.click({ timeout: 2500 });
+    const restored = await locator.evaluate((element) => Boolean(element.parentElement?.open));
+    findings.push({
+      control: pattern.source,
+      status: after !== initial && restored === initial ? "PASS" : "FAIL",
+      initial,
+      after,
+      restored,
+    });
+  }
+  // A single canonical, read-only navigation/return journey. It cannot reach an
+  // auth, alert, execution or external destination under the route guard.
+  if (path === "/") {
+    const methodology = page.getByRole("link", { name: "How Horizon works", exact: true });
+    if ((await methodology.count()) === 1) {
+      await methodology.click({ timeout: 3000 });
+      await page.waitForURL(`${base.origin}/methodology`, { timeout: 5000 });
+      const linkReached = new URL(page.url()).pathname === "/methodology";
+      await page.goBack({ waitUntil: "domcontentloaded", timeout: 5000 });
+      const returned = new URL(page.url()).pathname === "/";
+      await page.goForward({ waitUntil: "domcontentloaded", timeout: 5000 });
+      const forward = new URL(page.url()).pathname === "/methodology";
+      findings.push({
+        control: "Read-only methodology link/back/forward",
+        status: linkReached && returned && forward ? "PASS" : "FAIL",
+        linkReached,
+        returned,
+        forward,
+      });
+    } else
+      findings.push({
+        control: "Read-only methodology link/back/forward",
+        status: "FAIL",
+        matches: await methodology.count(),
+      });
+  }
+  return findings;
+}
+console.log(
+  JSON.stringify({
+    scope: "LOCAL_CI_ISOLATED",
+    type: "audit-start",
+    engine,
+    browserVersion,
+    cases: plan.length,
+    isolation:
+      "Linux network namespace, loopback only; local GET/HEAD allowed, protected paths and all external origins denied; no settings, auth, trade or alerts interactions",
+    note: "Offline signed-out shells. No real device/Safari, production latency, model, alerts, authenticated accessibility or full WCAG certification claim.",
+  }),
+);
+try {
+  for (const item of plan) {
+    const elapsed = Date.now();
+    let context;
+    const blocked = [],
+      localFailures = [],
+      consoleErrors = [],
+      exceptions = [];
+    const blockedCounts = {},
+      failureCounts = {
+        localHttp: 0,
+        localFailedRequest: 0,
+        localNonCancelledRequest: 0,
+        console: 0,
+        actionableConsole: 0,
+        exception: 0,
+      };
+    const row = { scope: "LOCAL_CI_ISOLATED", type: "case", ...item, browserVersion, http: null };
+    try {
+      context = await browser.newContext({
+        viewport: { width: item.width, height: item.height },
+        deviceScaleFactor: 1,
+        ...(engine === "firefox" ? {} : { isMobile: item.isMobile, hasTouch: item.hasTouch }),
+        ignoreHTTPSErrors: false,
+        serviceWorkers: "block",
+      });
+      await context.route("**/*", async (route) => {
+        const request = route.request();
+        const disposition = safeRequestDisposition(base, request.url(), request.method());
+        if (disposition === "ALLOW_LOCAL_READ") {
+          await route.continue();
+          return;
+        }
+        blockedCounts[disposition] = (blockedCounts[disposition] ?? 0) + 1;
+        addLimited(blocked, {
+          kind: disposition,
+          method: request.method(),
+          url: sanitizeUrl(request.url()),
+        });
+        await route.abort("blockedbyclient");
+      });
+      await context.routeWebSocket("**/*", (socket) => {
+        blockedCounts.BLOCK_WEBSOCKET = (blockedCounts.BLOCK_WEBSOCKET ?? 0) + 1;
+        addLimited(blocked, { kind: "BLOCK_WEBSOCKET", url: sanitizeUrl(socket.url()) });
+        socket.close({ code: 1008, reason: "isolated browser audit" });
+      });
+      const page = await context.newPage();
+      page.on("console", (message) => {
+        if (message.type() !== "error") return;
+        failureCounts.console++;
+        // Only classify, never save browser error bodies, auth URLs or provider values.
+        const messageText = message.text();
+        const category =
+          /ERR_BLOCKED_BY_CLIENT|blockedbyclient|NS_ERROR_ABORT|Failed to load resource/i.test(
+            messageText,
+          )
+            ? "resource-load error (possible deliberate offline block)"
+            : /hydration|Minified React error/i.test(messageText)
+              ? "react/hydration"
+              : "other browser console error";
+        if (category !== "resource-load error (possible deliberate offline block)")
+          failureCounts.actionableConsole++;
+        addLimited(consoleErrors, { category, source: sanitizeUrl(message.location().url) });
+      });
+      page.on("pageerror", (error) => {
+        failureCounts.exception++;
+        addLimited(exceptions, { type: normalize(error.name || "Error") });
+      });
+      page.on("response", (response) => {
+        if (
+          safeRequestDisposition(base, response.url(), response.request().method()) ===
+            "ALLOW_LOCAL_READ" &&
+          response.status() >= 400
+        ) {
+          failureCounts.localHttp++;
+          addLimited(localFailures, {
+            url: sanitizeUrl(response.url()),
+            status: response.status(),
+          });
+        }
+      });
+      page.on("requestfailed", (request) => {
+        if (safeRequestDisposition(base, request.url(), request.method()) === "ALLOW_LOCAL_READ") {
+          const failure = request.failure()?.errorText ?? "unknown";
+          failureCounts.localFailedRequest++;
+          const cancelled = /abort|cancel/i.test(failure);
+          if (!cancelled) failureCounts.localNonCancelledRequest++;
+          addLimited(localFailures, {
+            url: sanitizeUrl(request.url()),
+            failure: cancelled ? "aborted or cancelled" : "failed",
+          });
+        }
+      });
+      const response = await page.goto(new URL(item.path, base).href, {
+        waitUntil: "domcontentloaded",
+        timeout: 15000,
+      });
+      row.http = response?.status() ?? null;
+      Object.assign(row, transportEvidence(base, response?.url(), engine));
+      await page.locator("main#workspace-main").waitFor({ state: "visible", timeout: 5000 });
+      await page.waitForLoadState("load", { timeout: 5000 });
+      await page.waitForTimeout(600); // bounded local hydration observation, not a latency benchmark
+      row.layout = await measure(page);
+      if (item.extendedChecks) {
+        const axe = await withTimeout(
+          new AxeBuilder({ page }).withTags([...AXE_TAGS]).analyze(),
+          15000,
+          "Axe timed out",
+        );
+        row.accessibility = {
+          status: "AUTOMATED",
+          tags: AXE_TAGS,
+          violations: accessibilityRuleRows(axe.violations),
+          incomplete: accessibilityRuleRows(axe.incomplete),
+          passedRules: axe.passes.length,
+        };
+        row.interactions = await safeInteractions(page, item.path);
+      } else {
+        row.accessibility = { status: "NOT_RUN_ON_THIS_VIEWPORT", tags: AXE_TAGS };
+        row.interactions = [{ status: "NOT_RUN_ON_THIS_VIEWPORT" }];
+      }
+      row.failures = [
+        ...(row.http !== 200 ||
+        !row.navigationMatchesOrigin ||
+        new URL(response?.url() ?? base.href).pathname !== item.path
+          ? ["NAVIGATION"]
+          : []),
+        ...(row.layout.innerWidth !== item.width || row.layout.innerHeight !== item.height
+          ? ["VIEWPORT_MISMATCH"]
+          : []),
+        ...(row.layout.overflowPx > 0 ? ["HORIZONTAL_OVERFLOW"] : []),
+        ...(!row.layout.title || !row.layout.heading || row.layout.mainLandmarkCount !== 1
+          ? ["SHELL_OR_LANDMARK"]
+          : []),
+        ...(row.layout.smallStandalone.length ? ["UNDERSIZED_STANDALONE_CONTROLS"] : []),
+        ...(row.layout.possiblyUnnamed.length ? ["POSSIBLY_UNNAMED_CONTROLS"] : []),
+        ...(row.accessibility.violations?.length ? ["AUTOMATED_ACCESSIBILITY"] : []),
+        ...(row.interactions.some((interaction) =>
+          ["FAIL", "NOT_AVAILABLE"].includes(interaction.status),
+        )
+          ? ["SAFE_INTERACTION"]
+          : []),
+        ...(failureCounts.exception ? ["UNCAUGHT_PAGE_EXCEPTION"] : []),
+        ...(failureCounts.actionableConsole ? ["CONSOLE_ERROR"] : []),
+        // Local app response/transport failures are still shown and flagged even
+        // in offline fixtures; intentionally blocked external requests are separate.
+        ...(failureCounts.localHttp || failureCounts.localNonCancelledRequest
+          ? ["LOCAL_NETWORK_FAILURE"]
+          : []),
+        ...(Object.entries(blockedCounts).some(
+          ([kind, count]) =>
+            count &&
+            ["BLOCK_NON_READ_METHOD", "BLOCK_PROTECTED_PATH", "BLOCK_INVALID_URL"].includes(kind),
+        )
+          ? ["BLOCKED_UNEXPECTED_LOCAL_ACTION"]
+          : []),
+      ];
+    } catch (error) {
+      row.failures = ["CASE_INCOMPLETE"];
+      row.error = {
+        type: normalize(error.name || "Error"),
+        reason:
+          error.message === "Axe timed out"
+            ? "Axe timed out"
+            : "Browser navigation, layout, or interaction did not complete in the bounded run",
+      };
+    } finally {
+      row.durationMs = Date.now() - elapsed;
+      Object.assign(row, {
+        blockedCounts,
+        blockedSample: blocked,
+        failureCounts,
+        localFailuresSample: localFailures,
+        consoleErrorsSample: consoleErrors,
+        exceptionsSample: exceptions,
+      });
+      if (row.failures.length)
+        failureRows.push({
+          path: item.path,
+          width: item.width,
+          height: item.height,
+          failures: row.failures,
+        });
+      checked++;
+      console.log(JSON.stringify(row));
+      await context?.close();
+    }
+  }
+} finally {
+  await browser.close();
+}
+console.log(
+  JSON.stringify({
+    scope: "LOCAL_CI_ISOLATED",
+    type: "audit-summary",
+    engine,
+    browserVersion,
+    expectedCases: plan.length,
+    checked,
+    failedCases: failureRows.length,
+    failures: failureRows,
+    note: "Declared inline prose exceptions and intentionally blocked network requests are listed in case evidence. Axe incomplete results need manual review; no real-device/WCAG/production assertions.",
+  }),
+);
+if (checked !== plan.length || failureRows.length) process.exitCode = 1;
