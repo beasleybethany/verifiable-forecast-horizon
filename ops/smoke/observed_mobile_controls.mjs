@@ -1,5 +1,6 @@
 // Built-app only: measure the specific previously undersized controls on both phone viewports.
 // No real account interactions, alerts, setting changes or additional production polling.
+import { smokeNavigationEvidence } from "./smoke_evidence.mjs";
 import { pathToFileURL } from "node:url";
 import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
@@ -41,9 +42,9 @@ try {
           }
         }
         const overflow = await page.evaluate(() => Math.max(document.documentElement.scrollWidth,document.body.scrollWidth)-innerWidth);
-        const row = {scope:"LOCAL_CI",path,width,height,http:response?.status(),overflow,measured,exceptions,tlsVerification:true};
+        const row = {scope:"LOCAL_CI",path,width,height,http:response?.status(),overflow,measured,exceptions,...smokeNavigationEvidence(base,response?.url())};
         console.log(JSON.stringify(row));
-        if (row.http!==200 || overflow>0 || exceptions.length || measured.some(r=>r.w===null||r.h===null||r.w<44||r.h<44)) failures.push({path,width});
+        if (row.http!==200 || !row.navigationMatchesOrigin || overflow>0 || exceptions.length || measured.some(r=>r.w===null||r.h===null||r.w<44||r.h<44)) failures.push({path,width});
       } finally { await context.close(); }
     }
   }
