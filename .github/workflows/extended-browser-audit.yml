@@ -1,0 +1,72 @@
+name: Extended offline browser audit
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - ops/qa/extended-browser/**
+      - .github/workflows/extended-browser-audit.yml
+permissions:
+  contents: read
+jobs:
+  audit:
+    name: Offline signed-out layout (${{ matrix.browser }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox, webkit]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.3.5'
+      - name: Install locked app dependencies and pinned browser harness
+        run: |
+          set -eu
+          bun install --frozen-lockfile
+          npm install --prefix "$RUNNER_TEMP/horizon-extended-tools" --no-audit --no-fund playwright@1.62.1 @axe-core/playwright@4.14.1
+          PLAYWRIGHT_BROWSERS_PATH="$RUNNER_TEMP/horizon-extended-browsers" "$RUNNER_TEMP/horizon-extended-tools/node_modules/.bin/playwright" install --with-deps '${{ matrix.browser }}'
+      - name: Install ephemeral WebKit loopback CA in the disposable runner trust store
+        if: matrix.browser == 'webkit'
+        run: |
+          set -euo pipefail
+          bash ops/qa/extended-browser/create_fixture_ca.sh "$RUNNER_TEMP/horizon-fixture-tls"
+          sudo install -m 0644 "$RUNNER_TEMP/horizon-fixture-tls/root.crt" /usr/local/share/ca-certificates/horizon-ci-loopback-fixture.crt
+          sudo update-ca-certificates
+      - name: Run built-app audit with Internet inaccessible to server and browser
+        run: |
+          set -euo pipefail
+          # Dependencies are installed above. The app build, server and browser all
+          # run as the runner user inside a new network namespace with only loopback.
+          # If namespace creation fails the job fails, with no unrestricted fallback.
+          outer_namespace=$(readlink /proc/self/ns/net)
+          test -n "$outer_namespace"
+          sudo unshare --net -- bash -c '
+            set -euo pipefail
+            current_namespace=$(readlink /proc/self/ns/net)
+            if [[ -z "$current_namespace" || "$current_namespace" == "$9" ]]; then
+              echo "NETWORK ISOLATION FAILED: task namespace was not distinct" >&2; exit 2
+            fi
+            ip link set lo up
+            exec setpriv --reuid "$1" --regid "$2" --init-groups env -i HOME="$3" PATH="$4" bash "$5" "$6" "$7" "$8" "$9" "${10}"
+          ' _ "$(id -u)" "$(id -g)" "$HOME" "$PATH" "$PWD/ops/qa/extended-browser/run_extended_browser_audit.sh" '${{ matrix.browser }}' "$RUNNER_TEMP/horizon-extended-tools" "$RUNNER_TEMP/horizon-extended-browsers" "$outer_namespace" "$RUNNER_TEMP/horizon-fixture-tls"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: horizon-extended-browser-${{ matrix.browser }}
+          path: extended-browser-evidence/
+          if-no-files-found: warn
+          retention-days: 7
+      - name: Remove disposable WebKit fixture CA and TLS files
+        if: always() && matrix.browser == 'webkit'
+        run: |
+          sudo rm -f /usr/local/share/ca-certificates/horizon-ci-loopback-fixture.crt
+          sudo update-ca-certificates --fresh
+          rm -rf "$RUNNER_TEMP/horizon-fixture-tls"
