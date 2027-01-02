@@ -310,7 +310,7 @@ export function ResearchDesk({ section, resultAsset = null, onResultAsset, evide
               <ExpandedCryptoCoverage now={now} open={expandedOpen} primaryPaused={quoteCooldown || stream.status !== "healthy"} />
             </div>
           </details>
-          <p className="decision-footer"><a href="/methodology" className="underline">How Horizon works</a></p>
+          <p className="decision-footer"><a href="/methodology" className="inline-flex min-h-11 min-w-11 items-center underline focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-2">How Horizon works</a></p>
         </>}
         {section === "markets" && <>
           <section className="px-2 text-xs text-muted-foreground" role="status" aria-label="Market feed status">

@@ -24,7 +24,7 @@ function MethodologyPage() {
     <div className="horizon-workspace"><DeskNavigation active="methodology" />
     <main id="workspace-main" className="horizon-desk workspace-content mx-auto w-full max-w-4xl space-y-4 pb-24 sm:pb-8">
       <header id="methodology-top" className="space-y-2 border-b border-border pb-3">
-        <Link to="/" className="text-sm text-muted-foreground hover:text-foreground">← Back to research desk</Link>
+        <Link to="/" className="inline-flex min-h-11 min-w-11 items-center text-sm text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-2">← Back to research desk</Link>
         <p className="text-xs font-semibold uppercase tracking-[0.18em] text-muted-foreground">Research notes · Versioned methodology</p>
         <p className="text-xs text-muted-foreground">Documentation v{METHODOLOGY_REVISION.version} · Reviewed {METHODOLOGY_REVISION.reviewed} · <a href="#revision" className="underline underline-offset-2">Revision notes</a></p>
         <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">Methodology & risk controls</h1>
@@ -93,7 +93,10 @@ function MethodologyPage() {
         </p>
       </section>
 
-      <p className="text-sm"><Link to="/desk/$section" params={{section:"track-record"}} className="underline">View Results and the market-favorite benchmark</Link> · <Link to="/desk/$section" params={{section:"research-laboratory"}} className="underline">Review model validation evidence</Link></p>
+      <nav aria-label="Related methodology evidence" className="flex flex-wrap gap-2 text-sm">
+        <Link to="/desk/$section" params={{section:"track-record"}} className="inline-flex min-h-11 min-w-11 items-center rounded border border-border px-3 py-2 underline hover:bg-secondary focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-2">View Results and the market-favorite benchmark</Link>
+        <Link to="/desk/$section" params={{section:"research-laboratory"}} className="inline-flex min-h-11 min-w-11 items-center rounded border border-border px-3 py-2 underline hover:bg-secondary focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-2">Review model validation evidence</Link>
+      </nav>
 
       <section id="limitations" className="scroll-mt-4 space-y-3">
         <div className="flex flex-wrap items-baseline justify-between gap-2"><h2 className="text-xl font-semibold">5. Auditability and limitations</h2> <a href="#methodology-top" className="inline-flex min-h-11 min-w-11 items-center justify-center text-xs text-muted-foreground underline underline-offset-2" aria-label="Back to methodology top">↑ Top</a></div>

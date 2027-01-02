@@ -46,7 +46,7 @@ export function TelegramDelivery(){
       <button type="button" className="min-h-11 rounded border border-border px-3 disabled:opacity-50" disabled={!owner||busy||!d?.configured||!d.ledgerReady} onClick={()=>void send()}>{busy?"Sending test…":"Send test Telegram alert"}</button>
     </div>
     {d && !d.configured && <p>Test unavailable until Telegram is configured.</p>}
-    {!owner&&<a href="/desk/owner-administration#owner-sign-in" className="underline">Owner sign-in required to send a test.</a>}
+    {!owner&&<a href="/desk/owner-administration#owner-sign-in" className="inline-flex min-h-11 min-w-11 items-center underline focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-2">Owner sign-in required to send a test.</a>}
     {d?.configured&&<details className="rounded border border-border p-3">
       <summary className="cursor-pointer font-medium">Use Telegram without opening Horizon</summary>
       <p className="mt-2 text-muted-foreground">Open your private Horizon bot and type a command. The bot checks the authorized owner chat; no website sign-in is needed for these bot replies.</p>
