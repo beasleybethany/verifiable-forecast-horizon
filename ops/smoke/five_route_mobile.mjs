@@ -1,6 +1,7 @@
 // Release smoke: real Chromium + Playwright, no certificate bypass, no mocked network.
 // LOCAL runs the actual built app with the existing CI-only placeholder environment.
 // LIVE runs the canonical Render deployment without changing data or interacting with accounts.
+import { smokeNavigationEvidence } from "./smoke_evidence.mjs";
 import { pathToFileURL } from "node:url";
 import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
@@ -49,9 +50,9 @@ try {
         const badges=[...document.querySelectorAll("[data-price-field]")].filter(visible).map(e=>({field:e.getAttribute("data-price-field"),inline:!!e.querySelector(":scope > [data-price-freshness]")}));
         return {width:innerWidth,scrollWidth:Math.max(document.body.scrollWidth,document.documentElement.scrollWidth),controls:controls.length,small,badges};
       });
-      const row={scope:local?"LOCAL_CI":"LIVE",path,width,height,http:response?.status(),durationMs:Date.now()-t,...state,interactions,consoleErrors,networkErrors,exceptions,tlsVerification:true};
+      const row={scope:local?"LOCAL_CI":"LIVE",path,width,height,http:response?.status(),durationMs:Date.now()-t,...state,interactions,consoleErrors,networkErrors,exceptions,...smokeNavigationEvidence(base,response?.url())};
       console.log(JSON.stringify(row));
-      if(row.http!==200||state.width!==width||state.scrollWidth>width||state.small.length||state.badges.some(b=>!b.inline)||consoleErrors.length||networkErrors.length||exceptions.length)failures.push({path,width});
+      if(row.http!==200||!row.navigationMatchesOrigin||(!local&&row.tlsVerification!==true)||state.width!==width||state.scrollWidth>width||state.small.length||state.badges.some(b=>!b.inline)||consoleErrors.length||networkErrors.length||exceptions.length)failures.push({path,width});
       await context.close();
     }
   }

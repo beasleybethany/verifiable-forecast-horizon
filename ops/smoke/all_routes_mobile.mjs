@@ -1,5 +1,6 @@
 // All 14 public workspace shells, two phone viewports. Run only against the built local app.
 // No authenticated actions, alerts, order paths, setting changes or additional production polling.
+import { smokeNavigationEvidence } from "./smoke_evidence.mjs";
 import { pathToFileURL } from "node:url";
 import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
@@ -46,9 +47,9 @@ try {
           });
           return {viewport:innerWidth,scrollWidth:Math.max(document.body.scrollWidth,document.documentElement.scrollWidth),controls:checked.length,small:checked.filter(e=>e.w<44||e.h<44),heading:document.querySelector("main h1, main h2")?.textContent?.trim().slice(0,100)??null};
         });
-        const row={scope:"LOCAL_CI",path,width,height,http:response?.status(),durationMs:Date.now()-t,...state,consoleErrors,networkErrors,exceptions,tlsVerification:true};
+        const row={scope:"LOCAL_CI",path,width,height,http:response?.status(),durationMs:Date.now()-t,...state,consoleErrors,networkErrors,exceptions,...smokeNavigationEvidence(base,response?.url())};
         console.log(JSON.stringify(row));
-        if(row.http!==200||state.viewport!==width||state.scrollWidth>width||!state.heading||state.small.length||consoleErrors.length||networkErrors.length||exceptions.length)failures.push({path,width});
+        if(row.http!==200||!row.navigationMatchesOrigin||state.viewport!==width||state.scrollWidth>width||!state.heading||state.small.length||consoleErrors.length||networkErrors.length||exceptions.length)failures.push({path,width});
       } catch(error) {
         console.log(JSON.stringify({scope:"LOCAL_CI",path,width,height,error:safe(String(error)),consoleErrors,networkErrors,exceptions}));
         failures.push({path,width});
